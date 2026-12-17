@@ -39,7 +39,8 @@ Each line can be accepted or contested on its own. The link gives the reasons.
 31. **Package migrations append-only** from 0.9.0, the first production install, checked against `database/migrations.sha256`; squashed only in a major under an Upgrade floor. ([ADR 0035](adr/0035-package-migrations-append-only-squashed-only-in-a-major.md))
 32. **Host applications may mount Kami pages in their session**, and Kami never shadows a host route. ([ADR 0038](adr/0038-host-applications-may-mount-kami-pages-in-their-session.md))
 33. **Site code may render the front with Blade, Livewire or Inertia**, guaranteed on both mounts, on cached pages and under the strict CSP. ([ADR 0040](adr/0040-site-code-may-render-the-front-with-blade-livewire-or-inertia.md))
-34. **Supported platforms.** PHP `^8.5`, Laravel `^13.32`, Filament `^5.12.2` (the lowest versions the test tooling resolves, so the Lowest job tests the declared floor; 5.10 is the first to put the CSP nonce on its inline scripts, ADR 0018, 5.10.2 the first with the keyboard buttons of a reorderable table, and 5.12.2 the first clear of the November 2026 advisories with a rich editor Kami works with, ADR 0023); MariaDB 10.11, MySQL 8.4, PostgreSQL 15, SQLite 3.35. Releases by release-please, one per milestone in 0.x; 1.0 once the three sites run on one 0.x for 30 days without a break. ([Release policy and licence](https://github.com/psyao/kami/issues/30#issuecomment-6426631878))
+34. **Supported platforms.** PHP `^8.5`, Laravel `^13.46`, Filament `^5.12.2` (Dependency floors, which the Lowest job checks it resolves, ADR 0041; Laravel 13.46 is the first clear of the December 2026 advisories; Filament 5.10 is the first to put the CSP nonce on its inline scripts, ADR 0018, 5.10.2 the first with the keyboard buttons of a reorderable table, and 5.12.2 the first clear of the November 2026 advisories with a rich editor Kami works with, ADR 0023); MariaDB 10.11, MySQL 8.4, PostgreSQL 15, SQLite 3.35. Releases by release-please, one per milestone in 0.x; 1.0 once the three sites run on one 0.x for 30 days without a break. ([Release policy and licence](https://github.com/psyao/kami/issues/30#issuecomment-6426631878))
+35. **Dependency floors move only for a reason**: an advisory below the new floor (a patch released at once), an API or fix Kami needs, or a floor no longer resolvable. Dependabot updates npm and Actions monthly after a 7-day cooldown, never Composer. ([ADR 0041](adr/0041-dependencies-move-for-a-reason-bots-only-outside-composer.md))
 
 ## Vision and principles
 
@@ -420,13 +421,13 @@ What Kami and its starter kit require, and what was rejected. Facts about the ca
 
 | Package | Role | Licence | Maintenance | Rejected alternative | Shared hosting |
 | --- | --- | --- | --- | --- | --- |
-| `laravel/framework` `^13.32` | Framework | MIT | Laravel, active (13.38.0 at research) | none | Yes |
+| `laravel/framework` `^13.46` | Framework | MIT | Laravel, active (13.38.0 at research) | none | Yes |
 | `filament/filament` `^5.12.2` (official `filament/*` only) | Admin panel, through `KamiPlugin` | MIT | Filament, active (5.12.6, 2026-12) | Two majors at once; third-party Filament plugins (ADR 0023) | Yes: precompiled assets, no Node |
 | `spatie/laravel-package-tools` | Registers config, migrations, views, translations and commands | MIT | Spatie, active; already pulled by Filament | A plain `ServiceProvider`, about 20 more lines ([#10](https://github.com/psyao/kami/issues/10)) | Yes |
-| `ueberdosis/tiptap-php` `^2` | Parses, normalises and renders rich text in the core | MIT | Active (2.2.1, 2026-10); already required by `filament/forms` | HTML plus a sanitiser; Filament's `RichContentRenderer` (ADR 0016) | Yes, except `CodeBlockShiki` (`proc_open` + Node), never registered |
+| `ueberdosis/tiptap-php` `^2.2.1` | Parses, normalises and renders rich text in the core | MIT | Active (2.2.1, 2026-10); already required by `filament/forms` | HTML plus a sanitiser; Filament's `RichContentRenderer` (ADR 0016) | Yes, except `CodeBlockShiki` (`proc_open` + Node), never registered |
 | `intervention/image` `^4.2` | Engine behind Laravel 13's `Image` facade, for Conversions; `^4.2` is the facade's floor | MIT | Active (4.4.1, 2026-10) | `spatie/laravel-medialibrary`, Glide 4, `awcodes/filament-curator` (ADR 0017) | Yes, GD or Imagick |
 
-Kami also calls one of Laravel's own dependencies directly: `dragonmantank/cron-expression` (the Tick's overdue rule). It requires another, at Laravel's own constraint, as it codes against its extension API: `league/commonmark` (BSD-3-Clause, active, pure PHP), for inline Markdown, since `Str::inlineMarkdown` adds GitHub's tables and strikethrough (ADR 0016).
+Kami also calls one of Laravel's own dependencies directly: `dragonmantank/cron-expression` (the Tick's overdue rule). It requires another, at `^2.10.9`, the first clear of the November 2026 advisories, as it codes against its extension API: `league/commonmark` (BSD-3-Clause, active, pure PHP), for inline Markdown, since `Str::inlineMarkdown` adds GitHub's tables and strikethrough (ADR 0016).
 
 ### Development and starter kit
 

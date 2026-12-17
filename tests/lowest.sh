@@ -17,6 +17,7 @@ cd "$copy"
 # spares it but hits another package makes the suite fail, never pass empty.
 [ -f vendor/pestphp/pest/bin/pest ] || rm -rf vendor
 composer update --prefer-lowest --prefer-dist --no-interaction --no-progress --no-scripts
+php tests/floors.php
 php vendor/bin/testbench package:discover --ansi
 # Loaded after Composer, which needs proc_open.
 exec bash tests/infomaniak.sh "$@"

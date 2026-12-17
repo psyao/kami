@@ -10,6 +10,8 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
 
 ## Unreleased
 
+1. **Laravel 13.46, league/commonmark 2.10.9 and ueberdosis/tiptap-php 2.2.1 or later.** Every Laravel 13 before 13.46 and every league/commonmark before 2.10.9 carries security advisories published in November and December 2026, among them an open redirect, URL injection through `X-Forwarded-Prefix` and denials of service in validation and Markdown parsing; Filament 5.12.2 already required tiptap-php 2.2.1. Kami now requires them. A site whose `composer.lock` holds an earlier one updates with `composer update psyao/kami -W`. A site already on these versions has nothing to do.
+
 ## 0.10.1
 
 1. **Filament 5.12.2 or later.** Every Filament 5.x before 5.12.1 carries the security advisories published in November 2026, among them a mounted action's authorization bypassed and script injection and private attachments in the rich editor; 5.12.1 breaks Kami's rich text Preview. Kami now requires Filament `^5.12.2`. A site whose `composer.lock` holds an earlier Filament updates with `composer update psyao/kami -W`, which lets Composer update Filament with it: `composer update psyao/kami` alone stops on the conflict. A site already on Filament 5.12.2 or later has nothing to do.

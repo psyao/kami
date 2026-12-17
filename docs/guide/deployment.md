@@ -138,6 +138,8 @@ When `php -v` prints another version than 8.5, put PHP 8.5 first on the `PATH` b
 
 `kami:install` also moves Paths to follow the code: a new Prefix or Locale takes effect there ([Routing and rendering](routing-and-rendering.md#after-a-deploy)). It creates the Entry of each new [Singleton and Global Set](content-types.md#singletons) too, and never touches an existing one. It rewrites `public/robots.txt` from the [indexable switch](seo.md#robotstxt), unless the file is the site's own; it no longer rebuilds the sitemap, which a Tick does hourly ([Scheduler](scheduler.md)). Before writing any of that, it fails on [content model drift](content-types.md#content-model-drift), right after running your migrations.
 
+Keep `composer.lock` in the site's repository, so each deploy installs what you tested. To be told of updates, add a `.github/dependabot.yml` for `composer` and `npm` with a `cooldown` of a few days, and turn on Dependabot alerts: an advisory in Kami or one of its dependencies then reaches you as an alert, its fix as a pull request.
+
 When a step fails, `kami:install` included, the deploy stops before `php artisan up` and the site stays in maintenance mode: fix the problem it prints, then run the chained command again, from `git pull`.
 
 ## Measuring page speed

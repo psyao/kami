@@ -25,10 +25,10 @@
         "ext-xmlwriter": "*",
         "filament/filament": "^5.12.2",
         "intervention/image": "^4.2",
-        "laravel/framework": "^13.32",
-        "league/commonmark": "^2.8.1",
+        "laravel/framework": "^13.46",
+        "league/commonmark": "^2.10.9",
         "spatie/laravel-package-tools": "^1.93",
-        "ueberdosis/tiptap-php": "^2.2"
+        "ueberdosis/tiptap-php": "^2.2.1"
     },
     "require-dev": {
         "driftingly/rector-laravel": "^2.7",
