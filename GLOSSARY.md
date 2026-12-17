@@ -34,6 +34,10 @@ _Avoid_: Hook, filter, signal, observer
 The oldest Kami version a site must already run before it can update past a release that squashed Kami's migrations.
 _Avoid_: Minimum version, baseline
 
+**Dependency floor**:
+The oldest version of a dependency that the Kami package admits, and the one its lowest-dependencies tests run against. Distinct from the Upgrade floor, which is a Kami version.
+_Avoid_: Minimum version, floor (alone)
+
 ### Sites and languages
 
 **Site**:

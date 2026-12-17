@@ -80,7 +80,7 @@ Larastan registers Kami's provider itself (`tests/larastan-bootstrap.php`, a `bo
 
 | Job | Database | Checks |
 | --- | --- | --- |
-| Lowest | MariaDB 10.11 | `Kami` suite at the PHP floor with the lowest dependencies, under `tests/infomaniak.ini` (Infomaniak's web `disable_functions` and limits), serial |
+| Lowest | MariaDB 10.11 | The [Dependency floors](#dependency-updates), then the `Kami` suite at the PHP floor with the lowest dependencies, under `tests/infomaniak.ini` (Infomaniak's web `disable_functions` and limits), serial |
 | Static | SQLite | Pint, Larastan, Rector, gitleaks on the whole history, `composer audit`, zizmor on the workflows, the [licences](#licences) of runtime dependencies, the [archive's contents](#distribution-archive), the [reference and breaking-change gate](#public-surface) |
 | Coverage | SQLite | `Kami` suite in parallel with coverage of at least 90 % of the core, then the `Install` suite, serial |
 | PostgreSQL 15 | PostgreSQL | `Kami` suite |
@@ -89,6 +89,20 @@ Larastan registers Kami's provider itself (`tests/larastan-bootstrap.php`, a `bo
 | Smoke | MariaDB 10.11 | The [shared-hosting smoke](#shared-hosting-smoke) |
 
 Static's and Coverage's steps all run once the setup succeeded, so one push reports every failure. No step retries a failing test. `volume.yml` runs the `Volume` suite on MariaDB, MySQL, PostgreSQL and SQLite on every pull request and nightly on `main`, in about a minute per engine, printing each measure's duration and peak memory in its log, and `release.yml` runs [release-please](#releases) on every push to `main`.
+
+### Dependency updates
+
+Kami ships no `composer.lock`: every run resolves afresh, the newest versions on pull requests and nightly on `main`, the lowest under the Lowest job ([ADR 0041](adr/0041-dependencies-move-for-a-reason-bots-only-outside-composer.md)). A nightly run turned red by a new upstream release is fixed by hand in a `fix:` pull request.
+
+`composer.json`'s runtime constraints are Dependency floors, and one moves for a reason only: an advisory on every version below the new floor, an API or fix Kami needs, or a floor that no longer resolves. Its commit and `docs/architecture.md` § Supported platforms name the reason. Composer skips a version under an advisory, so `tests/floors.php`, run by the Lowest job and `composer test:lowest`, fails when a requirement resolves above its floor:
+
+```
+laravel/framework: the Dependency floor ^13.32 resolved to 13.46.0.0, not 13.32.0.0. Composer skips a version under an advisory: raise the floor in composer.json (ADR 0041).
+```
+
+Raise the floor to the version it names, after reading why it was skipped (`composer audit`, or the requirement that holds it up with `composer why`), and add the `UPGRADING.md` line.
+
+Dependabot (`.github/dependabot.yml`) opens a pull request each month for npm and one for Actions, minors and patches grouped, each major on its own, 7 days after a release. Merge it by hand once the matrix is green, with any fix it needs in the same pull request. It never touches Composer. Playwright stays pinned to the starter kit's exact version.
 
 ### Licences
 
@@ -180,4 +194,5 @@ Known gaps with the real host (`docs/velox-retrospective.md` § 5.1):
 - In 0.x, a `!` commit bumps the minor and `feat` or `fix` bump the patch. The number follows this rule, not the milestone: a milestone with no breaking change releases a patch. A `Release-As:` footer overrides it.
 - `UPGRADING.md` keeps a standing `## Unreleased` section above the released ones. A pull request whose change a site must act on, a breaking one always, writes its line there. The release pull request renames it to its version, one line saying a site has nothing to do if it is empty, and puts an empty `## Unreleased` back above it: `ReleaseDocumentationTest` fails on it until then, since the manifest takes the new version there alone.
 - GitHub holds `tests.yml` on the release pull request: its run reads `action_required` until a maintainer clicks **Approve and run** on the pull request. Merge it once the seven jobs are green. A `docs:`, `ci:` or `test:` commit leaves the changelog as it was, so release-please does not refresh the pull request for it; the merge still releases what `main` holds.
+- A Dependency floor raised for an advisory is released as a patch at once: merge the release pull request after it, without waiting for the milestone ([ADR 0041](adr/0041-dependencies-move-for-a-reason-bots-only-outside-composer.md)).
 - `v*` tags are immutable: a ruleset blocks their update and deletion. A wrong release is fixed by the next one.
