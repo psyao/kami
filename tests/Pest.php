@@ -109,12 +109,13 @@ function registerGuideContact(): string
 /** The authenticator secret of the Users `withMfa()` sets up. */
 const MFA_SECRET = 'JBSWY3DPEHPK3PXP';
 
-/** The authenticator's code for the secret, with time frozen from now on: the test sets the moment Filament checks the code at (#544). */
-function totp(string $secret = MFA_SECRET): string
+/** The authenticator's code for the secret, `$step` periods of 30 seconds ahead, with time frozen from now on: the test sets the moment Filament checks the code at (#544). */
+function totp(string $secret = MFA_SECRET, int $step = 0): string
 {
     test()->freezeTime();
+    $google2fa = app(Google2FA::class);
 
-    return app(Google2FA::class)->getCurrentOtp($secret);
+    return $google2fa->oathTotp($secret, $google2fa->getTimestamp() + $step);
 }
 
 /** MFA set up for `$user`, with these recovery codes in clear, or a manager is sent to set it up before any admin page. */
@@ -199,11 +200,11 @@ function livewireStarted(mixed $page): mixed
     return $page;
 }
 
-/** Through the sign-in page: the password, then the authenticator's current code. Filament accepts each code once, and `totp()` freezes time: a second sign-in in the same test travels 30 seconds first. */
-function passSignIn(mixed $page, string $email, string $secret = MFA_SECRET): mixed
+/** Through the sign-in page: the password, then the authenticator's code. Filament accepts no code older than or as old as the last one it accepted: a second code in the same test takes the next `$step`. */
+function passSignIn(mixed $page, string $email, string $secret = MFA_SECRET, int $step = 0): mixed
 {
     // The last digit submits the form, so the field is waited for first: Pest retries a `fill` that took over a second, and the retry finds the page signed in (#369).
-    return signInPassword($page, $email)->assertSee('Enter the 6-digit code from the authenticator app')->fill('[id="multiFactorChallengeForm.app.code"]', totp($secret));
+    return signInPassword($page, $email)->assertSee('Enter the 6-digit code from the authenticator app')->fill('[id="multiFactorChallengeForm.app.code"]', totp($secret, $step));
 }
 
 /** Signs in a new User holding the Role, or these Permissions under a Role of their own; the panel admits them, as in the local environment. */

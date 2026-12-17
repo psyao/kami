@@ -36,14 +36,14 @@ it('sets MFA up from the QR code\'s secret, then asks a code at the next sign-in
 
     expect($user->fresh()->getAppAuthenticationSecret())->toBe($secret[0]);
 
-    // Signed out, then in again: the password alone no longer opens the admin. Set-up kept its code reusable, so the same 30 seconds do.
+    // Signed out, then in again: the password alone no longer opens the admin. Set-up used up its code, so the next 30 seconds' one signs in.
     $page->press('Continue')
         ->assertSee('Dashboard')
         ->click('internal:role=button[name="User menu"s]')
         ->press('Sign out')
         ->assertPathIs('/admin/login');
 
-    passSignIn($page, 'grace@example.test', $secret[0])->assertSee('Dashboard')->assertNoJavaScriptErrors();
+    passSignIn($page, 'grace@example.test', $secret[0], step: 1)->assertSee('Dashboard')->assertNoJavaScriptErrors();
 });
 
 it('passes axe on the set-up and challenge pages, light, dark and mobile', function () {
