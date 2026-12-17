@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Filament\Actions\Exceptions\ActionNotResolvableException;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\Model;
@@ -143,7 +144,9 @@ it('refuses a revocation without share-preview', function () {
     $url = PreviewLink::issue($entry, 'fr', 7, $this->user);
 
     $this->actingAs(sharer('reviewer'));
-    linksPage($entry)->callAction([TestAction::make('previewLinks'), TestAction::make('revokePreviewLink')->arguments(['link' => PreviewLink::query()->sole()->id])]);
+    // Its parent hidden, so Filament refuses even a Livewire call made by hand.
+    expect(fn () => linksPage($entry)->callAction([TestAction::make('previewLinks'), TestAction::make('revokePreviewLink')->arguments(['link' => PreviewLink::query()->sole()->id])]))
+        ->toThrow(ActionNotResolvableException::class);
 
     $this->get($url)->assertOk();
 });
