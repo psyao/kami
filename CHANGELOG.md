@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.2](https://github.com/psyao/kami/compare/v0.10.1...v0.10.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* raise three Dependency floors Composer skipped, and set the dependency update policy ([#699](https://github.com/psyao/kami/issues/699)) ([43b58d9](https://github.com/psyao/kami/commit/43b58d938752ccab068078135e520c834570f933))
+
 ## [0.10.1](https://github.com/psyao/kami/compare/v0.10.0...v0.10.1) (2026-12-17)
 
 
