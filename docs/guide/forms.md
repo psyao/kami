@@ -122,7 +122,7 @@ A bot that posts directly forges any header, from its own address: the honeypot 
 
 ### Checks of your own
 
-`checks()` holds a Form's own Visitor checks, such as a captcha: Laravel rules, in the shape of `rules()`, validated with them in one pass. A check's value is never stored, mailed, shown in the admin, nor sent back to the page by `old()`; its error is reported under its own key, as a field's is, in the 422 page and in the JSON answer. Give a check a key `rules()` does not use.
+`checks()` holds a Form's own Visitor checks, such as a captcha: Laravel rules, in the shape of `rules()`, validated with them in one pass. A check's value is never stored, mailed, shown in the admin, nor sent back to the page by `old()`; its error is reported under its own key, as a field's is, in the 422 page and in the JSON answer. Give a check a key whose first segment no key of `rules()` uses: `token` or `proof.*` beside `email`, never `email` itself nor `contact.token` beside `contact.email`, which would store it with its field.
 
 ```php
 use Closure;

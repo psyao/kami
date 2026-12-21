@@ -31,7 +31,7 @@ abstract class Form
 
     /**
      * The Form's own Visitor checks, such as a captcha: Laravel rules validated with `rules()`, whose values are never stored nor sent back.
-     * Their errors come under their own keys, which are not those of `rules()`.
+     * Their errors come under their own keys, whose first segment no key of `rules()` uses.
      *
      * @return array<string, mixed>
      */

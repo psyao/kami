@@ -69,7 +69,7 @@ final class CountingForm extends Form
     }
 }
 
-/** A Form with a Visitor check of its own, as a site adds a captcha: its token is validated, never stored. */
+/** A Form with Visitor checks of its own, as a site adds a captcha: a token and a wildcard proof, validated and never stored. */
 final class CheckedForm extends Form
 {
     public function rules(): array
@@ -79,7 +79,7 @@ final class CheckedForm extends Form
 
     public function checks(): array
     {
-        return ['token' => ['required', 'in:solved']];
+        return ['token' => ['required', 'in:solved'], 'proof.*' => ['string']];
     }
 }
 
@@ -456,7 +456,7 @@ it('validates checks() with rules() through the route, storing and sending back 
         [$old, $errors] = [request()->old(), View::shared('errors')->keys()];
     });
     $post = fn (string $token, array $headers = []) => test()->withHeaders(['Sec-Fetch-Site' => 'same-origin', ...$headers])
-        ->post('/kami/forms/checked', ['_kami_origin' => "{$page->id}:fr", 'name' => 'Ada', 'token' => $token]);
+        ->post('/kami/forms/checked', ['_kami_origin' => "{$page->id}:fr", 'name' => 'Ada', 'token' => $token, 'proof' => ['nonce']]);
 
     $post('forged')->assertUnprocessable();
     expect($errors)->toBe(['token'])

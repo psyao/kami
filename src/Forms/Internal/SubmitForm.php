@@ -10,6 +10,7 @@ use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
 use Illuminate\Support\Arr;
 use Illuminate\Support\MessageBag;
+use Illuminate\Support\Str;
 use Illuminate\Support\Uri;
 use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\ValidationException;
@@ -59,7 +60,7 @@ final class SubmitForm
             }
 
             // Laravel's own parsed rules, one list per field with `*` expanded against the posted data, and the Form's unexpanded wildcard keys.
-            return $this->invalid($request, $origin[0], $validator->errors(), Arr::except($input, [Submit::HONEYPOT, ...self::NEVER_OLD, ...array_keys($form->checks())]), [...$form->rules(), ...$validator->getRules()]);
+            return $this->invalid($request, $origin[0], $validator->errors(), Arr::except($input, [Submit::HONEYPOT, ...self::NEVER_OLD, ...array_map(fn (string $key): string => Str::before($key, '.'), array_keys($form->checks()))]), [...$form->rules(), ...$validator->getRules()]);
         }
 
         // A site's own script gets the Confirmation, in the Locale `_kami_origin` set; a browser goes back to the page, or to the Site's home for a bot with no known page.
