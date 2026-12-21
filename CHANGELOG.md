@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.3](https://github.com/psyao/kami/compare/v0.10.2...v0.10.3) (2026-12-21)
+
+
+### Features
+
+* add Form::checks(), Visitor checks validated and never stored ([#707](https://github.com/psyao/kami/issues/707)) ([e332ad0](https://github.com/psyao/kami/commit/e332ad0d63e97a62236e6bce96114e64b6861f36))
+
+
+### Bug Fixes
+
+* use Filament's own French table strings, raise the floor to 5.12.7 ([#704](https://github.com/psyao/kami/issues/704)) ([22d4855](https://github.com/psyao/kami/commit/22d4855ad22049be7fabc8b62499418aeb9aa962))
+
 ## [0.10.2](https://github.com/psyao/kami/compare/v0.10.1...v0.10.2) (2026-12-17)
 
 
