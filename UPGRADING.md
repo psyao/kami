@@ -10,6 +10,8 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
 
 ## Unreleased
 
+1. **Filament 5.12.7 or later, and Filament's own French table strings.** Filament 5.12.7 is the first to ship every French line of its tables, so Kami drops the 29 lines it shipped in their place and now requires Filament `^5.12.7`. A French admin reads Filament's wording for them, such as "Réorganiser" for "Classer" in the reorder buttons, and a site's own `lang/vendor/filament-tables/fr/table.php` now wins for those lines too, where Kami's won before. A site whose `composer.lock` holds an earlier Filament updates with `composer update psyao/kami -W`. A site already on Filament 5.12.7 or later has nothing to do.
+
 ## 0.10.2
 
 1. **Laravel 13.46, league/commonmark 2.10.9 and ueberdosis/tiptap-php 2.2.1 or later.** Every Laravel 13 before 13.46 and every league/commonmark before 2.10.9 carries security advisories published in November and December 2026, among them an open redirect, URL injection through `X-Forwarded-Prefix` and denials of service in validation and Markdown parsing; Filament 5.12.2 already required tiptap-php 2.2.1. Kami now requires them. A site whose `composer.lock` holds an earlier one updates with `composer update psyao/kami -W`. A site already on these versions has nothing to do.

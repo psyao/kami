@@ -170,7 +170,6 @@ it('moves a row by the keyboard buttons, within its page', function () {
     expect(orderedTitles())->toBe(['One', 'Three', 'Two']);
 });
 
-// Filament's French table strings lack these lines; Kami ships them (#589).
 it('names the keyboard buttons and announces a move in a French admin', function () {
     [, $two] = projects(['One', 'Two']);
     app()->setLocale('fr');
@@ -178,7 +177,7 @@ it('names the keyboard buttons and announces a move in a French admin', function
     // The announcement after a move goes to Filament's JavaScript as a template, which fills in the title and position.
     entriesTable('administrator')
         ->call('toggleTableReordering')
-        ->assertSee(['Déplacer Two vers le haut', 'Two, position 2 sur 2.', ':label, maintenant en position :position sur :count.'])
+        ->assertSee(['Déplacer Two vers le haut', 'Two, position 2 sur 2.', ':label déplacé en position :position sur :count.'])
         ->assertDontSee(['Move Two up', 'position 2 of 2', 'moved to position']);
 });
 
