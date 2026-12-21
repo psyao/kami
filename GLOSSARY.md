@@ -311,6 +311,10 @@ _Avoid_: Message, entry (an Entry is content), response
 The text a Form shows a visitor once their Submission is accepted, the same whether the page reloads or not.
 _Avoid_: Success message, thank-you message
 
+**Visitor check**:
+A test a Submission must pass before it is stored, whose input is never kept: the origin, honeypot and throttle Kami applies to every Form, and any a Form adds of its own, such as a captcha.
+_Avoid_: Guard, verifier, anti-spam field
+
 ### Performance
 
 **Page cache**:

@@ -30,6 +30,17 @@ abstract class Form
     abstract public function rules(): array;
 
     /**
+     * The Form's own Visitor checks, such as a captcha: Laravel rules validated with `rules()`, whose values are never stored nor sent back.
+     * Their errors come under their own keys, which are not those of `rules()`.
+     *
+     * @return array<string, mixed>
+     */
+    public function checks(): array
+    {
+        return [];
+    }
+
+    /**
      * The mail addresses a Submission is sent to.
      *
      * @return list<string>

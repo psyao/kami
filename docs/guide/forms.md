@@ -114,11 +114,42 @@ The route checks, in this order, the last four through `SubmitForm`, the action 
 2. **The honeypot.** When the hidden field is filled, the answer is the normal success, back to the page or to the Site's home when the page is unknown, and nothing is stored or counted.
 3. **The page.** `_kami_origin` must name an Entry visible on the Site, in one of its Locales. Otherwise: a 422 through your [error pages](routing-and-rendering.md#error-pages).
 4. **The throttle.** Five Submissions per minute per Form and per IP address; an IPv6 address counts with its whole /64. Above it: 429, with `Retry-After`. The key is hashed in your application's cache, so no address is kept. Only a Submission that passed the checks above counts, so a bot caught by the honeypot does not use up the quota of a person behind the same address.
-5. **Validation**, against `rules()`.
+5. **Validation**, against `rules()` and the Form's own [checks](#checks-of-your-own).
 
 Over plain `http`, a browser never reaches the route: the front's `upgrade-insecure-requests` sends the post to `https`, and the visitor's text is lost. Serve a local site over HTTPS ([Local development over HTTP](security.md#local-development-over-http)).
 
-A bot that posts directly forges any header, from its own address: the honeypot and the throttle are aimed at it. Kami ships no captcha, which would be a remote service; a self-hosted proof-of-work check fits in `rules()` as a custom rule.
+A bot that posts directly forges any header, from its own address: the honeypot and the throttle are aimed at it. Kami ships no captcha, which would be a remote service; a Form adds one, or a self-hosted proof-of-work check, as a check of its own.
+
+### Checks of your own
+
+`checks()` holds a Form's own Visitor checks, such as a captcha: Laravel rules, in the shape of `rules()`, validated with them in one pass. A check's value is never stored, mailed, shown in the admin, nor sent back to the page by `old()`; its error is reported under its own key, as a field's is, in the 422 page and in the JSON answer. Give a check a key `rules()` does not use.
+
+```php
+use Closure;
+use Illuminate\Support\Facades\Http;
+
+final class ContactForm extends Form
+{
+    // rules()…
+
+    public function checks(): array
+    {
+        // `bail`: an array a bot posts never reaches the closure.
+        return ['captcha' => ['bail', 'required', 'string', function (string $attribute, string $token, Closure $fail): void {
+            $verified = Http::asForm()->timeout(5)->post(config('services.captcha.verify_url'), [
+                'secret' => config('services.captcha.secret'),
+                'response' => $token,
+            ])->json('success');
+
+            if ($verified !== true) {
+                $fail(__('Please confirm you are not a robot.'));
+            }
+        }]];
+    }
+}
+```
+
+The captcha's widget, script and `Content-Security-Policy` sources are yours to add to the page ([Extending the policy](security.md#extending-the-policy)). A check runs on every Submission that passed the throttle, and through `SubmitForm` from a [Livewire component](#from-a-livewire-component) too.
 
 ## Without a reload
 

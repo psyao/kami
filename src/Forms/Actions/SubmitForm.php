@@ -16,7 +16,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * Checks a visitor's Submission as the Form route does, then stores it through `StoreSubmission`.
- * In this order: the honeypot, the page, the per-IP throttle, then the Form's `rules()`. For a site's own Livewire action or controller:
+ * In this order: the honeypot, the page, the per-IP throttle, then the Form's `rules()` with its `checks()`. For a site's own Livewire action or controller:
  * the visitor's origin (`Sec-Fetch-Site`) stays the caller's to check, as Livewire's update route and Laravel's CSRF check already do (ADR 0040).
  */
 final class SubmitForm
@@ -61,7 +61,7 @@ final class SubmitForm
             abort(429, headers: ['Retry-After' => RateLimiter::availableIn($key)]);
         }
 
-        $validator = Validator::make(array_diff_key($input, [self::HONEYPOT => true]), $form->rules());
+        $validator = Validator::make(array_diff_key($input, [self::HONEYPOT => true]), [...$form->rules(), ...$form->checks()]);
 
         return resolve(StoreSubmission::class)->handle($form, $validator->validate(), $locale, $entry);
     }
