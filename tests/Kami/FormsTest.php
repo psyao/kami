@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\View;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Psyao\Kami\Content\Actions\SaveEntry;
 use Psyao\Kami\Content\Entry;
@@ -65,6 +66,20 @@ final class CountingForm extends Form
             self::$runs++;
             $fail('Refused.');
         }]];
+    }
+}
+
+/** A Form with Visitor checks of its own, as a site adds a captcha: a token and a wildcard proof, validated and never stored. */
+final class CheckedForm extends Form
+{
+    public function rules(): array
+    {
+        return ['name' => ['required', 'string']];
+    }
+
+    public function checks(): array
+    {
+        return ['token' => ['required', 'in:solved'], 'proof.*' => ['string']];
     }
 }
 
@@ -431,6 +446,40 @@ it('sends back as old input only the arrays a field\'s rules allow', function ()
     ])->assertUnprocessable();
 
     expect($old)->toBe(['items' => [[]]]);
+});
+
+it('validates checks() with rules() through the route, storing and sending back none of their values', function () {
+    config(['kami.forms' => [ContactForm::class, CheckedForm::class]]);
+    $page = contactPage();
+    $old = $errors = null;
+    View::composer('kami.home', function () use (&$old, &$errors): void {
+        [$old, $errors] = [request()->old(), View::shared('errors')->keys()];
+    });
+    $post = fn (string $token, array $headers = []) => test()->withHeaders(['Sec-Fetch-Site' => 'same-origin', ...$headers])
+        ->post('/kami/forms/checked', ['_kami_origin' => "{$page->id}:fr", 'name' => 'Ada', 'token' => $token, 'proof' => ['nonce']]);
+
+    $post('forged')->assertUnprocessable();
+    expect($errors)->toBe(['token'])
+        ->and($old)->toBe(['name' => 'Ada']);
+
+    // `withHeaders()` lasts for the test: from here on, the client expects JSON.
+    $post('forged', ['Accept' => 'application/json'])->assertUnprocessable()->assertExactJson([
+        'message' => 'The selected token is invalid.',
+        'errors' => ['token' => ['The selected token is invalid.']],
+    ]);
+    expect(Submission::query()->count())->toBe(0);
+
+    $post('solved')->assertOk();
+    expect(Submission::query()->sole()->data)->toBe(['name' => 'Ada']);
+});
+
+it('validates checks() with rules() through the public action', function () {
+    $page = contactPage();
+    $submit = fn (string $token) => resolve(SubmitForm::class)->handle(new CheckedForm, ['name' => 'Ada', 'token' => $token], $page, 'fr');
+
+    expect(fn () => $submit('forged'))->toThrow(fn (ValidationException $exception) => expect($exception->errors())->toBe(['token' => ['The selected token is invalid.']]))
+        ->and(Submission::query()->count())->toBe(0)
+        ->and($submit('solved')?->data)->toBe(['name' => 'Ada']);
 });
 
 it('derives a Form\'s handle from its class name without a trailing Form, and labels it from kami-forms', function () {

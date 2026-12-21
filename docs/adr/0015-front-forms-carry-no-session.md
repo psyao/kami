@@ -17,7 +17,7 @@ The decision puts privacy (principle 2) and the page cache (principle 7) above t
 - **A session on pages that hold a Form**, through `Kami::withoutPageCache()` and a per-Content-Type middleware declaration. aguet's only page would lose the page cache: about 170 ms of server time instead of 30 ms or less, with OPcache off and a remote database (ADR 0021). Every visitor would also get a cookie before doing anything. The middleware would have to know, before rendering, whether a Form is on the page. A site that wants this can still write its own `web` route and call `Kami::withoutPageCache()`.
 - **A session opened only on the POST**, so that errors can use the redirect pattern. It needs a session store. It leaves a cookie on the visitor, and that cookie makes every later page bypass the cache. The only gain is that reloading after an error does not ask to resend.
 - **`spatie/laravel-responsecache` with its CSRF token replacer.** It needs a session on every visit and a full framework boot on every hit. ADR 0021 rejected it.
-- **A captcha (Turnstile, reCAPTCHA).** It is a remote service, so it fails data sovereignty and privacy (principles 2-3). A site can add a self-hosted proof-of-work rule through `rules()`, with no Kami hook.
+- **A captcha (Turnstile, reCAPTCHA).** It is a remote service, so it fails data sovereignty and privacy (principles 2-3). A site can add one, or a self-hosted proof-of-work rule, through `Form::checks()`, whose values are validated and never stored; Kami ships none (amended in #703).
 - **Livewire, as aguet uses today.** The brief keeps Livewire off the public front, and ADR 0009 ships none.
 
 ## Consequences

@@ -525,6 +525,7 @@ Checks a visitor's Submission as the Form route does, then stores it through `St
 
 A front form a site declares under `kami.forms`: its handle, Laravel rules whose keys are its fields, and what becomes of a Submission (ADR 0015).
 
+- `public function checks(): array`: The Form's own Visitor checks, such as a captcha: Laravel rules validated with `rules()`, whose values are never stored nor sent back.
 - `final public function confirmation(): string`: The Confirmation a visitor reads once their Submission is accepted: `kami-forms.{handle}.confirmation`, or Kami's own.
 - `public function handle(): string`: `ContactForm` → `contact`: the class name in snake_case, without a trailing `Form`. Used in the route, `form="…"` and `?sent=`.
 - `final public function label(): string`: `kami-forms.{handle}.label`, or the humanised handle.
