@@ -2,18 +2,33 @@
 
 declare(strict_types=1);
 
+use Filament\Actions\Testing\TestAction;
+use Filament\Facades\Filament;
+use Filament\Forms\Components\TableSelect\Livewire\TableSelectLivewireComponent;
+use Filament\Livewire\GlobalSearch;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
+use League\Flysystem\Filesystem as Flysystem;
+use League\Flysystem\Local\LocalFilesystemAdapter;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
+use Psyao\Kami\Admin\Internal\EntryResource\EditEntry;
+use Psyao\Kami\Admin\Internal\MediaResource\ListMedia;
+use Psyao\Kami\Admin\Internal\MediaResource\PickMedia;
 use Psyao\Kami\Audit\Internal\AuditEvent;
+use Psyao\Kami\Content\Actions\SaveEntry;
 use Psyao\Kami\Content\Entry;
 use Psyao\Kami\Content\Internal\ContentModelDrift;
 use Psyao\Kami\Content\Internal\ContentTypes;
 use Psyao\Kami\Content\Internal\ReorderEntries;
 use Psyao\Kami\Facades\Kami;
+use Psyao\Kami\Media\Media;
 use Psyao\Kami\Routing\Internal\Path;
 use Psyao\Kami\Routing\Internal\SyncPaths;
 use Psyao\Kami\Seo\Internal\Sitemap;
@@ -23,12 +38,16 @@ use Workbench\App\Content\Project;
 use Workbench\App\Content\Tag;
 use Workbench\App\Models\User;
 
-/** The query count of the page at the small size, measured before the dataset grows. */
-function smallDatasetPageQueries(?int $set = null): ?int
+/**
+ * The query counts at the small size, measured before the dataset grows.
+ *
+ * @return array{page: int, gallery: int, archives: list<int>}|null
+ */
+function smallDatasetQueries(?array $set = null): ?array
 {
-    static $count = null;
+    static $counts = null;
 
-    return $count = $set ?? $count;
+    return $counts = $set ?? $counts;
 }
 
 /** Runs and reports its duration and peak memory: the suite's numbers are read from the job's log. */
@@ -53,12 +72,41 @@ function pageQueries(): int
     return $count;
 }
 
-/** The query counts of an Archive's page and a Term Archive's at the small size, measured before the dataset grows. */
-function smallDatasetArchiveQueries(?array $set = null): ?array
+/** `measure()`, within half of Infomaniak's web `max_execution_time` and `memory_limit`: a runner is no shared host. */
+function measureInRequest(string $what, Closure $run): mixed
 {
-    static $counts = null;
+    $start = microtime(true);
+    $result = measure($what, $run);
 
-    return $counts = $set ?? $counts;
+    expect(microtime(true) - $start)->toBeLessThan(30)
+        ->and(memory_get_peak_usage(true))->toBeLessThan(320 * 1024 * 1024);
+
+    return $result;
+}
+
+/** The query count of the page of 718 pictures, through a view of the test's own: the Workbench's shows no gallery. */
+function galleryQueries(): int
+{
+    $finder = View::getFinder();
+    $paths = $finder->getPaths();
+    $finder->setPaths([dirname(__DIR__) . '/Fixtures/volume', ...$paths]);
+    $finder->flush();
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+
+    try {
+        $page = measureInRequest('GET /project/gallery, 718 pictures', fn () => test()->get('/project/gallery')->assertOk()->getContent());
+    } finally {
+        // The first test of the run goes on in this application, with the Workbench's own view.
+        $finder->setPaths($paths);
+        $finder->flush();
+    }
+
+    $count = count(DB::getQueryLog());
+    DB::disableQueryLog();
+    expect(substr_count($page, '<img'))->toBe(718);
+
+    return $count;
 }
 
 /**
@@ -95,47 +143,133 @@ function archiveQueries(): array
 /** The engine's plan of a query, on one line. */
 function plan(Builder $query): string
 {
-    $base = $query->toBase();
+    return explain($query->toBase()->toSql(), $query->toBase()->getBindings());
+}
+
+function explain(string $sql, array $bindings): string
+{
     $explain = DB::getDriverName() === 'sqlite' ? 'explain query plan ' : 'explain ';
 
-    return collect(DB::select($explain . $base->toSql(), $base->getBindings()))->map(fn (object $row): string => (string) json_encode($row))->implode(' | ');
+    return collect(DB::select($explain . $sql, $bindings))->map(fn (object $row): string => (string) json_encode($row))->implode(' | ');
+}
+
+/** The plan of the one query the library sends for its rows, in the open folder when one is. */
+function libraryPlan(string $what, ?string $folder = null): string
+{
+    // In the query string, as `mount()` reads it.
+    $library = Livewire::withQueryParams(array_filter(['folder' => $folder]));
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    measureInRequest($what, fn () => $library->test(ListMedia::class)->assertCountTableRecords($folder === null ? Media::query()->count() : Dataset::GALLERY));
+    DB::disableQueryLog();
+    $listing = collect(DB::getQueryLog())->filter(fn (array $query): bool => preg_match('/from .kami_media. .*order by .created_at. desc/', $query['query']) === 1)->unique('query')->sole();
+
+    return explain($listing['query'], $listing['bindings']);
+}
+
+function galleryFolder(): string
+{
+    return DB::table('kami_media_folders')->where('name', 'Gallery')->value('id');
+}
+
+/** @return list<string> The ids of the 718 pictures of the Entry `gallery`, in the order it shows them. */
+function galleryIds(): array
+{
+    return Entry::query()->ofType(Project::class)->inLocale('fr')->whereSlug('gallery')->sole()->gallery->modelKeys();
+}
+
+/** A public disk on which every file asked for exists and each directory of `media/` holds one stale file, so no test writes 50,000. */
+function stubPublicDisk(array $ids): FilesystemAdapter
+{
+    $adapter = new LocalFilesystemAdapter($root = temporaryPath());
+    $disk = new class(new Flysystem($adapter), $adapter, ['root' => $root]) extends FilesystemAdapter
+    {
+        /** @var array<string, true> */
+        public array $stale = [];
+
+        public function exists($path): bool
+        {
+            return true;
+        }
+
+        public function files($directory = null, $recursive = false): array
+        {
+            return [];
+        }
+
+        public function directories($directory = null, $recursive = false): array
+        {
+            return $directory === 'media' ? array_keys($this->stale) : [];
+        }
+
+        public function allFiles($directory = null): array
+        {
+            return isset($this->stale[$directory]) ? ["{$directory}/former.jpg"] : [];
+        }
+
+        public function delete($paths): bool
+        {
+            unset($this->stale[dirname($paths)]);
+
+            return true;
+        }
+
+        public function deleteDirectory($directory): bool
+        {
+            return true;
+        }
+    };
+    $disk->stale = array_fill_keys(array_map(fn (string $id): string => "media/{$id}", $ids), true);
+    Storage::set('public', $disk);
+
+    return $disk;
 }
 
 beforeEach(function () {
     Kami::routes();
 
-    if (smallDatasetPageQueries() === null) {
+    if (smallDatasetQueries() === null) {
         Artisan::call('migrate:fresh');
         $dataset = new Dataset;
         $dataset->fill(120);
-        smallDatasetPageQueries(pageQueries());
-        smallDatasetArchiveQueries(archiveQueries());
+        $dataset->fillMedia(Dataset::GALLERY);
+        $pictures = Media::query()->where('folder_id', galleryFolder())->orderBy('id')->limit(718)->pluck('id')->all();
+        resolve(SaveEntry::class)->handle(Project::class, ['title' => 'Gallery', 'slug' => 'gallery', 'status' => 'published', 'gallery' => $pictures], locale: 'fr');
+        smallDatasetQueries(['page' => pageQueries(), 'gallery' => galleryQueries(), 'archives' => archiveQueries()]);
         measure('Generate 30,000 Entries', fn () => $dataset->fill(Dataset::ENTRIES));
+        measure('Generate 50,000 Media', fn () => $dataset->fillMedia(Dataset::MEDIA));
 
         // Statistics as a site that has been running has them. PostgreSQL's arrive with autovacuum, some time later. MySQL and
         // MariaDB recalculate theirs in the background at a moment the suite cannot predict: one taken halfway through the
         // inserts made MySQL read every Translation for each Entry's visibility check, 24 s for 2,000 Entries (#222).
         match (DB::getDriverName()) {
             'pgsql' => DB::statement('analyze'),
-            'mysql', 'mariadb' => DB::statement('analyze table kami_entries, kami_translations, kami_paths, kami_references, kami_type_project, kami_type_article'),
+            'mysql', 'mariadb' => DB::statement('analyze table kami_entries, kami_translations, kami_paths, kami_references, kami_type_project, kami_type_article, kami_media, kami_media_translations, kami_media_folders'),
             default => null,
         };
     }
 });
 
-it('holds Entries in two Locales, with relations', function () {
+it('holds Entries and Media in two Locales, with relations and nested folders', function () {
     expect(DB::table('kami_entries')->count())->toBeGreaterThanOrEqual(Dataset::ENTRIES)
         ->and(DB::table('kami_translations')->where('locale', 'en')->count())->toBeGreaterThan(29_000)
-        ->and(DB::table('kami_references')->count())->toBeGreaterThan(100_000);
+        ->and(DB::table('kami_references')->count())->toBeGreaterThan(100_000)
+        ->and(DB::table('kami_media')->count())->toBeGreaterThanOrEqual(Dataset::MEDIA)
+        ->and(DB::table('kami_media_translations')->where('locale', 'en')->count())->toBeGreaterThan(47_000)
+        ->and(DB::table('kami_media_folders')->whereNotNull('parent_id')->count())->toBeGreaterThanOrEqual(200);
 });
 
 it('answers a page in the same number of queries as the small dataset', function () {
-    expect(measure('Page', fn () => pageQueries()))->toBe(smallDatasetPageQueries());
+    expect(measure('Page', fn () => pageQueries()))->toBe(smallDatasetQueries()['page']);
+});
+
+it('answers a page of 718 pictures in the same number of queries as with a small library', function () {
+    expect(galleryQueries())->toBe(smallDatasetQueries()['gallery']);
 });
 
 // 1.8 s for the Term Archive on SQLite while its links were read through a correlated `exists`, 47 ms through an `in`: the times are reported only.
 it('answers an Archive, a Term Archive and Feeds in the same number of queries as the small dataset', function () {
-    expect(archiveQueries())->toBe(smallDatasetArchiveQueries());
+    expect(archiveQueries())->toBe(smallDatasetQueries()['archives']);
 });
 
 it('walks a listing in its index, sorting nothing, the Trash left out', function () {
@@ -177,7 +311,10 @@ it('checks drift and reports stranded values', function () {
     // The doctor expects the shared cache store and the `public/media` link `kami:install` leaves.
     withConversionsServed();
     withRunningSite();
-    expect(measure('kami:doctor', fn () => Artisan::call('kami:doctor')))->toBe(0);
+    expect(measure('kami:doctor', fn () => Artisan::call('kami:doctor')))->toBe(0)
+        // One in ten of the images, the Workbench seeder's own aside.
+        ->and(preg_match('/(\d+) images have no alt text/', Artisan::output(), $match))->toBe(1)
+        ->and((int) $match[1])->toBeGreaterThanOrEqual(5000)->toBeLessThan(5010);
 });
 
 it('completes SyncPaths, with nothing to do and with every row to write', function () {
@@ -284,4 +421,84 @@ it('opens the Audit log over 12 months of events, its User filter reading nothin
     // #378's two scans for the User filter's options are gone; the Event filter's read its index.
     expect($queries->filter(fn (string $sql): bool => preg_match('/distinct.*(user_id|subject_id)/', $sql) === 1))->toBeEmpty()
         ->and(plan(AuditEvent::query()->latest('occurred_at')->orderByDesc('id')->limit(10)))->toContain('kami_audit_events_occurred_at_index');
+});
+
+it('lists the library newest first by walking an index, sorting nothing, as a whole and in a folder', function () {
+    signInWith('administrator');
+    Filament::setCurrentPanel('admin');
+
+    foreach (['kami_media_created_at_id_index' => libraryPlan('Library'), 'kami_media_folder_id_created_at_id_index' => libraryPlan('Library, in a folder', galleryFolder())] as $index => $plan) {
+        expect($plan)->toContain($index)->not->toContain('filesort')->not->toContain('Sort')->not->toContain('TEMP B-TREE');
+    }
+
+    // Reported only: PostgreSQL walks the whole library's index for it, as `is null` gives its planner no order.
+    measureInRequest('Library, in no folder', fn () => Livewire::withQueryParams(['folder' => ListMedia::NONE])->test(ListMedia::class)->assertOk());
+});
+
+it('filters and searches the library, and finds Media from everywhere the admin searches them', function () {
+    signInWith('administrator');
+    Filament::setCurrentPanel('admin');
+    // A request boots the panel through its middleware, which `Livewire::test()` skips.
+    Filament::bootCurrentPanel();
+    $found = fn (Testable $search): int => $search->instance()->getResults()->getCategories()->flatten()->count();
+
+    $missing = measureInRequest('Library, alt text missing', fn () => Livewire::test(ListMedia::class)->filterTable('alt_missing'));
+    expect($missing->instance()->getAllTableRecordsCount())->toBeGreaterThanOrEqual(5000)->toBeLessThan(5010);
+    // 4999, and 49990 to 49999.
+    measureInRequest('Library, searched by name', fn () => Livewire::test(ListMedia::class)->searchTable('picture-4999')->assertCountTableRecords(11));
+
+    $global = Livewire::test(GlobalSearch::class);
+    expect($found(measureInRequest('Global search, by name', fn () => $global->set('search', 'picture-4999'))))->toBe(11)
+        // Each word on its own: 14999, 24999, 34999 and 44999 too.
+        ->and($found(measureInRequest('Global search, by alt text', fn () => $global->set('search', 'scene 4999'))))->toBe(15);
+
+    $picker = entriesPage(EditEntry::class, 'administrator', ['record' => Entry::query()->ofType(Project::class)->inLocale('fr')->whereSlug('project-30')->sole()->id], 'project')->instance()->getSchema('form')->getComponent('cover');
+    expect(measureInRequest('Picker, by name', fn () => $picker->getSearchResults('picture-4999')))->toHaveCount(11)
+        ->and(measureInRequest('Picker, by alt text', fn () => $picker->getSearchResults('scene 4999')))->toHaveCount(11);
+});
+
+it('adds a folder to an Entry that holds 718 of its pictures', function () {
+    $held = galleryIds();
+    signInWith('administrator');
+    Filament::setCurrentPanel('admin');
+    $modal = measureInRequest('Add modal, 718 held', fn () => Livewire::test(TableSelectLivewireComponent::class, ['tableConfiguration' => base64_encode(PickMedia::class), 'tableArguments' => ['held' => $held, 'images' => false], 'state' => []]));
+
+    // The whole library is counted, and refused past 1,000 without its ids being read.
+    expect(measureInRequest('Add all, count of the library', fn () => $modal->instance()->getAllSelectableTableRecordsCount()))->toBe(Media::query()->count() - 718);
+
+    $modal->set('tableFilters.folder.value', galleryFolder());
+    expect(measureInRequest('Add all, count of a folder', fn () => $modal->instance()->getAllSelectableTableRecordsCount()))->toBe(482);
+    $picked = measureInRequest('Add all, ids of a folder', fn () => $modal->instance()->getAllSelectableTableRecordKeys());
+
+    $form = measureInRequest('Open the form of 718 pictures', fn () => entriesPage(EditEntry::class, 'administrator', ['record' => Entry::query()->ofType(Project::class)->inLocale('fr')->whereSlug('gallery')->sole()->id], 'project'));
+    measureInRequest('Add 482 pictures', fn () => $form->callAction(TestAction::make('add')->schemaComponent('gallery', 'form'), ['selection' => $picked])->assertHasNoErrors());
+    expect($form->get('data.gallery'))->toHaveCount(Dataset::GALLERY);
+});
+
+it('saves and reads 718 pictures in order', function () {
+    $entry = Entry::query()->ofType(Project::class)->inLocale('fr')->whereSlug('gallery')->sole();
+    $reversed = array_reverse(galleryIds());
+
+    DB::beginTransaction();
+
+    try {
+        measureInRequest('Save 718 pictures', fn () => resolve(SaveEntry::class)->handle(Project::class, ['gallery' => $reversed], $entry, 'fr'));
+
+        expect(measureInRequest('Read 718 pictures', fn () => galleryIds()))->toBe($reversed);
+    } finally {
+        DB::rollBack();
+    }
+});
+
+// One Image Preset and `file`: every preset is the same walk, in 19 s rather than 3 (#733).
+it('warms and prunes 50,000 Media within a shared host\'s memory', function () {
+    $ids = DB::table('kami_media')->pluck('id')->all();
+    $disk = stubPublicDisk($ids);
+
+    expect(measure('kami:media:warm, 50,000 Media', fn () => Artisan::call('kami:media:warm', ['--preset' => ['admin-thumb', 'file']])))->toBe(0)
+        ->and(memory_get_peak_usage(true))->toBeLessThan(320 * 1024 * 1024)
+        ->and(Artisan::output())->toContain(count($ids) . ' Media items: 0 files written')
+        ->and(measure('kami:media:prune, 50,000 directories', fn () => Artisan::call('kami:media:prune')))->toBe(0)
+        ->and(memory_get_peak_usage(true))->toBeLessThan(320 * 1024 * 1024)
+        ->and($disk->stale)->toBe([]);
 });
