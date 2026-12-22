@@ -17,7 +17,7 @@ What a reviewer of a Kami diff weighs beyond `CLAUDE.md`, the ADRs and `docs/age
 
 ## State, failure and concurrency
 
-Each defect M7's and M8's rituals found had passed its ticket's review on one of these (#441, #408, #523).
+Each defect the rituals of M7, M8 and M11 found had passed its ticket's review on one of these (#441, #408, #523, #718).
 
 - **History is stored.** A fact about the past ("was ever public", "once sent") lives in a column or a file, never derived from current state a later write can change. List the writes that change its inputs (reschedule, unpublish, rename) and look for a test of that sequence.
 - **A write can fail.** On shared hosting a storage, cache or file write meets a read-only directory or a full quota. The diff says what the next request sees: no cache, never a new key or a new version per request.
@@ -26,6 +26,7 @@ Each defect M7's and M8's rituals found had passed its ticket's review on one of
 - **Two requests at once.** Costly work or a shared-file write started from a request is serialised (`Cache::lock()` as in `Conversion`, or `flock()` on a file under `storage/` as in `Sitemap`), and the diff says what the waiting request serves.
 - **A locking miss, then an insert.** Inside a transaction on InnoDB, a `lockForUpdate()` read or a delete that matches no row takes a gap lock, so two requests inserting at the same key deadlock (1213). Read plainly before the write, or retry the outermost transaction (`DB::transaction($callback, 2)`), never a nested one, where Laravel throws `DeadlockException` (#675, #677).
 - **A path around the kernel.** Code that runs before Laravel boots, or outside a middleware group, lists the middleware it skips (maintenance mode, authentication, security headers) and handles each.
+- **An extra response spends the session.** A redirect or other answer Kami puts before the page a visitor asked for uses up the flash data meant for that page. It is tested with a session that holds some, and with a page that pulls it while rendering, as Inertia does (#718).
 
 ## Tests
 
