@@ -1,0 +1,249 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Psyao\Kami\Media\Actions\DeleteMediaFolder;
+use Psyao\Kami\Media\Actions\SaveMedia;
+use Psyao\Kami\Media\Actions\SaveMediaFolder;
+use Psyao\Kami\Media\Events\MediaFolderDeleted;
+use Psyao\Kami\Media\Events\MediaFolderSaved;
+use Psyao\Kami\Media\Media;
+use Psyao\Kami\Media\MediaFolder;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    Storage::fake('local');
+});
+
+function mediaFolder(string $name, ?MediaFolder $parent = null): MediaFolder
+{
+    return resolve(SaveMediaFolder::class)->handle(['name' => $name, 'parent' => $parent?->id]);
+}
+
+/** A folder of another Site, which no action of this one writes. */
+function foreignMediaFolder(): string
+{
+    $id = (string) Str::ulid();
+    DB::table('kami_media_folders')->insert(['id' => $id, 'site' => 'elsewhere', 'name' => 'Elsewhere']);
+
+    return $id;
+}
+
+/** @return array<string, list<string>> What an action refuses, by key. */
+function mediaRefusal(Closure $action): array
+{
+    try {
+        $action();
+    } catch (ValidationException $exception) {
+        return $exception->errors();
+    }
+
+    return [];
+}
+
+it('creates a folder at the top level and one inside it, read back both ways', function (): void {
+    $events = mediaFolder('  Events ');
+    $spring = mediaFolder('Spring', $events);
+    $media = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'), ['folder' => $spring->id]);
+
+    expect($events->fresh()?->only(['site', 'name', 'parent_id']))->toBe(['site' => 'default', 'name' => 'Events', 'parent_id' => null])
+        ->and($events->children()->sole()->is($spring))->toBeTrue()
+        ->and($spring->parent?->is($events))->toBeTrue()
+        ->and($spring->media()->sole()->is($media))->toBeTrue()
+        ->and($media->folder?->is($spring))->toBeTrue();
+});
+
+it('renames a folder and moves it with everything in it, back to the top level too', function (): void {
+    $events = mediaFolder('Events');
+    $archive = mediaFolder('Archive');
+    $spring = mediaFolder('Spring', $events);
+    $media = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'), ['folder' => $spring->id]);
+
+    $renamed = resolve(SaveMediaFolder::class)->handle(['name' => 'Festivals'], $events);
+    resolve(SaveMediaFolder::class)->handle(['parent' => $archive->id], $events);
+
+    // The caller's own model is the one saved.
+    expect($renamed)->toBe($events)
+        ->and($events->fresh()?->only(['name', 'parent_id']))->toBe(['name' => 'Festivals', 'parent_id' => $archive->id])
+        ->and($spring->fresh()?->parent_id)->toBe($events->id)
+        ->and($media->fresh()?->folder_id)->toBe($spring->id);
+
+    resolve(SaveMediaFolder::class)->handle(['parent' => null], $events);
+
+    expect($events->fresh()?->only(['name', 'parent_id']))->toBe(['name' => 'Festivals', 'parent_id' => null]);
+});
+
+it('changes the folder as stored, not as the caller loaded it', function (): void {
+    $events = mediaFolder('Events');
+    $archive = mediaFolder('Archive');
+    $loaded = MediaFolder::query()->findOrFail($events->id);
+    resolve(SaveMediaFolder::class)->handle(['parent' => $archive->id], $events);
+
+    resolve(SaveMediaFolder::class)->handle(['parent' => null], $loaded);
+
+    expect($events->fresh()?->parent_id)->toBeNull();
+});
+
+it('refuses a name already taken under the same parent, and only there', function (): void {
+    $events = mediaFolder('Events');
+    $spring = mediaFolder('Spring', $events);
+    $inner = mediaFolder('Events', $events);
+    $taken = ['name' => [__('kami::admin.media.folders.taken')]];
+
+    expect(mediaRefusal(fn () => mediaFolder(' Events ')))->toBe($taken)
+        ->and(mediaRefusal(fn () => mediaFolder('Spring', $events)))->toBe($taken)
+        ->and(mediaRefusal(fn () => resolve(SaveMediaFolder::class)->handle(['name' => 'Events'], $spring)))->toBe($taken)
+        // A move meets the names where it lands.
+        ->and(mediaRefusal(fn () => resolve(SaveMediaFolder::class)->handle(['parent' => null], $inner)))->toBe($taken)
+        ->and($spring->name)->toBe('Spring')
+        ->and($spring->fresh()?->name)->toBe('Spring')
+        ->and($inner->fresh()?->parent_id)->toBe($events->id)
+        ->and(MediaFolder::query()->count())->toBe(3);
+});
+
+it('refuses a move into the folder itself or one of its descendants', function (): void {
+    $events = mediaFolder('Events');
+    $spring = mediaFolder('Spring', $events);
+    $stage = mediaFolder('Stage', $spring);
+    $inside = ['parent' => [__('kami::admin.media.folders.inside')]];
+
+    expect(mediaRefusal(fn () => resolve(SaveMediaFolder::class)->handle(['parent' => $events->id], $events)))->toBe($inside)
+        ->and(mediaRefusal(fn () => resolve(SaveMediaFolder::class)->handle(['parent' => $stage->id], $events)))->toBe($inside)
+        ->and($events->fresh()?->parent_id)->toBeNull();
+});
+
+it('refuses a move into the folder itself whatever the letter case of its id', function (): void {
+    $events = mediaFolder('Events');
+
+    // MySQL and MariaDB find the folder, SQLite and PostgreSQL none: refused either way.
+    expect(array_keys(mediaRefusal(fn () => resolve(SaveMediaFolder::class)->handle(['parent' => strtoupper($events->id)], $events))))->toBe(['parent'])
+        ->and($events->fresh()?->parent_id)->toBeNull();
+});
+
+it('refuses a parent of another Site or that does not exist', function (Closure $parent): void {
+    $events = mediaFolder('Events');
+    $refused = ['parent' => [__('kami::admin.media.folders.elsewhere')]];
+    $parent = $parent();
+
+    expect(mediaRefusal(fn () => resolve(SaveMediaFolder::class)->handle(['name' => 'Spring', 'parent' => $parent])))->toBe($refused)
+        ->and(mediaRefusal(fn () => resolve(SaveMediaFolder::class)->handle(['parent' => $parent], $events)))->toBe($refused)
+        ->and(MediaFolder::query()->where('site', 'default')->pluck('parent_id', 'name')->all())->toBe(['Events' => null]);
+})->with(['another Site' => [fn () => foreignMediaFolder()], 'unknown' => [fn () => '01jd0000000000000000000000']]);
+
+it('refuses to change a folder of another Site', function (): void {
+    $folder = MediaFolder::query()->findOrFail(foreignMediaFolder());
+
+    resolve(SaveMediaFolder::class)->handle(['name' => 'Events'], $folder);
+})->throws(InvalidArgumentException::class);
+
+it('refuses values it cannot store', function (array $values, string $key): void {
+    expect(array_keys(mediaRefusal(fn () => resolve(SaveMediaFolder::class)->handle($values))))->toBe([$key])
+        ->and(MediaFolder::query()->count())->toBe(0);
+})->with([
+    'no name' => [[], 'name'],
+    'a blank name' => [['name' => '  '], 'name'],
+    'a name too long' => [['name' => str_repeat('a', 256)], 'name'],
+    'a parent that is no id' => [['name' => 'Events', 'parent' => ['x']], 'parent'],
+    'an unknown key' => [['name' => 'Events', 'site' => 'default'], 'site'],
+]);
+
+it('refuses to blank the name of a stored folder', function (): void {
+    $events = mediaFolder('Events');
+
+    expect(array_keys(mediaRefusal(fn () => resolve(SaveMediaFolder::class)->handle(['name' => ''], $events))))->toBe(['name']);
+});
+
+it('deletes an empty folder, and refuses one holding Media or folders', function (): void {
+    $events = mediaFolder('Events');
+    $spring = mediaFolder('Spring', $events);
+    $media = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'), ['folder' => $spring->id]);
+    $refused = ['folder' => [__('kami::admin.media.folders.not_empty')]];
+
+    expect(mediaRefusal(fn () => resolve(DeleteMediaFolder::class)->handle($events)))->toBe($refused)
+        ->and(mediaRefusal(fn () => resolve(DeleteMediaFolder::class)->handle($spring)))->toBe($refused)
+        ->and(MediaFolder::query()->count())->toBe(2);
+
+    resolve(SaveMedia::class)->handle(null, ['folder' => null], $media);
+    resolve(DeleteMediaFolder::class)->handle($spring);
+    resolve(DeleteMediaFolder::class)->handle($events);
+
+    expect(MediaFolder::query()->count())->toBe(0)
+        ->and(Media::query()->sole()->folder_id)->toBeNull();
+});
+
+it('dispatches one event per write that changes something, after commit, and records no Audit event', function (): void {
+    $seen = new ArrayObject;
+    Event::listen([MediaFolderSaved::class, MediaFolderDeleted::class], fn (object $event) => $seen->append($event));
+    $actor = auditUser();
+
+    $events = resolve(SaveMediaFolder::class)->handle(['name' => 'Events'], actor: $actor);
+    resolve(SaveMediaFolder::class)->handle(['name' => 'Festivals'], $events);
+    $before = DB::table('kami_media_folders')->get()->all();
+    $this->travel(1)->minutes();
+    // Nothing changes: the same values, a refusal, a rollback.
+    resolve(SaveMediaFolder::class)->handle(['name' => 'Festivals ', 'parent' => null], $events);
+    mediaRefusal(fn () => mediaFolder('Festivals'));
+    rescue(fn () => DB::transaction(function (): never {
+        mediaFolder('Spring');
+
+        throw new RuntimeException('Rolled back');
+    }), report: false);
+
+    expect(DB::table('kami_media_folders')->get()->all())->toEqual($before);
+
+    resolve(DeleteMediaFolder::class)->handle($events, $actor);
+    resolve(DeleteMediaFolder::class)->handle($events, $actor);
+
+    expect($seen)->toHaveCount(3)
+        ->and([$seen[0]->folder->id, $seen[0]->created, $seen[0]->actor])->toBe([$events->id, true, $actor])
+        ->and([$seen[1]->folder->name, $seen[1]->created, $seen[1]->actor])->toBe(['Festivals', false, null])
+        ->and([$seen[2]->folderId, $seen[2]->site, $seen[2]->actor])->toBe([$events->id, 'default', $actor])
+        ->and(auditEvents())->toBe([]);
+});
+
+it('files a Media item, moves it and takes it out, changing none of its URLs', function (): void {
+    $events = mediaFolder('Events');
+    $archive = mediaFolder('Archive');
+    $photo = resolve(SaveMedia::class)->handle(fixture('media/rotated-gps.jpg'));
+    $brochure = resolve(SaveMedia::class)->handle(fixture('media/brochure.pdf'));
+    $urls = fn (): array => [$photo->fresh()?->url(), $photo->fresh()?->url('admin-thumb'), $brochure->fresh()?->url()];
+    $before = $urls();
+
+    foreach ([$events->id, $archive->id, '', null] as $folder) {
+        resolve(SaveMedia::class)->handle(null, ['folder' => $folder], $photo);
+        resolve(SaveMedia::class)->handle(null, ['folder' => $folder], $brochure);
+
+        expect([$photo->fresh()?->folder_id, $brochure->fresh()?->folder_id])->toBe([$folder ?: null, $folder ?: null])
+            ->and($urls())->toBe($before);
+    }
+});
+
+it('keeps a Media item in its folder when the value is left out, a replaced file included', function (): void {
+    $events = mediaFolder('Events');
+    $media = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'), ['folder' => $events->id]);
+
+    resolve(SaveMedia::class)->handle(null, ['credit' => 'Ada'], $media);
+    resolve(SaveMedia::class)->handle(fixture('media/rotated-gps.jpg'), media: $media);
+
+    expect($media->fresh()?->folder_id)->toBe($events->id);
+});
+
+it('refuses to file a Media item in a folder of another Site or that does not exist, storing nothing', function (Closure $folder): void {
+    $refused = ['folder' => [__('kami::admin.media.folders.elsewhere')]];
+    $folder = $folder();
+
+    expect(mediaRefusal(fn () => resolve(SaveMedia::class)->handle(fixture('media/pixel.png'), ['folder' => $folder])))->toBe($refused)
+        ->and(Media::query()->count())->toBe(0)
+        ->and(Storage::disk('local')->allFiles())->toBe([]);
+})->with(['another Site' => [fn () => foreignMediaFolder()], 'unknown' => [fn () => '01jd0000000000000000000000']]);
+
+it('refuses a folder that is no id', function (): void {
+    expect(array_keys(mediaRefusal(fn () => resolve(SaveMedia::class)->handle(fixture('media/pixel.png'), ['folder' => ['x']]))))->toBe(['folder']);
+});

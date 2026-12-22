@@ -38,7 +38,7 @@ Without the line the page cache still works: Kami's middleware serves the same p
 
 One Content version covers the whole installation, and every cached page and fragment is keyed by it. A new version makes all of them stale at once:
 
-- any write through a core action: `SaveEntry` (Global Sets included), `DuplicateEntry`, `TrashEntry`, `RestoreEntry`, `DeleteEntry`, `DeleteTranslation`, `SaveMedia`, `DeleteMedia`, and reordering a type in the admin;
+- any write through a core action: `SaveEntry` (Global Sets included), `DuplicateEntry`, `TrashEntry`, `RestoreEntry`, `DeleteEntry`, `DeleteTranslation`, `SaveMedia`, `DeleteMedia`, `SaveMediaFolder`, `DeleteMediaFolder`, and reordering a type in the admin;
 - every `kami:install`, as a deploy may have changed views;
 - `Kami::flushCache()`, `kami:cache:clear` and `optimize:clear`;
 - the moment a Scheduled Translation appears: the first request after it recomputes the next such moment and makes a new version, so a scheduled article appears on time on every page and Feed that lists it, with no Tick.

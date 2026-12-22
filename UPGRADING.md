@@ -10,6 +10,8 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
 
 ## Unreleased
 
+1. **A migration adds Media Folders.** Media can be filed in nested folders from code: `SaveMediaFolder`, `DeleteMediaFolder`, a `folder` value in `SaveMedia` and `Import::media()`, and `kami:media:warm --folder=` ([Media Folders](docs/guide/media.md#media-folders)). The migration adds the `kami_media_folders` table and a `folder_id` column to `kami_media`, every item starting in no folder; on SQLite it builds `kami_media` again, keeping its rows. A deploy runs it with `kami:install`; a site has nothing else to do, and no URL changes. On SQLite, never run migrations inside a transaction of your own.
+
 ## 0.10.7
 
 1. **The 301 of a trailing slash keeps the session's flash data.** On a mount in your application's session, `Kami::routes(session: true)`, `redirect('/articles/hello-world/')->with('status', 'Saved')` lost its message since 0.10.5: it now reaches the page behind the 301. A site has nothing to do.

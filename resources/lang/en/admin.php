@@ -333,6 +333,12 @@ return [
             'description' => 'It is deleted for good, with its file, in every language. There is no Media trash.',
             'used' => '{1} An Entry uses this item: :entries. Remove it from that Entry, or delete the Entry for good if it is in the Trash, first.|[2,*] Entries use this item: :entries. Remove it from them, or delete those in the Trash for good, first.',
         ],
+        'folders' => [
+            'taken' => 'A folder with this name already exists here.',
+            'inside' => 'A folder cannot sit inside itself or one of its subfolders.',
+            'elsewhere' => 'This folder does not exist in this Site.',
+            'not_empty' => 'This folder still holds Media or folders: move or delete them first.',
+        ],
         'fields' => [
             'preview' => 'Preview',
             'alt' => 'Alt text',

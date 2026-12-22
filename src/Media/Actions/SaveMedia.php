@@ -23,6 +23,7 @@ use InvalidArgumentException;
 use LogicException;
 use Psyao\Kami\Media\Events\MediaSaved;
 use Psyao\Kami\Media\Internal\Conversion;
+use Psyao\Kami\Media\Internal\FolderTree;
 use Psyao\Kami\Media\Internal\MediaTranslation;
 use Psyao\Kami\Media\Media;
 use Psyao\Kami\Sites\Internal\Site;
@@ -31,9 +32,9 @@ use Symfony\Component\Mime\MimeTypes;
 use Throwable;
 
 /**
- * Stores a file in the Site's Media library, replaces a Media item's file within its family, or writes its alt text, caption, credit and `decorative`: the one way Media is written, from the admin, seeders or imports alike. It does not authorise: the caller checks the actor's Permissions first (ADR 0011).
+ * Stores a file in the Site's Media library, replaces a Media item's file within its family, or writes its alt text, caption, credit, `decorative` and Media Folder: the one way Media is written, from the admin, seeders or imports alike. It does not authorise: the caller checks the actor's Permissions first (ADR 0011).
  *
- * The file's MIME type is read from its content against `kami.media.mimes`, and the stored extension follows it; an image must decode and stay within `kami.media.max_pixels`. Refusals throw Laravel's `ValidationException` on `file`, naming the reason.
+ * The file's MIME type is read from its content against `kami.media.mimes`, and the stored extension follows it; an image must decode and stay within `kami.media.max_pixels`. Refusals throw Laravel's `ValidationException` on `file`, naming the reason, and on `folder` for one that is not in the Site.
  */
 final class SaveMedia
 {
@@ -48,7 +49,7 @@ final class SaveMedia
 
     /**
      * @param  UploadedFile|string|null  $file  An upload, or a local path; null to write the metadata of an existing Media item only.
-     * @param  array<string, mixed>  $values  `alt` and `caption`, in the Locale written; `credit` and `decorative`, shared by every Locale. A value left out keeps its stored one; `''` clears it (`false` for `decorative`).
+     * @param  array<string, mixed>  $values  `alt` and `caption`, in the Locale written; `credit`, `decorative` and `folder`, a Media Folder's id or null for none, shared by every Locale. A value left out keeps its stored one; `''` clears it (`false` for `decorative`).
      * @param  Media|null  $media  The Media item to update, its file replaced when one is given; a new one when null.
      * @param  string|null  $locale  The Locale `alt` and `caption` are written in, the default one when null.
      * @param  Authenticatable|null  $actor  Who saves; null for imports and the CLI.
@@ -75,8 +76,14 @@ final class SaveMedia
             'caption' => ['nullable', 'string'],
             'credit' => ['nullable', 'string', 'max:255'],
             'decorative' => ['boolean'],
-            ...array_fill_keys(array_keys(Arr::except($values, [...MediaTranslation::ATTRIBUTES, ...self::SHARED])), 'prohibited'),
+            'folder' => ['nullable', 'string'],
+            ...array_fill_keys(array_keys(Arr::except($values, [...MediaTranslation::ATTRIBUTES, ...self::SHARED, 'folder'])), 'prohibited'),
         ])->validate();
+
+        if (is_string($values['folder'] ?? null)) {
+            $values['folder'] = FolderTree::id($values['folder'], $site->handle)
+                ?? throw ValidationException::withMessages(['folder' => __('kami::admin.media.folders.elsewhere')]);
+        }
 
         // The file a replacement leaves behind; none when the new one holds the same bytes.
         $former = $media instanceof Media && $file !== null ? $this->replace($site, $media, $file) : null;
@@ -86,6 +93,10 @@ final class SaveMedia
         $id = DB::transaction(function () use ($locale, $values, $media, $file, $created, $former): string {
             foreach (Arr::only($values, self::SHARED) as $attribute => $value) {
                 $media->setAttribute($attribute, $value);
+            }
+
+            if (array_key_exists('folder', $values)) {
+                $media->setAttribute('folder_id', $values['folder']);
             }
 
             $media->save();

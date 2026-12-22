@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Image\ImageException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
 use Psyao\Kami\Content\Actions\SaveEntry;
 use Psyao\Kami\Content\Actions\TrashEntry;
 use Psyao\Kami\Media\Actions\SaveMedia;
+use Psyao\Kami\Media\Actions\SaveMediaFolder;
 use Psyao\Kami\Media\ImagePreset;
 use Psyao\Kami\Media\Internal\ImageFormats;
 use Psyao\Kami\Media\Media;
+use Psyao\Kami\Media\MediaFolder;
 use Workbench\App\Content\Article;
 use Workbench\App\Content\Page;
 use Workbench\App\Content\Project;
@@ -99,6 +102,52 @@ describe('warm', function (): void {
         $this->artisan('kami:media:warm', ['--preset' => ['card', 'hero']])
             ->expectsOutputToContain('No Image Preset [hero] is declared.')
             ->assertFailed();
+
+        expect(Storage::disk('public')->allFiles())->toBe([]);
+    });
+
+    it('writes the Media items of a folder and its subfolders only, those an Entry uses too when both are given', function (): void {
+        $events = resolve(SaveMediaFolder::class)->handle(['name' => 'Events']);
+        $spring = resolve(SaveMediaFolder::class)->handle(['name' => 'Spring', 'parent' => $events->id]);
+        $stage = resolve(SaveMediaFolder::class)->handle(['name' => 'Stage', 'parent' => $spring->id]);
+        $other = resolve(SaveMediaFolder::class)->handle(['name' => 'Other']);
+        $file = fn (Media $media, ?MediaFolder $folder): Media => resolve(SaveMedia::class)->handle(null, ['folder' => $folder?->id], $media);
+        $direct = $file(mediaFixture('brochure.pdf'), $events);
+        $deep = $file(mediaFixture('rotated-gps.jpg'), $stage);
+        $elsewhere = $file(mediaFixture('logo.svg'), $other);
+        $loose = mediaFixture('pixel.png');
+        $entry = resolve(SaveEntry::class)->handle(Project::class, ['title' => 'Kami', 'cover' => $deep->id, 'gallery' => [$loose->id]], locale: 'fr');
+
+        $this->artisan('kami:media:warm', ['--folder' => $events->id, '--entry' => $entry->id, '--preset' => ['card']])
+            ->expectsOutputToContain('1 Media item: 2 files written, 0 already there.')
+            ->assertSuccessful();
+
+        expect([servedFiles($deep), servedFiles($loose)])->toBe([['card-20.jpg', 'card-40.jpg'], []]);
+
+        $this->artisan('kami:media:warm', ['--folder' => $events->id])->expectsOutputToContain('2 Media items: 7 files written, 2 already there.')->assertSuccessful();
+
+        expect(servedFiles($direct))->toBe(['brochure.pdf'])
+            ->and(servedFiles($deep))->toHaveCount(8)
+            ->and([servedFiles($elsewhere), servedFiles($loose)])->toBe([[], []]);
+    });
+
+    it('ends on folders that concurrent moves left inside each other', function (): void {
+        $events = resolve(SaveMediaFolder::class)->handle(['name' => 'Events']);
+        $spring = resolve(SaveMediaFolder::class)->handle(['name' => 'Spring', 'parent' => $events->id]);
+        DB::table('kami_media_folders')->where('id', $events->id)->update(['parent_id' => $spring->id]);
+        resolve(SaveMedia::class)->handle(fixture('media/brochure.pdf'), ['folder' => $spring->id]);
+
+        $this->artisan('kami:media:warm', ['--folder' => $events->id])->expectsOutputToContain('1 Media item: 1 files written, 0 already there.')->assertSuccessful();
+    });
+
+    it('has nothing to warm in an empty folder, and refuses an unknown one, writing nothing', function (): void {
+        mediaFixture('rotated-gps.jpg');
+        $empty = resolve(SaveMediaFolder::class)->handle(['name' => 'Empty']);
+
+        $this->artisan('kami:media:warm', ['--folder' => $empty->id])->expectsOutputToContain('Nothing to warm.')->assertSuccessful();
+        $this->artisan('kami:media:warm', ['--folder' => '01jd0000000000000000000000'])->expectsOutputToContain('No Media Folder [01jd0000000000000000000000] exists.')->assertFailed();
+        // An unset shell variable, which would otherwise warm the whole library.
+        $this->artisan('kami:media:warm', ['--folder' => ''])->expectsOutputToContain('No Media Folder [] exists.')->assertFailed();
 
         expect(Storage::disk('public')->allFiles())->toBe([]);
     });

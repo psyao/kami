@@ -54,6 +54,7 @@ $media = app(SaveMedia::class)->handle(null, ['credit' => 'Ada Lovelace', 'decor
 | `caption` | per Locale |
 | `credit` | shared by every Locale, up to 255 characters |
 | `decorative` | shared: the image adds nothing to the page, and is rendered with an empty `alt` |
+| `folder` | shared: the id of its [Media Folder](#media-folders), or `null` for none |
 
 A value left out keeps its stored one. Text is trimmed, and `''` or whitespace alone clears it. Any other key is refused. Alt text is never required here: an upload, a seeder or an import may leave it missing, to be filled in later. Only the admin's edit form asks for it ([Editing in the admin](#editing-in-the-admin)).
 
@@ -84,6 +85,66 @@ $media = app(SaveMedia::class)->handle($request->file('photo'), media: $media, a
 ```
 
 The new file goes through the same checks as an upload, and must be of the same family: an image replaces an image, a document a document. Another family is refused on `file`, changing nothing. Kami reads the name, type, size, dimensions and checksum from the new file, so the Conversions get new URLs ([URLs](#urls)): browsers and caches never keep the former picture. Once the change is committed, the former original and every former Conversion are deleted at once rather than left to `kami:media:prune`, so the former picture stops being served at its former URLs straight away. A file holding the same bytes as the current one changes nothing. A transaction rolled back around a replacement deletes the new original and keeps the former one, with its Conversions.
+
+## Media Folders
+
+Media Folders group the library: a tree per Site, each folder at the top level or inside another. A Media item sits in at most one folder, or in none. The folder appears in no URL, so filing or moving an item breaks no page and no link.
+
+`SaveMediaFolder` creates, renames and moves folders, and `SaveMedia` files an item in one through its `folder` value:
+
+<!-- kami:example media -->
+```php
+use Psyao\Kami\Media\Actions\SaveMedia;
+use Psyao\Kami\Media\Actions\SaveMediaFolder;
+
+$events = app(SaveMediaFolder::class)->handle(['name' => 'Events'], actor: $request->user());
+$spring = app(SaveMediaFolder::class)->handle(['name' => 'Spring', 'parent' => $events->id]);
+
+app(SaveMedia::class)->handle(null, ['folder' => $spring->id], $media);
+
+app(SaveMediaFolder::class)->handle(['name' => 'Spring party'], $spring);  // rename
+app(SaveMediaFolder::class)->handle(['parent' => null], $spring);          // move to the top level, with everything in it
+```
+
+A key left out keeps its stored value, and any other key is refused. A folder whose values stay the same is returned as it is, nothing written. A refusal throws Laravel's `ValidationException`, naming the reason and changing nothing:
+
+| Refused | On |
+| --- | --- |
+| A name already taken under the same parent, or at the top level; one missing or over 255 characters | `name` |
+| A parent that is the folder itself or a folder inside it, or that is not in the Site | `parent` |
+| Filing an item in a folder that is not in the Site | `folder` |
+
+Names are compared exactly, once trimmed: `Été` and `ete` are two folders. The database itself holds the rule, so two requests creating the same folder at once leave one, and the other is refused.
+
+`DeleteMediaFolder` deletes an empty folder. One that holds Media or folders is refused on `folder`: move or delete them first.
+
+<!-- kami:example media -->
+```php
+use Psyao\Kami\Media\Actions\DeleteMediaFolder;
+use Psyao\Kami\Media\Actions\SaveMediaFolder;
+
+$empty = app(SaveMediaFolder::class)->handle(['name' => 'Drafts']);
+
+app(DeleteMediaFolder::class)->handle($empty, actor: $request->user());
+```
+
+Read the tree through `MediaFolder`, an Eloquent model:
+
+<!-- kami:example media -->
+```php
+use Psyao\Kami\Media\MediaFolder;
+
+$roots = MediaFolder::query()->whereNull('parent_id')->orderBy('name')->get();
+
+foreach ($roots as $folder) {
+    $folder->children()->orderBy('name')->get();  // the folders directly inside it
+    $folder->media()->latest()->get();            // the Media items directly inside it
+}
+
+$media->folder?->name;  // null when it sits in none
+```
+
+None of these actions checks Permissions: the caller does, `kami.media.create` to create a folder, `kami.media.update` to rename or move one, `kami.media.delete` to delete one ([Users and roles](users-and-roles.md)). Folder writes are not in the Audit log. They are plain queries within the request, the same on shared hosting and on a server.
 
 ## Deleting a Media item
 
@@ -290,6 +351,7 @@ It writes every declared Conversion of every Media item, at each width, in each 
 | --- | --- |
 | `--preset=card` | Only this preset; repeat it for several. `--preset=file` copies the files of documents and SVG; with any other preset, they are skipped. An undeclared preset fails before anything is written. |
 | `--entry=01jd…` | Only the Media items this Entry uses, in any Locale, as a Draft or in the Trash too. |
+| `--folder=01jd…` | Only the Media items in this [Media Folder](#media-folders) and its subfolders, by its id. An unknown id fails. With `--entry`, only the items both cover. |
 
 A Conversion that fails to generate is reported, as the web reports it, and the others go on; the command lists each failure and exits with 1. The formats are those the command line encodes: the web may encode one more, which it then generates on its first request ([Formats](#formats)).
 
@@ -335,3 +397,5 @@ The `media` key of `config/kami.php`. A key of `media` the site leaves out keeps
 ## Reacting to Media
 
 `SaveMedia` dispatches `Psyao\Kami\Media\Events\MediaSaved` once its write is committed, with `media` (as saved), `locale` (the Locale written), `created` and `actor`, like the [Content events](publishing.md#reacting-to-content). `DeleteMedia` dispatches `Psyao\Kami\Media\Events\MediaDeleted` once its deletion is committed, with `mediaId`, `site` and `actor`: the row is gone, so it carries values only.
+
+`SaveMediaFolder` dispatches `MediaFolderSaved`, with `folder` (as saved), `created` and `actor`, and `DeleteMediaFolder` dispatches `MediaFolderDeleted`, with `folderId`, `site` and `actor`. A save that changes nothing dispatches nothing. Filing an item dispatches its own `MediaSaved`.

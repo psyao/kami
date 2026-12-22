@@ -25,6 +25,7 @@ use Psyao\Kami\Forms\Form;
 use Psyao\Kami\Forms\Submission;
 use Psyao\Kami\Import\Import;
 use Psyao\Kami\Import\ImportReport;
+use Psyao\Kami\Media\Actions\SaveMediaFolder;
 use Psyao\Kami\Media\Events\MediaSaved;
 use Psyao\Kami\Media\Media;
 use Workbench\App\Content\Article;
@@ -610,4 +611,32 @@ it('copies again a Submission deleted since, as the source wins', function (): v
 
     expect($report->created)->toBe(1);
     expect($again->id)->not->toBe($first->id);
+});
+
+it('files an imported Media item in a folder, an unchanged replay writing nothing, a renamed folder included', function (): void {
+    Storage::fake('local');
+    $folder = resolve(SaveMediaFolder::class)->handle(['name' => 'Events']);
+    $other = resolve(SaveMediaFolder::class)->handle(['name' => 'Archive']);
+    $run = function (?string $folder): array {
+        $import = Import::start('Velox');
+        $media = $import->media('velox.file', '7', fixture('media/pixel.png'), ['fr' => ['alt' => 'Un pixel', 'folder' => $folder], 'en' => ['alt' => 'A pixel']]);
+
+        return [$media->folder_id, $import->finish()];
+    };
+
+    [$filed, $first] = $run($folder->id);
+    resolve(SaveMediaFolder::class)->handle(['name' => 'Festivals'], $folder);
+    $before = DB::table('kami_media')->get()->all();
+    Event::fake([MediaSaved::class]);
+    $this->travel(1)->minutes();
+    [, $replay] = $run($folder->id);
+
+    expect([$filed, $first->created, $replay->unchanged])->toBe([$folder->id, 1, 1])
+        ->and(DB::table('kami_media')->get()->all())->toEqual($before);
+    Event::assertNotDispatched(MediaSaved::class);
+
+    [$moved, $change] = $run($other->id);
+    [$loose] = $run(null);
+
+    expect([$moved, $change->updated, $loose])->toBe([$other->id, 1, null]);
 });

@@ -16,6 +16,7 @@ use Psyao\Kami\Content\Entry;
 use Psyao\Kami\Content\Internal\References;
 use Psyao\Kami\Media\ImagePreset;
 use Psyao\Kami\Media\Media;
+use Psyao\Kami\Media\MediaFolder;
 use Throwable;
 
 /**
@@ -24,10 +25,11 @@ use Throwable;
  *
  * @internal
  */
-#[Description('Generate the Conversions of every Media item, or of those an Entry uses, skipping the files already written')]
+#[Description('Generate the Conversions of every Media item, or of those an Entry uses or a folder holds, skipping the files already written')]
 #[Signature('kami:media:warm
     {--preset=* : Only these Image Presets; file for a document\'s or an SVG\'s own file}
-    {--entry= : Only the Media items this Entry uses, by its id}')]
+    {--entry= : Only the Media items this Entry uses, by its id}
+    {--folder= : Only the Media items in this Media Folder and its subfolders, by its id}')]
 final class WarmMediaCommand extends Command
 {
     private Filesystem $disk;
@@ -66,7 +68,19 @@ final class WarmMediaCommand extends Command
             return self::FAILURE;
         }
 
+        $folder = $this->option('folder');
+
+        if (is_string($folder) && ! MediaFolder::query()->whereKey($folder)->exists()) {
+            $this->components->error("No Media Folder [{$folder}] exists.");
+
+            return self::FAILURE;
+        }
+
         $query = is_string($entry) ? References::mediaOf($entry) : Media::query();
+
+        if (is_string($folder)) {
+            $query->whereIn('folder_id', FolderTree::under($folder));
+        }
 
         // Conversions read no alt text.
         $query->without('translations');
