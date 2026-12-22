@@ -247,6 +247,47 @@ it('makes a new Content version on every Redirect write', function (): void {
     expect(array_unique($versions))->toHaveCount(4);
 });
 
+it('writes nothing when a Redirect is saved again unchanged, one Kami wrote included', function (Closure $first, Closure $again): void {
+    $page = redirectedPage();
+    $first($page);
+    $stored = Redirect::query()->sole()->getAttributes();
+    $audited = auditEvents();
+    Event::fake([RedirectSaved::class]);
+    $this->travel(1)->hour();
+
+    expect($again($page)->id)->toBe($stored['id'])
+        ->and(Redirect::query()->sole()->getAttributes())->toBe($stored)
+        ->and(auditEvents())->toEqual($audited);
+    Event::assertNotDispatched(RedirectSaved::class);
+})->with([
+    'an address, written another way' => [fn () => saveRedirect('/Blog/?b=2&a=1', 302, '/articles'), fn () => saveRedirect('blog?a=1&b=2', 302, ' /articles ')],
+    'an Entry' => [fn (Entry $page) => saveRedirect('/about', target: $page), fn (Entry $page) => saveRedirect('/about', target: $page)],
+    'gone' => [fn () => saveRedirect('/blog', 410, null), fn () => saveRedirect('/blog', 410, null)],
+    'one Kami wrote' => [fn (Entry $page) => resolve(SaveEntry::class)->handle(Page::class, ['slug' => 'qui-sommes-nous'], $page, 'fr'), fn (Entry $page) => saveRedirect('/a-propos', target: $page)],
+]);
+
+it('dates a Redirect whose status or target changes, with an Audit event and an event', function (int $status, string $target): void {
+    saveRedirect('/blog', 301, '/articles');
+    Event::fake([RedirectSaved::class]);
+    $this->travelTo('2030-01-01 10:00:00');
+
+    saveRedirect('/blog', $status, $target);
+
+    expect(Redirect::query()->sole()->updated_at?->toDateTimeString())->toBe('2030-01-01 10:00:00')
+        ->and(array_column(auditEvents(), 'event'))->toBe(['kami.redirects.created', 'kami.redirects.updated']);
+    Event::assertDispatchedTimes(RedirectSaved::class, 1);
+})->with(['status' => [302, '/articles'], 'target' => [301, '/news']]);
+
+it('refuses an unchanged Redirect whose Entry is now in the Trash', function (): void {
+    $page = redirectedPage();
+    saveRedirect('/about', target: $page);
+    resolve(TrashEntry::class)->handle($page);
+
+    expect(fn () => saveRedirect('/about', target: $page))->toThrow(function (ValidationException $exception): void {
+        expect(array_keys($exception->errors()))->toBe(['target']);
+    });
+});
+
 it('reads the Redirects, Kami’s dated, and never a current Path', function (): void {
     $this->freezeSecond();
     $page = redirectedPage();

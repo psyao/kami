@@ -133,7 +133,7 @@ resolve(DeleteMenuItem::class)->handle($about);
 - `label` and `url`: by Locale code. They merge with what the item holds, and `''` or null clears a Locale. A string `url` is the default Locale's.
 - `new_tab`.
 
-A key left out keeps its stored value. The item you pass takes the saved values; a refusal leaves it as it was. It refuses with a `ValidationException`, changing nothing:
+A key left out keeps its stored value. When every value stays the same, the item is returned as it is, once the refusals below have been checked: nothing is written, recorded or dispatched, and the page cache stays. The item you pass takes the saved values; a refusal leaves it as it was. It refuses with a `ValidationException`, changing nothing:
 
 - on `target`, with no target or several;
 - on `entry`, for an Entry of another Site, in the Trash, or of a type with no address;
@@ -149,7 +149,7 @@ An undeclared Menu, a Locale the Site does not declare, or an item of another Me
 
 Deleting an Entry for good ([`DeleteEntry`](content-types.md#the-trash)) deletes its items first, through `DeleteMenuItem`, and the admin's confirmation names the Menus that lose a link. An Entry in the Trash keeps its items, hidden until it is restored.
 
-Each action runs in one transaction and records `kami.menu-items.created`, `updated`, `moved` or `deleted` in the [Audit log](audit-log.md). Once committed, it dispatches `Psyao\Kami\Menus\Events\MenuItemSaved` (`item`, `created`, `actor`), `MenuItemMoved` (`item`, `actor`; a move that changes nothing dispatches nothing) or `MenuItemDeleted` (`itemId`, `menu`, `site`, `actor`).
+Each action runs in one transaction and records `kami.menu-items.created`, `updated`, `moved` or `deleted` in the [Audit log](audit-log.md). Once committed, it dispatches `Psyao\Kami\Menus\Events\MenuItemSaved` (`item`, `created`, `actor`; a save that changes nothing records and dispatches nothing), `MenuItemMoved` (`item`, `actor`; a move that changes nothing dispatches nothing) or `MenuItemDeleted` (`itemId`, `menu`, `site`, `actor`).
 
 ## Shared hosting and server
 

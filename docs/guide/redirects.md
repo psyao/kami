@@ -36,7 +36,7 @@ $redirects->handle('/press', 302, 'https://example.com/press', locale: 'en');
 - **Target.** An `Entry` sends visitors to its current URL, wherever it moves later, so the Redirect never goes stale. An address, `https://…`, `http://…` or `/…`, is sent as you wrote it, but for a slash ending the path of a `/…` one: `/articles/` sends to `/articles`, its canonical form. A 410 has none.
 - **Locale.** A Redirect answers in one Locale, the default one unless you name another. Its source leaves out the Locale's segment: `'/blog'` with `locale: 'en'` answers at `/en/blog`.
 
-Saving a source that already redirects changes that Redirect, Kami's own included, so an import can run again. `DeleteRedirect` removes one:
+Saving a source that already redirects changes that Redirect, Kami's own included, so an import can run again. Saved with the status and target it already has, it is returned as it is: nothing is written, recorded or dispatched, and the page cache stays. The [refusals](#refusals) still apply first. `DeleteRedirect` removes one:
 
 <!-- kami:example redirect -->
 ```php

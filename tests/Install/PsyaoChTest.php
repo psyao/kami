@@ -9,6 +9,7 @@ use Illuminate\Contracts\View\View as ViewContract;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\View;
 use Psyao\Kami\Content\Actions\SaveEntry;
@@ -23,7 +24,10 @@ use Psyao\Kami\Content\Taxonomy;
 use Psyao\Kami\Facades\Kami;
 use Psyao\Kami\Media\Actions\SaveMedia;
 use Psyao\Kami\Menus\Actions\SaveMenuItem;
+use Psyao\Kami\Menus\Events\MenuItemSaved;
+use Psyao\Kami\Menus\MenuItem;
 use Psyao\Kami\Redirects\Actions\SaveRedirect;
+use Psyao\Kami\Redirects\Events\RedirectSaved;
 
 // M10's acceptance: psyao.ch's types as docs/research/site-psyao-ch.md describes them. Its home, a Page on Velox, is a Singleton here, as Kami's homes are.
 
@@ -214,16 +218,35 @@ it('declares psyao.ch, and answers its home, Archive, cursor page, Term Archives
         $save->handle(Post::class, ['title' => "Mix {$n}", 'status' => 'published', 'categories' => [$electro->id], 'body' => document(paragraph("Le mix numéro {$n}."))]);
     }
 
-    $menu = resolve(SaveMenuItem::class);
-    $menu->handle('primary', ['archive' => 'post', 'label' => ['fr' => 'Articles']]);
-    $menu->handle('primary', ['entry' => $symfony, 'parent' => $menu->handle('primary', ['entry' => $blocNote])->id]);
-    $menu->handle('footer', ['entry' => $contact]);
-    $redirects = resolve(SaveRedirect::class);
-    $redirects->handle('/?p=60', 301, $sprite);
-    $redirects->handle('/?attachment_id', 410);
-    $redirects->handle('/?feed=rss2', 301, '/feed');
-    $redirects->handle('/blog', 301, '/articles');
-    $redirects->handle('/2010/03/14/sprite-css_avec-spriteme', 301, $sprite);
+    // As its importer writes them on every run, passing back the items an earlier run stored.
+    $import = function (?MenuItem $articles = null, ?MenuItem $notes = null, ?MenuItem $nested = null, ?MenuItem $footer = null) use ($blocNote, $symfony, $contact, $sprite): array {
+        $menu = resolve(SaveMenuItem::class);
+        $articles = $menu->handle('primary', ['archive' => 'post', 'label' => ['fr' => 'Articles']], $articles);
+        $notes = $menu->handle('primary', ['entry' => $blocNote], $notes);
+        $nested = $menu->handle('primary', ['entry' => $symfony, 'parent' => $notes->id], $nested);
+        $footer = $menu->handle('footer', ['entry' => $contact], $footer);
+        $redirects = resolve(SaveRedirect::class);
+        $redirects->handle('/?p=60', 301, $sprite);
+        $redirects->handle('/?attachment_id', 410);
+        $redirects->handle('/?feed=rss2', 301, '/feed');
+        $redirects->handle('/blog', 301, '/articles');
+        $redirects->handle('/2010/03/14/sprite-css_avec-spriteme', 301, $sprite);
+
+        return [$articles->id, $notes->id, $nested->id, $footer->id];
+    };
+    $stored = fn (): array => array_map(fn (string $table): array => DB::table($table)->orderBy('id')->get()->all(), ['kami_menu_items', 'kami_paths', 'kami_audit_events']);
+    $items = $import();
+    $before = $stored();
+    $dispatched = 0;
+    Event::listen([MenuItemSaved::class, RedirectSaved::class], function () use (&$dispatched): void {
+        $dispatched++;
+    });
+    $this->travel(1)->hour();
+
+    // The replay writes nothing and fires no event (#715).
+    expect($import(...array_map(fn (string $id): MenuItem => MenuItem::query()->findOrFail($id), $items)))->toBe($items)
+        ->and($stored())->toEqual($before)
+        ->and($dispatched)->toBe(0);
 
     $this->get('/')->assertOk()->assertSeeInOrder(['Accueil', 'Steve Aguet - Web Developer']);
 

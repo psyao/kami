@@ -24,6 +24,9 @@ use Psyao\Kami\Content\Entry;
 use Psyao\Kami\Content\Internal\ReorderEntries;
 use Psyao\Kami\Facades\Kami;
 use Psyao\Kami\Media\Actions\SaveMedia;
+use Psyao\Kami\Menus\Actions\SaveMenuItem;
+use Psyao\Kami\Menus\MenuItem;
+use Psyao\Kami\Redirects\Actions\SaveRedirect;
 use Psyao\Kami\Routing\Internal\PageCache;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response;
@@ -98,6 +101,23 @@ it('serves a page rendered once until a core write', function () {
     resolve(SaveEntry::class)->handle(Article::class, ['summary' => 'Edited.'], $entry);
     $this->get('/articles/hello-world')->assertOk()->assertSee('Unseen');
 });
+
+it('keeps a stored page when a Redirect or a Menu item is saved unchanged, and drops it when one changes', function (Closure $save) {
+    config(['kami.menus' => ['primary' => []]]);
+    cachedArticle();
+    $save('/news');
+    $this->get('/articles/hello-world')->assertOk();
+    retitleBehindKamisBack('Unseen');
+
+    $save('/news');
+    $this->get('/articles/hello-world')->assertOk()->assertDontSee('Unseen');
+
+    $save('/blog');
+    $this->get('/articles/hello-world')->assertOk()->assertSee('Unseen');
+})->with([
+    'a Redirect' => [fn (string $target) => resolve(SaveRedirect::class)->handle('/old', 301, $target)],
+    'a Menu item' => [fn (string $target) => resolve(SaveMenuItem::class)->handle('primary', ['url' => $target, 'label' => ['fr' => 'Actualités']], MenuItem::query()->first())],
+]);
 
 it('replays the stored headers with an ETag, no-cache and a 304 on a match', function () {
     cachedArticle();

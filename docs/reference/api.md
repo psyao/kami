@@ -675,7 +675,7 @@ Gives a Menu item another rank among its siblings, the others renumbered, as the
 
 `final class`
 
-Creates or changes a Menu item of the current Site: its target, Parent, labels, addresses and `new_tab`. The one way items are written, from the admin, seeders or imports alike (ADR 0025). It does not authorise: the caller checks the actor's `kami.menus.manage` Permission first (ADR 0011).
+Creates or changes a Menu item of the current Site: its target, Parent, labels, addresses and `new_tab`. The one way items are written, from the admin, seeders or imports alike (ADR 0025). An item whose values stay the same is returned as it is, nothing written, recorded or dispatched. It does not authorise: the caller checks the actor's `kami.menus.manage` Permission first (ADR 0011).
 
 - `public function handle(string $menu, array $values, ?Psyao\Kami\Menus\MenuItem $item = NULL, ?Illuminate\Contracts\Auth\Authenticatable $actor = NULL): Psyao\Kami\Menus\MenuItem`
 
