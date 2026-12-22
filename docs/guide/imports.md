@@ -76,7 +76,7 @@ $import->media('velox.file', (string) $file->id, storage_path("import/velox/{$fi
 ```
 
 - **A local file, read in place.** Copy the old system's files next to the dump first, for instance with `rsync`. Kami reads the file where it lies and stores its own copy on `kami.media.originals_disk`.
-- **Through the core.** The file and each Locale's values go through [`SaveMedia`](media.md#storing-a-file): its checks, its `alt` and `caption` per Locale, its `credit`, `decorative` and `folder` in any Locale, and `MediaSaved` with a null actor. Without values, the item is stored with no text, to be filled in later.
+- **Through the core.** The file and each Locale's values go through [`SaveMedia`](media.md#storing-a-file): its checks, its `alt` and `caption` per Locale, its `credit`, `decorative`, `folder` and [`focal`](media.md#focal-point) in any Locale, and `MediaSaved` with a null actor. Without values, the item is stored with no text, to be filled in later.
 - **Original dates.** Once saved, `Import` sets `created_at` and `updated_at` on the Media item. Its text has no dates of its own.
 - **Folders.** `folder` takes the id of a [Media Folder](media.md#media-folders). A folder has no Legacy id: find it by its name and parent, and create it when it is missing. Until switch-over, rename or move folders in the importer, never in the admin: a folder renamed in Kami is no longer found, so a replay creates it again and moves its items there.
 

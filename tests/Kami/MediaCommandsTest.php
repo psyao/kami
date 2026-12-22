@@ -265,6 +265,24 @@ describe('prune', function (): void {
             ->not->toContain("media/{$pixel->id}");
     });
 
+    it('deletes the crops around a former Focal point, and keeps the current ones and the Conversions never cropped', function (): void {
+        failingToEncode('avif', 'webp');
+        $photo = mediaFixture('rotated-gps.jpg');
+        $this->artisan('kami:media:warm')->expectsOutputToContain('8 files written, 0 already there.')->assertSuccessful();
+        $former = array_map(fn (string $preset): string => diskPath($photo->url($preset)), ['card', 'admin-thumb', 'kami-social']);
+        $whole = array_map(fn (string $preset): string => diskPath($photo->url($preset)), ['original', 'kami-block']);
+
+        $photo = resolve(SaveMedia::class)->handle(null, ['focal' => ['x' => 0.5, 'y' => 0.1]], $photo);
+        // Both widths of `card`, `admin-thumb` and `kami-social`; `original` and `kami-block` keep their files.
+        $this->artisan('kami:media:warm')->expectsOutputToContain('4 files written, 4 already there.')->assertSuccessful();
+        $current = array_map(fn (string $preset): string => diskPath($photo->url($preset)), ['card', 'admin-thumb', 'kami-social']);
+
+        $this->artisan('kami:media:prune')->expectsOutputToContain('Deleted 4 files.')->assertSuccessful();
+
+        Storage::disk('public')->assertMissing($former)->assertExists([...$current, ...$whole]);
+        $this->artisan('kami:media:warm')->expectsOutputToContain('0 files written, 8 already there.')->assertSuccessful();
+    });
+
     it('keeps AVIF while kami.media.avif allows it', function (): void {
         $photo = mediaFixture('rotated-gps.jpg');
         $avif = preg_replace('/\.jpg$/', '.avif', diskPath($photo->url('card', 40)));

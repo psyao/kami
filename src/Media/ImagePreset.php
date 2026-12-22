@@ -7,7 +7,7 @@ namespace Psyao\Kami\Media;
 /**
  * A named way of showing images, listed in `config/kami.php` under `media.presets` (ADR 0017).
  *
- * Its Conversions are generated at these widths only, cropped around the centre to its ratio when it has one, never upscaled.
+ * Its Conversions are generated at these widths only, cropped to its ratio around the image's Focal point when it has one, never upscaled.
  */
 final class ImagePreset
 {
@@ -28,7 +28,7 @@ final class ImagePreset
         return new self($handle);
     }
 
-    /** Crops every Conversion to this ratio, around the centre: `ratio(4, 3)`, `ratio(1.91, 1)`. */
+    /** Crops every Conversion to this ratio, around the image's Focal point, the centre by default: `ratio(4, 3)`, `ratio(1.91, 1)`. */
     public function ratio(int | float $width, int | float $height): self
     {
         $this->ratio = [$width, $height];

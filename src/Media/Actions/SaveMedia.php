@@ -32,9 +32,9 @@ use Symfony\Component\Mime\MimeTypes;
 use Throwable;
 
 /**
- * Stores a file in the Site's Media library, replaces a Media item's file within its family, or writes its alt text, caption, credit, `decorative` and Media Folder: the one way Media is written, from the admin, seeders or imports alike. It does not authorise: the caller checks the actor's Permissions first (ADR 0011).
+ * Stores a file in the Site's Media library, replaces a Media item's file within its family, or writes its alt text, caption, credit, `decorative`, Media Folder and Focal point: the one way Media is written, from the admin, seeders or imports alike. It does not authorise: the caller checks the actor's Permissions first (ADR 0011).
  *
- * The file's MIME type is read from its content against `kami.media.mimes`, and the stored extension follows it; an image must decode and stay within `kami.media.max_pixels`. Refusals throw Laravel's `ValidationException` on `file`, naming the reason, and on `folder` for one that is not in the Site.
+ * The file's MIME type is read from its content against `kami.media.mimes`, and the stored extension follows it; an image must decode and stay within `kami.media.max_pixels`. Refusals throw Laravel's `ValidationException` on `file`, naming the reason, on `folder` for one that is not in the Site, and on `focal` for a Focal point on a document or an SVG, which are never cropped.
  */
 final class SaveMedia
 {
@@ -49,7 +49,7 @@ final class SaveMedia
 
     /**
      * @param  UploadedFile|string|null  $file  An upload, or a local path; null to write the metadata of an existing Media item only.
-     * @param  array<string, mixed>  $values  `alt` and `caption`, in the Locale written; `credit`, `decorative` and `folder`, a Media Folder's id or null for none, shared by every Locale. A value left out keeps its stored one; `''` clears it (`false` for `decorative`).
+     * @param  array<string, mixed>  $values  `alt` and `caption`, in the Locale written; `credit`, `decorative`, `folder`, a Media Folder's id or null for none, and `focal`, the Focal point as `['x' => 0.25, 'y' => 0.4]`, from the top left corner of the image as shown, or null for the centre, shared by every Locale. A value left out keeps its stored one, but a file of other dimensions puts the Focal point back at the centre; `''` clears it (`false` for `decorative`).
      * @param  Media|null  $media  The Media item to update, its file replaced when one is given; a new one when null.
      * @param  string|null  $locale  The Locale `alt` and `caption` are written in, the default one when null.
      * @param  Authenticatable|null  $actor  Who saves; null for imports and the CLI.
@@ -77,7 +77,9 @@ final class SaveMedia
             'credit' => ['nullable', 'string', 'max:255'],
             'decorative' => ['boolean'],
             'folder' => ['nullable', 'string'],
-            ...array_fill_keys(array_keys(Arr::except($values, [...MediaTranslation::ATTRIBUTES, ...self::SHARED, 'folder'])), 'prohibited'),
+            'focal' => ['nullable', 'array:x,y'],
+            ...isset($values['focal']) ? array_fill_keys(['focal.x', 'focal.y'], ['required', 'numeric', 'between:0,1']) : [],
+            ...array_fill_keys(array_keys(Arr::except($values, [...MediaTranslation::ATTRIBUTES, ...self::SHARED, 'folder', 'focal'])), 'prohibited'),
         ])->validate();
 
         if (is_string($values['folder'] ?? null)) {
@@ -85,12 +87,28 @@ final class SaveMedia
                 ?? throw ValidationException::withMessages(['folder' => __('kami::admin.media.folders.elsewhere')]);
         }
 
-        // The file a replacement leaves behind; none when the new one holds the same bytes.
-        $former = $media instanceof Media && $file !== null ? $this->replace($site, $media, $file) : null;
-        $media ??= $this->newMedia($site, $file ?? throw new InvalidArgumentException('A new Media item needs a file.'));
-        $created = ! $media->exists;
+        $new = $file === null ? null : $this->newMedia($site, $file);
+        $shown = $new ?? $media ?? throw new InvalidArgumentException('A new Media item needs a file.');
 
-        $id = DB::transaction(function () use ($locale, $values, $media, $file, $created, $former): string {
+        // Before the replacement fills the caller's model.
+        if (isset($values['focal']) && ! Conversion::isConvertible($shown)) {
+            throw ValidationException::withMessages(['focal' => __('kami::admin.media.refused.not_cropped')]);
+        }
+
+        // Another picture, whose subject is elsewhere; at the same dimensions, a retouched one keeps its Focal point.
+        if ($media instanceof Media && $new instanceof Media && ([$new->width, $new->height] !== [$media->width, $media->height] || ! Conversion::isConvertible($new))) {
+            $values += ['focal' => null];
+        }
+
+        // The file a replacement leaves behind; none when the new one holds the same bytes.
+        $former = $media instanceof Media && $new instanceof Media ? $this->replace($media, $new) : null;
+        $media ??= $shown;
+        $created = ! $media->exists;
+        /** @var array{x: numeric, y: numeric}|null $point As validated above. */
+        $point = $values['focal'] ?? null;
+        $focal = array_key_exists('focal', $values) ? $this->focalColumns($point) : [];
+
+        $id = DB::transaction(function () use ($locale, $values, $focal, $media, $file, $created, $former): string {
             foreach (Arr::only($values, self::SHARED) as $attribute => $value) {
                 $media->setAttribute($attribute, $value);
             }
@@ -99,7 +117,12 @@ final class SaveMedia
                 $media->setAttribute('folder_id', $values['folder']);
             }
 
-            $media->save();
+            $media->forceFill($focal)->save();
+
+            // Eloquent skips a value the caller's copy already holds, though the row may hold another: a crop would then keep the former point.
+            if ($focal !== [] && ! $created) {
+                Media::query()->whereKey($media->id)->toBase()->update($focal);
+            }
 
             $translated = Arr::only($values, MediaTranslation::ATTRIBUTES);
             if ($translated !== []) {
@@ -145,10 +168,8 @@ final class SaveMedia
      *
      * @throws ValidationException When the new file is of another family.
      */
-    private function replace(Site $site, Media $media, UploadedFile | string $file): ?string
+    private function replace(Media $media, Media $new): ?string
     {
-        $new = $this->newMedia($site, $file);
-
         if ($new->family !== $media->family) {
             throw $this->refused("family.{$media->family}");
         }
@@ -170,6 +191,19 @@ final class SaveMedia
         ]);
 
         return $former;
+    }
+
+    /**
+     * Rounded, so the version hashed from it is the same on every engine; the centre is null alone, so its URLs are those of an image never given a point.
+     *
+     * @param  array{x: numeric, y: numeric}|null  $focal
+     * @return array{focal_x: float|null, focal_y: float|null}
+     */
+    private function focalColumns(?array $focal): array
+    {
+        [$x, $y] = $focal === null ? [0.5, 0.5] : [round((float) $focal['x'], 3), round((float) $focal['y'], 3)];
+
+        return [$x, $y] === [0.5, 0.5] ? ['focal_x' => null, 'focal_y' => null] : ['focal_x' => $x, 'focal_y' => $y];
     }
 
     /**

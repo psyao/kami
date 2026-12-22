@@ -1,6 +1,6 @@
 # Media
 
-Each Site has one Media library: images and documents, stored once and referenced wherever they are used. A Media item is an entity of its own, not an attachment of an Entry. Its file, credit and `decorative` switch are shared by every Locale; its alt text and caption are per Locale ([Multilingual](multilingual.md)).
+Each Site has one Media library: images and documents, stored once and referenced wherever they are used. A Media item is an entity of its own, not an attachment of an Entry. Its file, credit, `decorative` switch and [Focal point](#focal-point) are shared by every Locale; its alt text and caption are per Locale ([Multilingual](multilingual.md)).
 
 ## Storing a file
 
@@ -55,6 +55,7 @@ $media = app(SaveMedia::class)->handle(null, ['credit' => 'Ada Lovelace', 'decor
 | `credit` | shared by every Locale, up to 255 characters |
 | `decorative` | shared: the image adds nothing to the page, and is rendered with an empty `alt` |
 | `folder` | shared: the id of its [Media Folder](#media-folders), or `null` for none |
+| `focal` | shared: its [Focal point](#focal-point), or `null` for the centre |
 
 A value left out keeps its stored one. Text is trimmed, and `''` or whitespace alone clears it. Any other key is refused. Alt text is never required here: an upload, a seeder or an import may leave it missing, to be filled in later. Only the admin's edit form asks for it ([Editing in the admin](#editing-in-the-admin)).
 
@@ -75,7 +76,7 @@ A missing alt text never blocks anything, but it stays in sight:
 
 ## Replacing a file
 
-Pass a file and the Media item to replace its file. The item keeps its id, so every Entry referencing it keeps it, along with its alt text, caption, credit and `decorative`:
+Pass a file and the Media item to replace its file. The item keeps its id, so every Entry referencing it keeps it, along with its alt text, caption, credit and `decorative`. It keeps its [Focal point](#focal-point) only when the new image has the same dimensions:
 
 <!-- kami:example media -->
 ```php
@@ -85,6 +86,31 @@ $media = app(SaveMedia::class)->handle($request->file('photo'), media: $media, a
 ```
 
 The new file goes through the same checks as an upload, and must be of the same family: an image replaces an image, a document a document. Another family is refused on `file`, changing nothing. Kami reads the name, type, size, dimensions and checksum from the new file, so the Conversions get new URLs ([URLs](#urls)): browsers and caches never keep the former picture. Once the change is committed, the former original and every former Conversion are deleted at once rather than left to `kami:media:prune`, so the former picture stops being served at its former URLs straight away. A file holding the same bytes as the current one changes nothing. A transaction rolled back around a replacement deletes the new original and keeps the former one, with its Conversions.
+
+## Focal point
+
+The Focal point is the part of an image that must stay in view when an [Image Preset](#image-presets) crops it, such as a face near an edge. An image has one, shared by every Locale and every preset; without it, crops are taken around the centre. `SaveMedia` writes it through its `focal` value:
+
+<!-- kami:example media -->
+```php
+use Psyao\Kami\Media\Actions\SaveMedia;
+
+$media = app(SaveMedia::class)->handle(null, ['focal' => ['x' => 0.25, 'y' => 0.4]], $media);
+
+$media->focal_x;  // 0.25, null at the centre
+$media->focal_y;  // 0.4, null at the centre
+
+app(SaveMedia::class)->handle(null, ['focal' => null], $media);  // back to the centre
+```
+
+`x` runs from the left edge and `y` from the top one, both from 0 to 1, on the image as shown, once turned as the camera's EXIF says. They are rounded to three decimals, and `0.5, 0.5` is stored as the centre. Each crop is placed so that the Focal point is as close to its middle as the image's edges allow.
+
+- **New URLs.** Setting, moving or removing the point gives every Conversion of a preset with a ratio a new URL, `admin-thumb` and `kami-social` included, and new pages show it at once. The former URL answers 404 once its file is gone. The Conversions of a preset without a ratio, never cropped, keep their URLs.
+- **Former crops** stay on disk until [`kami:media:prune`](#pruning-stale-files): they show the same picture, so nothing private stays served.
+- **Replacing the file** by an image of the same dimensions, such as a retouched one, keeps the point. Any other puts it back at the centre, unless the same call gives a `focal`.
+- **Refused** with a `ValidationException`: a point on a document or an SVG, never cropped, on `focal`; a coordinate missing or outside 0 to 1, on `focal.x` or `focal.y`. `null` is accepted for any file.
+
+On shared hosting as on a server, the new crops are generated on their first request, one per request under a lock, or beforehand with [`kami:media:warm`](#pre-generating-conversions).
 
 ## Media Folders
 
@@ -272,7 +298,7 @@ An SVG is never rasterised: its `<picture>` holds a plain `<img>` of [its own fi
 Visitors never receive an original. They receive Conversions: an image re-encoded at one width, in one format, through an Image Preset. A Conversion is generated on the first request for it, written to `kami.media.public_disk` under `media/`, and served as a static file from then on ([ADR 0017](../adr/0017-conversions-generated-on-first-request.md)). `kami:install` links `public/media` to that directory, so Apache serves every later request without PHP ([Hosting](hosting.md#conversions)). Every Conversion is:
 
 - **oriented** as the camera's EXIF says, then stripped of all metadata: no EXIF, no GPS, no camera;
-- **cropped** to the preset's ratio around the centre, when it has one;
+- **cropped** to the preset's ratio around the [Focal point](#focal-point), the centre by default, when it has one;
 - **never upscaled**: a width above the original's gives the original's;
 - **in one [format](#formats)**: AVIF, WebP or the fallback format.
 
@@ -308,7 +334,7 @@ use Psyao\Kami\Media\ImagePreset;
 | Method | Effect |
 | --- | --- |
 | `make($handle)` | Lowercase letters and digits, words joined by hyphens: `card`, `hero-wide`. It appears in the URL. |
-| `ratio($width, $height)` | Crops every Conversion to this ratio around the centre: `ratio(4, 3)`, `ratio(1.91, 1)`. Without it, each image keeps its own proportions. |
+| `ratio($width, $height)` | Crops every Conversion to this ratio around the image's [Focal point](#focal-point), the centre by default: `ratio(4, 3)`, `ratio(1.91, 1)`. Without it, each image keeps its own proportions. |
 | `widths([...])` | The only widths generated, in pixels. |
 | `sizes($sizes)` | The default `sizes` of the image's `srcset`. |
 
@@ -337,7 +363,7 @@ $media->url();              // the original preset
 
 A preset, width or format not declared for the Media item, or a format this host does not offer, throws `InvalidArgumentException`. A document's or an SVG's `url()` is the URL of [its own file](#documents-and-svg).
 
-The URL is `/media/{id}/{version}/{preset}-{width}.{format}`. The version is a short hash of the original file and the preset's ratio: changing either gives new URLs, so a browser or a cache never keeps a stale image, and nothing needs purging. Adding or removing a width leaves the other widths' URLs as they are. The former files stay on disk until [`kami:media:prune`](#pruning-stale-files).
+The URL is `/media/{id}/{version}/{preset}-{width}.{format}`. The version is a short hash of the original file, the preset's ratio and, when that ratio crops around a [Focal point](#focal-point) off centre, that point: changing any of them gives new URLs, so a browser or a cache never keeps a stale image, and nothing needs purging. Adding or removing a width leaves the other widths' URLs as they are. The former files stay on disk until [`kami:media:prune`](#pruning-stale-files).
 
 Kami answers 404, and generates nothing, for any Media item, preset, width or format not declared or not offered, and for a stale version: nobody can use the site to resize images. Two first requests for the same Conversion generate it once, under a lock of the default cache store; the second one waits and serves the file the first wrote, or answers 503 after 50 seconds. A Conversion carries `Cache-Control: public, max-age=31536000, immutable` and the [front's security headers](security.md#kamis-pages), and no session or cookie.
 
@@ -379,13 +405,13 @@ On shared hosting, run it over SSH, whose PHP has no time limit; each Conversion
 
 ## Pruning stale files
 
-Files stay on the public disk when a preset, a width or a format is removed, or when `kami.media.avif` is turned off. Delete them with:
+Files stay on the public disk when a preset, a width or a format is removed, when a [Focal point](#focal-point) changes, or when `kami.media.avif` is turned off. Delete them with:
 
 ```bash
 php artisan kami:media:prune
 ```
 
-It deletes, under `media/`, every file no Media item serves any more: another version, a preset, width or format no longer declared, a document's former name, and whatever is left of a deleted item. It keeps AVIF and WebP Conversions whether or not this host encodes them, as long as `kami.media.avif` allows the format: the web may encode one the command line does not. It also deletes what an interrupted write left in `.kami-tmp/`, after an hour. Files at the root of `media/`, such as its `.htaccess`, are never touched. It ends with a count: `Deleted 3 files.`
+It deletes, under `media/`, every file no Media item serves any more: another version, such as a crop around a former Focal point, a preset, width or format no longer declared, a document's former name, and whatever is left of a deleted item. It keeps AVIF and WebP Conversions whether or not this host encodes them, as long as `kami.media.avif` allows the format: the web may encode one the command line does not. It also deletes what an interrupted write left in `.kami-tmp/`, after an hour. Files at the root of `media/`, such as its `.htaccess`, are never touched. It ends with a count: `Deleted 3 files.`
 
 It walks one Media item at a time, so a run cut short is simply started again. Nothing visible depends on it: a site that never prunes only uses more disk. Replacing or deleting a Media item already deletes its former files at once ([Replacing a file](#replacing-a-file)). `Kami::schedule()` runs it weekly ([Scheduler](scheduler.md)); run it by hand after changing the presets.
 

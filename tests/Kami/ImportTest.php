@@ -613,6 +613,31 @@ it('copies again a Submission deleted since, as the source wins', function (): v
     expect($again->id)->not->toBe($first->id);
 });
 
+it('imports a Focal point, an unchanged replay writing nothing, and one changed or taken back moving the crop', function (): void {
+    Storage::fake('local');
+    $run = function (array $values): array {
+        $import = Import::start('Velox');
+        $media = $import->media('velox.file', '7', fixture('media/rotated-gps.jpg'), ['fr' => ['alt' => 'Une photo', ...$values], 'en' => ['alt' => 'A photo']]);
+
+        return [[$media->focal_x, $media->focal_y], $import->finish()];
+    };
+
+    [$point, $first] = $run(['focal' => ['x' => 0.25, 'y' => 0.4]]);
+    $before = DB::table('kami_media')->get()->all();
+    Event::fake([MediaSaved::class]);
+    $this->travel(1)->minutes();
+    [, $replay] = $run(['focal' => ['x' => 0.25, 'y' => 0.4]]);
+
+    expect([$point, $first->created, $replay->unchanged])->toBe([[0.25, 0.4], 1, 1])
+        ->and(DB::table('kami_media')->get()->all())->toEqual($before);
+    Event::assertNotDispatched(MediaSaved::class);
+
+    [$moved, $change] = $run(['focal' => ['x' => 0.75, 'y' => 0.4]]);
+    [$centred] = $run(['focal' => null]);
+
+    expect([$moved, $change->updated, $centred])->toBe([[0.75, 0.4], 1, [null, null]]);
+});
+
 it('files an imported Media item in a folder, an unchanged replay writing nothing, a renamed folder included', function (): void {
     Storage::fake('local');
     $folder = resolve(SaveMediaFolder::class)->handle(['name' => 'Events']);

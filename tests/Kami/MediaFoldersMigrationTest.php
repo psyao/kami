@@ -70,6 +70,29 @@ it('adds the folders to a library in use, keeping every Media item, Translation 
     Artisan::call('migrate', $migration);
 });
 
+it('adds the Focal point to a library in use, at the centre, both ways', function (): void {
+    $migration = ['--path' => realpath(__DIR__ . '/../../database/migrations/2026_12_22_000003_add_focal_point_to_kami_media_table.php'), '--realpath' => true, '--force' => true];
+    Artisan::call('migrate:rollback', $migration);
+    expect(Schema::hasColumns('kami_media', ['focal_x']))->toBeFalse();
+
+    $id = (string) Str::ulid();
+    DB::table('kami_media')->insert(['id' => $id, 'site' => 'default', 'file' => "media/{$id}.png", 'name' => 'one', 'mime' => 'image/png', 'family' => 'image', 'size' => 1, 'width' => 1, 'height' => 1, 'checksum' => str_repeat('a', 64), 'created_at' => now(), 'updated_at' => now()]);
+    DB::table('kami_media_translations')->insert(['id' => (string) Str::ulid(), 'media_id' => $id, 'locale' => 'fr', 'alt' => 'Un']);
+    resolve(SaveEntry::class)->handle(Project::class, ['title' => 'Kami', 'cover' => $id], locale: 'fr');
+    $before = libraryRows();
+
+    Artisan::call('migrate', $migration);
+
+    $added = ['focal_x' => null, 'focal_y' => null];
+    expect(libraryRows())->toEqual([...$before, 'kami_media' => [[...$before['kami_media'][0], ...$added]]]);
+
+    DB::table('kami_media')->where('id', $id)->update(['focal_x' => 0.123, 'focal_y' => 1]);
+    Artisan::call('migrate:rollback', $migration);
+    expect(libraryRows())->toEqual($before);
+
+    Artisan::call('migrate', $migration);
+});
+
 it('indexes the library newest first in place of the folder\'s own index, both ways', function (): void {
     $migration = ['--path' => realpath(__DIR__ . '/../../database/migrations/2026_12_22_000002_index_kami_media_newest_first.php'), '--realpath' => true, '--force' => true];
     $indexed = fn (): array => collect(Schema::getIndexes('kami_media'))->pluck('columns')->filter(fn (array $columns): bool => array_intersect($columns, ['created_at', 'folder_id']) !== [])->values()->all();
