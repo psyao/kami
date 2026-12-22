@@ -129,34 +129,46 @@ it('edits a Media item\'s alt text in each Locale, asking for it in the default 
     }
 });
 
+/** The page once Livewire has been idle for a moment: while a request runs, Filament fades the buttons, which axe would measure, and disables the checkboxes. */
+function idle(mixed $page): mixed
+{
+    $page->script(<<<'JS'
+        async () => {
+            for (let calm = 0; calm < 6;) {
+                calm = document.querySelector('.fi-ac-btn-action.fi-disabled, .fi-ta-record-checkbox:disabled') ? 0 : calm + 1
+                await new Promise((resolve) => setTimeout(resolve, 50))
+            }
+        }
+        JS);
+
+    return $page;
+}
+
 it('browses folders, creates one and moves a selection into it, with the keyboard alone', function () {
     $folders = resolve(SaveMediaFolder::class);
     $events = $folders->handle(['name' => 'Events']);
     $folders->handle(['name' => 'Spring', 'parent' => $events->id]);
     $pixel = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'), ['folder' => $events->id]);
 
-    $page = assertAxeClean(signIn()->navigate('/admin/media')->assertSee('pixel'), admin: true)
+    $page = assertAxeClean(idle(signIn()->navigate('/admin/media')->assertSee('pixel')), admin: true)
         ->keys('internal:role=navigation[name="Folders"s] >> internal:role=link[name="Events"s]', 'Enter')
         ->assertPresent('internal:role=heading[name="Events"s]')
         ->assertPresent('internal:role=navigation[name="Folders"s] >> internal:role=link[name="Spring"s]');
-    assertAxeClean($page, admin: true);
+    assertAxeClean(idle($page), admin: true);
 
-    // Livewire fades every button while a request runs: axe waits for the end of it.
-    assertAxeClean($page
+    assertAxeClean(idle($page
         ->keys('internal:role=button[name="New folder"s]', 'Enter')
-        ->assertPresent('internal:role=dialog >> internal:role=textbox')
-        ->assertNotPresent('.fi-ac-btn-action.fi-disabled'), admin: true)
+        ->assertPresent('internal:role=dialog >> internal:role=textbox')), admin: true)
         ->fill('internal:role=dialog >> internal:role=textbox', 'Autumn')
         ->keys('internal:role=dialog >> internal:role=textbox', 'Enter')
         ->assertSee('Folder created')
         ->assertPresent('internal:role=link[name="Autumn"s]');
 
     // Named after the item, not its id (`kami.js`).
-    assertAxeClean($page
+    assertAxeClean(idle(idle($page)
         ->keys('.fi-ta-record-checkbox[aria-label*="pixel"]', 'Space')
         ->keys('internal:role=button[name="Move to a folder"s]', 'Enter')
-        ->assertPresent('internal:role=dialog >> .fi-select-input-btn')
-        ->assertNotPresent('.fi-ac-btn-action.fi-disabled'), admin: true)
+        ->assertPresent('internal:role=dialog >> .fi-select-input-btn')), admin: true)
         ->keys('internal:role=dialog >> .fi-select-input-btn', 'Enter')
         ->fill('internal:role=dialog >> .fi-select-input-search-ctn input', 'Autumn')
         ->assertPresent('internal:role=option[name="Events / Autumn"s]')
@@ -168,16 +180,15 @@ it('browses folders, creates one and moves a selection into it, with the keyboar
     expect($pixel->fresh()?->folder_id)->toBe(MediaFolder::query()->where('name', 'Autumn')->sole()->id);
 
     // The menu of the open folder, reached and closed by keyboard too.
-    assertAxeClean($page
+    assertAxeClean(idle(idle($page)
         ->keys('internal:role=button[name="Folder actions"s]', 'Enter')
-        ->assertPresent('internal:role=menuitem[name="Rename folder"s]')
-        ->assertNotPresent('.fi-ac-btn-action.fi-disabled'), admin: true)
+        ->assertPresent('internal:role=menuitem[name="Rename folder"s]')), admin: true)
         ->keys('internal:role=menuitem[name="Rename folder"s]', 'Enter')
         ->assertPresent('internal:role=dialog >> internal:role=textbox')
         ->assertNoJavaScriptErrors();
 
     foreach ([visit("/admin/media?folder={$events->id}", ['reducedMotion' => 'reduce'])->inDarkMode(), visit("/admin/media?folder={$events->id}", ['reducedMotion' => 'reduce'])->on()->mobile()] as $page) {
         // The path stays on a phone, where Filament hides breadcrumbs (`kami.css`).
-        assertAxeClean($page->assertSee('Autumn')->assertVisible('internal:role=navigation[name="Breadcrumb"s] >> internal:role=link[name="Media"s]'), admin: true)->assertNoJavaScriptErrors();
+        assertAxeClean(idle($page)->assertSee('Autumn')->assertVisible('internal:role=navigation[name="Breadcrumb"s] >> internal:role=link[name="Media"s]'), admin: true)->assertNoJavaScriptErrors();
     }
 });
