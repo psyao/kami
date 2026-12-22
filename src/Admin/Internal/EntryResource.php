@@ -116,6 +116,9 @@ final class EntryResource extends FilamentResource
     /** The SEO section's key, which `EntryForm::seo()` finds it by. */
     public const string SEO = 'kami-seo';
 
+    /** The images the alt text reminder names: enough to start from, the library's filter lists them all. */
+    private const int ALT_REMINDED = 10;
+
     #[\Override]
     protected static ?string $model = Entry::class;
 
@@ -987,7 +990,7 @@ final class EntryResource extends FilamentResource
     }
 
     /**
-     * The images that the Entries' published or Scheduled Translations in that Locale show without alt text, by name, on one notification
+     * The images that the Entries' published or Scheduled Translations in that Locale show without alt text, the first ones by name, on one notification
      * kept until dismissed: a warning, never a block (ADR 0017). The Fields are read as the front reads them, a blank translatable one falling
      * back; an image counts as missing its alt text as `Media::missingAlt()` says, from the default Locale's, whatever the Translation's Locale.
      *
@@ -1012,9 +1015,11 @@ final class EntryResource extends FilamentResource
         if ($names !== []) {
             // One per set of Entries and Locale: saving the same Entry again replaces it.
             sort($entries);
+            $more = count($names) - self::ALT_REMINDED;
+            $items = [...array_slice($names, 0, self::ALT_REMINDED), ...($more > 0 ? [trans_choice('kami::admin.reminders.alt_more', $more)] : [])];
             Notification::make('kami-reminders-alt-' . hash('xxh128', implode(',', $entries) . "|{$locale}"))->warning()->persistent()
                 ->title(__('kami::admin.reminders.alt_title'))
-                ->body('<p>' . e(__('kami::admin.reminders.alt_body')) . '</p><ul><li>' . implode('</li><li>', array_map(e(...), $names)) . '</li></ul>')
+                ->body('<p>' . e(__('kami::admin.reminders.alt_body')) . '</p><ul><li>' . implode('</li><li>', array_map(e(...), $items)) . '</li></ul>')
                 ->send();
         }
     }

@@ -220,6 +220,9 @@ describe('used by and delete', function () {
         }
 
         mediaPage($this->media)->assertSee('Project 50')->assertDontSee('Project 51')->assertSee('and 1 more');
+
+        app()->setLocale('fr');
+        mediaPage($this->media)->assertSeeHtml('<li>et 1 autre</li>');
     });
 
     it('says when no Entry uses it', function () {

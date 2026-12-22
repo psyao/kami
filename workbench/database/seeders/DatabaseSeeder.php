@@ -129,7 +129,10 @@ class DatabaseSeeder extends Seeder
         $folder->handle(['name' => 'Montagne', 'parent' => $holidays->id], actor: $admin);
         $media->handle(null, ['folder' => $lake->id], $photo, actor: $admin);
         $media->handle(null, ['folder' => $holidays->id], $rotated, actor: $admin);
-        $media->handle(null, ['folder' => $folder->handle(['name' => 'Documents'], actor: $admin)->id], $brochure, actor: $admin);
+        $documents = $folder->handle(['name' => 'Documents'], actor: $admin);
+        $media->handle(null, ['folder' => $documents->id], $brochure, actor: $admin);
+        // The same name, size and folder as the brochure above: a picker tells the two apart.
+        $media->handle("{$fixtures}/brochure.pdf", ['folder' => $documents->id], actor: $admin);
         // Every page shared without an image of its own shows the photo; a Project shows its cover.
         $save->handle(SiteSettings::class, ['default_social_image' => $photo->id], $settings, 'fr', $admin);
 

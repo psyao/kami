@@ -230,6 +230,7 @@ return [
         'empty_link' => 'Un lien n’a pas de texte.',
         'alt_title' => 'Images sans texte alternatif',
         'alt_body' => 'Les lecteurs d’écran n’en disent rien : décrivez-les sous Médias, ou marquez-les comme décoratives.',
+        'alt_more' => '{1} et :count autre|[2,*] et :count autres',
     ],
 
     'menus' => [
@@ -327,7 +328,7 @@ return [
         'used_by' => [
             'label' => 'Utilisé par',
             'none' => 'Aucune Entry ne l’utilise.',
-            'more' => 'et :count autres',
+            'more' => '{1} et :count autre|[2,*] et :count autres',
         ],
         'delete' => [
             'description' => 'Il est supprimé définitivement, avec son fichier, dans toutes les langues. Les médias n’ont pas de corbeille.',

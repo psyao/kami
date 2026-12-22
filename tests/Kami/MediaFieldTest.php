@@ -31,6 +31,7 @@ use Psyao\Kami\Content\Fields\Media as MediaField;
 use Psyao\Kami\Content\Fields\Text;
 use Psyao\Kami\Content\Internal\ContentTypes;
 use Psyao\Kami\Media\Actions\SaveMedia;
+use Psyao\Kami\Media\Actions\SaveMediaFolder;
 use Psyao\Kami\Media\Media;
 use Workbench\App\Content\Article;
 use Workbench\App\Content\Page;
@@ -301,6 +302,85 @@ describe('picker', function (): void {
 
         expect(illustratedProject()->instance()->getSchema('form')->getComponent('cover')->getSearchResults('logo')[$logo->id])
             ->toContain('<img src="' . e($logo->url()) . '"');
+    });
+
+    /** What the cover's picker offers for this search, as text, in its order. */
+    function pickerOptions(string $search = 'pixel'): array
+    {
+        return array_map(strip_tags(...), array_values(illustratedProject()->instance()->getSchema('form')->getComponent('cover')->getSearchResults($search)));
+    }
+
+    it('shows each item\'s folder, size and upload date under its name, "No folder" only once the Site has one', function (): void {
+        $this->travelTo('2026-12-03 13:05:09');
+        $pixel = storedMedia();
+        DB::table('kami_media')->where('id', $pixel->id)->update(['size' => 1_258_291]);
+
+        expect(pickerOptions())->toBe(['pixel, 1.2 MB · Dec 3, 2026']);
+
+        $events = resolve(SaveMediaFolder::class)->handle(['name' => 'Events']);
+        $spring = resolve(SaveMediaFolder::class)->handle(['name' => 'Spring', 'parent' => $events->id]);
+
+        expect(pickerOptions())->toBe(['pixel, No folder · 1.2 MB · Dec 3, 2026']);
+
+        resolve(SaveMedia::class)->handle(null, ['folder' => $spring->id], $pixel);
+
+        expect(pickerOptions())->toBe(['pixel, Events / Spring · 1.2 MB · Dec 3, 2026']);
+    });
+
+    it('dates an item in the Site\'s time zone and the admin\'s language', function (): void {
+        // Already the 4th in the Workbench Site's zone, Europe/Zurich.
+        $this->travelTo('2026-12-03 23:30:00');
+        DB::table('kami_media')->where('id', storedMedia()->id)->update(['size' => 1024]);
+        app()->setLocale('fr');
+
+        expect(pickerOptions())->toBe(['pixel, 1.0 KB · 4 déc. 2026']);
+    });
+
+    it('adds the time to options that would read the same, and the end of the id to those of the same second', function (): void {
+        foreach (['2026-12-02 09:00:00', '2026-12-03 13:05:09', '2026-12-03 15:00:00', '2026-12-03 15:00:00'] as $moment) {
+            $this->travelTo($moment);
+            $ids[] = storedMedia()->id;
+        }
+
+        DB::table('kami_media')->update(['size' => 1024]);
+        $ends = array_map(fn (string $id): string => strtoupper(substr($id, -4)), $ids);
+
+        expect(pickerOptions())->toBe([
+            'pixel, 1.0 KB · Dec 2, 2026',
+            'pixel, 1.0 KB · Dec 3, 2026 2:05:09 PM',
+            "pixel, 1.0 KB · Dec 3, 2026 4:00:00 PM · …{$ends[2]}",
+            "pixel, 1.0 KB · Dec 3, 2026 4:00:00 PM · …{$ends[3]}",
+        ]);
+    });
+
+    it('always shows the time of the item already picked', function (): void {
+        $this->travelTo('2026-12-03 13:05:09');
+        $pixel = storedMedia();
+        DB::table('kami_media')->update(['size' => 1024]);
+
+        $label = illustratedProject()->set('data.cover', $pixel->id)->instance()->getSchema('form')->getComponent('cover')->getOptionLabel();
+
+        expect(strip_tags((string) $label))->toBe('pixel, 1.0 KB · Dec 3, 2026 2:05:09 PM');
+    });
+
+    it('reads its options in three queries, the Media, their Translations and the folders, whatever their number', function (int $items): void {
+        for ($item = 0; $item < $items; $item++) {
+            resolve(SaveMedia::class)->handle(fixture('media/pixel.png'), ['folder' => resolve(SaveMediaFolder::class)->handle(['name' => "Folder {$item}"])->id]);
+        }
+
+        $picker = MediaResource::picker(MediaField::make('file'));
+        $this->expectsDatabaseQueryCount(3);
+
+        expect($picker->getSearchResults('pixel'))->toHaveCount($items);
+    })->with([1, 6]);
+
+    it('escapes a folder\'s name in its label', function (): void {
+        $folder = resolve(SaveMediaFolder::class)->handle(['name' => '<b>bold</b>']);
+        resolve(SaveMedia::class)->handle(fixture('media/pixel.png'), ['folder' => $folder->id]);
+
+        $labels = MediaResource::picker(MediaField::make('file'))->getSearchResults('pixel');
+
+        expect(implode('', $labels))->toContain('&lt;b&gt;bold&lt;/b&gt;')->not->toContain('<b>');
     });
 
     it('escapes a name in its label', function (): void {
