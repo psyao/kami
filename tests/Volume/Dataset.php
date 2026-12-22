@@ -64,7 +64,7 @@ final class Dataset
 
     /**
      * Up to this many Media items, no file on disk: 20 uploaded in the same second, one in twenty a document, one in ten of the images with no
-     * French alt text, one in ten in no folder, the others 250 to a folder two levels down, but for `Gallery`'s images.
+     * French alt text, one in ten in no folder, every document among them, the others about 225 to a folder two levels down, but for `Gallery`'s images.
      */
     public function fillMedia(int $upTo): void
     {

@@ -73,7 +73,7 @@ function pageQueries(): int
 }
 
 /** `measure()`, within half of Infomaniak's web `max_execution_time` and `memory_limit`: a runner is no shared host. */
-function measureInRequest(string $what, Closure $run): mixed
+function measureWithinLimits(string $what, Closure $run): mixed
 {
     $start = microtime(true);
     $result = measure($what, $run);
@@ -95,7 +95,7 @@ function galleryQueries(): int
     DB::enableQueryLog();
 
     try {
-        $page = measureInRequest('GET /project/gallery, 718 pictures', fn () => test()->get('/project/gallery')->assertOk()->getContent());
+        $page = measureWithinLimits('GET /project/gallery, 718 pictures', fn () => test()->get('/project/gallery')->assertOk()->getContent());
     } finally {
         // The first test of the run goes on in this application, with the Workbench's own view.
         $finder->setPaths($paths);
@@ -150,19 +150,23 @@ function explain(string $sql, array $bindings): string
 {
     $explain = DB::getDriverName() === 'sqlite' ? 'explain query plan ' : 'explain ';
 
-    return collect(DB::select($explain . $sql, $bindings))->map(fn (object $row): string => (string) json_encode($row))->implode(' | ');
+    // Without the indexes MySQL and MariaDB only considered: a plan names the one it uses.
+    return collect(DB::select($explain . $sql, $bindings))->map(fn (object $row): string => (string) json_encode(array_diff_key((array) $row, ['possible_keys' => null])))->implode(' | ');
 }
 
-/** The plan of the one query the library sends for its rows, in the open folder when one is. */
+/** The plan of the one query the library sends for its rows, in the open folder when one is, beside one each for the folders, the count and the Translations. */
 function libraryPlan(string $what, ?string $folder = null): string
 {
     // In the query string, as `mount()` reads it.
     $library = Livewire::withQueryParams(array_filter(['folder' => $folder]));
+    $listed = $folder === null ? Media::query()->count() : Dataset::GALLERY;
     DB::flushQueryLog();
     DB::enableQueryLog();
-    measureInRequest($what, fn () => $library->test(ListMedia::class)->assertCountTableRecords($folder === null ? Media::query()->count() : Dataset::GALLERY));
+    measureWithinLimits($what, fn () => $library->test(ListMedia::class)->assertCountTableRecords($listed));
     DB::disableQueryLog();
-    $listing = collect(DB::getQueryLog())->filter(fn (array $query): bool => preg_match('/from .kami_media. .*order by .created_at. desc/', $query['query']) === 1)->unique('query')->sole();
+    $queries = collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'kami_media'));
+    expect($queries)->toHaveCount(4);
+    $listing = $queries->sole(fn (array $query): bool => preg_match('/from .kami_media. .*order by .created_at. desc/', $query['query']) === 1);
 
     return explain($listing['query'], $listing['bindings']);
 }
@@ -172,16 +176,23 @@ function galleryFolder(): string
     return DB::table('kami_media_folders')->where('name', 'Gallery')->value('id');
 }
 
-/** @return list<string> The ids of the 718 pictures of the Entry `gallery`, in the order it shows them. */
+/** The Entry of 718 pictures. */
+function galleryEntry(): Entry
+{
+    return Entry::query()->ofType(Project::class)->inLocale('fr')->whereSlug('gallery')->sole();
+}
+
+/** @return list<string> The ids of its pictures, in the order it shows them. */
 function galleryIds(): array
 {
-    return Entry::query()->ofType(Project::class)->inLocale('fr')->whereSlug('gallery')->sole()->gallery->modelKeys();
+    return galleryEntry()->gallery->modelKeys();
 }
 
 /** A public disk on which every file asked for exists and each directory of `media/` holds one stale file, so no test writes 50,000. */
 function stubPublicDisk(array $ids): FilesystemAdapter
 {
-    $adapter = new LocalFilesystemAdapter($root = temporaryPath());
+    // Its root is never created: nothing is written.
+    $adapter = new LocalFilesystemAdapter($root = temporaryPath(), lazyRootCreation: true);
     $disk = new class(new Flysystem($adapter), $adapter, ['root' => $root]) extends FilesystemAdapter
     {
         /** @var array<string, true> */
@@ -190,11 +201,6 @@ function stubPublicDisk(array $ids): FilesystemAdapter
         public function exists($path): bool
         {
             return true;
-        }
-
-        public function files($directory = null, $recursive = false): array
-        {
-            return [];
         }
 
         public function directories($directory = null, $recursive = false): array
@@ -211,11 +217,6 @@ function stubPublicDisk(array $ids): FilesystemAdapter
         {
             unset($this->stale[dirname($paths)]);
 
-            return true;
-        }
-
-        public function deleteDirectory($directory): bool
-        {
             return true;
         }
     };
@@ -314,7 +315,8 @@ it('checks drift and reports stranded values', function () {
     expect(measure('kami:doctor', fn () => Artisan::call('kami:doctor')))->toBe(0)
         // One in ten of the images, the Workbench seeder's own aside.
         ->and(preg_match('/(\d+) images have no alt text/', Artisan::output(), $match))->toBe(1)
-        ->and((int) $match[1])->toBeGreaterThanOrEqual(5000)->toBeLessThan(5010);
+        ->and((int) $match[1])->toBeGreaterThanOrEqual(5000)->toBeLessThan(5010)
+        ->and(measureWithinLimits('Its count of images with no alt text', fn () => Media::query()->missingAlt()->count()))->toBe((int) $match[1]);
 });
 
 it('completes SyncPaths, with nothing to do and with every row to write', function () {
@@ -341,17 +343,13 @@ it('reads Fields at a cost a page does not see', function () {
 it('reorders a type whose Positions tie within a shared host\'s limits', function () {
     $type = resolve(ContentTypes::class)->find(Project::class);
     $ids = Entry::query()->withUnpublished()->ofType(Project::class)->ordered()->limit(50)->pluck('id')->all();
-    $start = microtime(true);
 
     DB::beginTransaction();
 
     try {
-        measure('First reorder of tied Positions', fn () => resolve(ReorderEntries::class)->handle($type, array_reverse($ids)));
+        measureWithinLimits('First reorder of tied Positions', fn () => resolve(ReorderEntries::class)->handle($type, array_reverse($ids)));
 
-        // Half of Infomaniak's web `max_execution_time` and `memory_limit`: a runner is no shared host.
-        expect(microtime(true) - $start)->toBeLessThan(30)
-            ->and(memory_get_peak_usage(true))->toBeLessThan(320 * 1024 * 1024)
-            ->and(Entry::query()->withUnpublished()->ofType(Project::class)->ordered()->limit(50)->pluck('id')->all())->toBe(array_reverse($ids));
+        expect(Entry::query()->withUnpublished()->ofType(Project::class)->ordered()->limit(50)->pluck('id')->all())->toBe(array_reverse($ids));
 
         measure('Next reorder', fn () => resolve(ReorderEntries::class)->handle($type, $ids));
     } finally {
@@ -431,8 +429,8 @@ it('lists the library newest first by walking an index, sorting nothing, as a wh
         expect($plan)->toContain($index)->not->toContain('filesort')->not->toContain('Sort')->not->toContain('TEMP B-TREE');
     }
 
-    // Reported only: PostgreSQL walks the whole library's index for it, as `is null` gives its planner no order.
-    measureInRequest('Library, in no folder', fn () => Livewire::withQueryParams(['folder' => ListMedia::NONE])->test(ListMedia::class)->assertOk());
+    // Its plan is not asserted: PostgreSQL walks the whole library's index for it, as `is null` gives its planner no order.
+    measureWithinLimits('Library, in no folder', fn () => Livewire::withQueryParams(['folder' => ListMedia::NONE])->test(ListMedia::class)->assertOk());
 });
 
 it('filters and searches the library, and finds Media from everywhere the admin searches them', function () {
@@ -442,49 +440,62 @@ it('filters and searches the library, and finds Media from everywhere the admin 
     Filament::bootCurrentPanel();
     $found = fn (Testable $search): int => $search->instance()->getResults()->getCategories()->flatten()->count();
 
-    $missing = measureInRequest('Library, alt text missing', fn () => Livewire::test(ListMedia::class)->filterTable('alt_missing'));
+    $missing = measureWithinLimits('Library, alt text missing', fn () => Livewire::test(ListMedia::class)->filterTable('alt_missing'));
     expect($missing->instance()->getAllTableRecordsCount())->toBeGreaterThanOrEqual(5000)->toBeLessThan(5010);
     // 4999, and 49990 to 49999.
-    measureInRequest('Library, searched by name', fn () => Livewire::test(ListMedia::class)->searchTable('picture-4999')->assertCountTableRecords(11));
+    measureWithinLimits('Library, searched by name', fn () => Livewire::test(ListMedia::class)->searchTable('picture-4999')->assertCountTableRecords(11));
 
     $global = Livewire::test(GlobalSearch::class);
-    expect($found(measureInRequest('Global search, by name', fn () => $global->set('search', 'picture-4999'))))->toBe(11)
+    expect($found(measureWithinLimits('Global search, by name', fn () => $global->set('search', 'picture-4999'))))->toBe(11)
         // Each word on its own: 14999, 24999, 34999 and 44999 too.
-        ->and($found(measureInRequest('Global search, by alt text', fn () => $global->set('search', 'scene 4999'))))->toBe(15);
+        ->and($found(measureWithinLimits('Global search, by alt text', fn () => $global->set('search', 'scene 4999'))))->toBe(15);
 
     $picker = entriesPage(EditEntry::class, 'administrator', ['record' => Entry::query()->ofType(Project::class)->inLocale('fr')->whereSlug('project-30')->sole()->id], 'project')->instance()->getSchema('form')->getComponent('cover');
-    expect(measureInRequest('Picker, by name', fn () => $picker->getSearchResults('picture-4999')))->toHaveCount(11)
-        ->and(measureInRequest('Picker, by alt text', fn () => $picker->getSearchResults('scene 4999')))->toHaveCount(11);
+    expect(measureWithinLimits('Picker, by name', fn () => $picker->getSearchResults('picture-4999')))->toHaveCount(11)
+        ->and(measureWithinLimits('Picker, by alt text', fn () => $picker->getSearchResults('scene 4999')))->toHaveCount(11);
 });
 
 it('adds a folder to an Entry that holds 718 of its pictures', function () {
     $held = galleryIds();
     signInWith('administrator');
     Filament::setCurrentPanel('admin');
-    $modal = measureInRequest('Add modal, 718 held', fn () => Livewire::test(TableSelectLivewireComponent::class, ['tableConfiguration' => base64_encode(PickMedia::class), 'tableArguments' => ['held' => $held, 'images' => false], 'state' => []]));
+    $modal = measureWithinLimits('Add modal, 718 held', fn () => Livewire::test(TableSelectLivewireComponent::class, ['tableConfiguration' => base64_encode(PickMedia::class), 'tableArguments' => ['held' => $held, 'images' => false], 'state' => []]));
 
     // The whole library is counted, and refused past 1,000 without its ids being read.
-    expect(measureInRequest('Add all, count of the library', fn () => $modal->instance()->getAllSelectableTableRecordsCount()))->toBe(Media::query()->count() - 718);
+    expect(measureWithinLimits('Add all, count of the library', fn () => $modal->instance()->getAllSelectableTableRecordsCount()))->toBe(Media::query()->count() - 718);
 
     $modal->set('tableFilters.folder.value', galleryFolder());
-    expect(measureInRequest('Add all, count of a folder', fn () => $modal->instance()->getAllSelectableTableRecordsCount()))->toBe(482);
-    $picked = measureInRequest('Add all, ids of a folder', fn () => $modal->instance()->getAllSelectableTableRecordKeys());
+    expect(measureWithinLimits('Add all, count of a folder', fn () => $modal->instance()->getAllSelectableTableRecordsCount()))->toBe(482);
+    $picked = measureWithinLimits('Add all, ids of a folder', fn () => $modal->instance()->getAllSelectableTableRecordKeys());
 
-    $form = measureInRequest('Open the form of 718 pictures', fn () => entriesPage(EditEntry::class, 'administrator', ['record' => Entry::query()->ofType(Project::class)->inLocale('fr')->whereSlug('gallery')->sole()->id], 'project'));
-    measureInRequest('Add 482 pictures', fn () => $form->callAction(TestAction::make('add')->schemaComponent('gallery', 'form'), ['selection' => $picked])->assertHasNoErrors());
+    $form = measureWithinLimits('Open the form of 718 pictures', fn () => entriesPage(EditEntry::class, 'administrator', ['record' => galleryEntry()->id], 'project'));
+    measureWithinLimits('Add 482 pictures', fn () => $form->callAction(TestAction::make('add')->schemaComponent('gallery', 'form'), ['selection' => $picked])->assertHasNoErrors());
     expect($form->get('data.gallery'))->toHaveCount(Dataset::GALLERY);
 });
 
 it('saves and reads 718 pictures in order', function () {
-    $entry = Entry::query()->ofType(Project::class)->inLocale('fr')->whereSlug('gallery')->sole();
     $reversed = array_reverse(galleryIds());
+    // On an Entry read anew each time: a second save finds loaded what the first had to read.
+    $save = function (string $what, array $ids): int {
+        $entry = galleryEntry();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        measureWithinLimits($what, fn () => resolve(SaveEntry::class)->handle(Project::class, ['gallery' => $ids], $entry, 'fr'));
+        DB::disableQueryLog();
 
+        return count(DB::getQueryLog());
+    };
+
+    // The first save also writes the Entry's dates, which the next ones, at the same moment, leave alone.
+    $this->freezeTime();
     DB::beginTransaction();
 
     try {
-        measureInRequest('Save 718 pictures', fn () => resolve(SaveEntry::class)->handle(Project::class, ['gallery' => $reversed], $entry, 'fr'));
+        $save('Save 1 picture', array_slice($reversed, 0, 1));
+        $two = $save('Save 2 pictures', array_slice($reversed, 0, 2));
+        expect($save('Save 718 pictures', $reversed))->toBe($two);
 
-        expect(measureInRequest('Read 718 pictures', fn () => galleryIds()))->toBe($reversed);
+        expect(measureWithinLimits('Read 718 pictures', fn () => galleryIds()))->toBe($reversed);
     } finally {
         DB::rollBack();
     }

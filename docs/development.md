@@ -88,7 +88,7 @@ Larastan registers Kami's provider itself (`tests/larastan-bootstrap.php`, a `bo
 | Browser | SQLite | `Browser` suite in Chromium |
 | Smoke | MariaDB 10.11 | The [shared-hosting smoke](#shared-hosting-smoke) |
 
-Static's and Coverage's steps all run once the setup succeeded, so one push reports every failure. No step retries a failing test. `volume.yml` runs the `Volume` suite on MariaDB, MySQL, PostgreSQL and SQLite on every pull request and nightly on `main`, in two to three minutes per engine, printing each measure's duration and peak memory in its log. It asserts plans, query counts and, for what a request does, half of Infomaniak's web limits (30 s, 320 MB); every other time is only reported, as a shared runner varies (#454). `release.yml` runs [release-please](#releases) on every push to `main`.
+Static's and Coverage's steps all run once the setup succeeded, so one push reports every failure. No step retries a failing test. `volume.yml` runs the `Volume` suite on MariaDB, MySQL, PostgreSQL and SQLite on every pull request and nightly on `main`, in two to three minutes per engine, printing each measure's duration and peak memory in its log. It asserts plans, query counts and, for what the admin and a page do with 50,000 Media and for a type's first reorder, half of Infomaniak's web limits (30 s, 320 MB); `kami:media:warm`, `kami:media:prune` and the sitemap are held to the memory alone. Most other times are only reported, as a shared runner varies (#454). `release.yml` runs [release-please](#releases) on every push to `main`.
 
 ### Dependency updates
 
