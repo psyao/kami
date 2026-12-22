@@ -13,8 +13,12 @@ use Psyao\Kami\Media\Actions\SaveMedia;
 use Psyao\Kami\Media\Actions\SaveMediaFolder;
 use Psyao\Kami\Media\Events\MediaFolderDeleted;
 use Psyao\Kami\Media\Events\MediaFolderSaved;
+use Psyao\Kami\Media\Events\MediaSaved;
+use Psyao\Kami\Media\Internal\FolderTree;
+use Psyao\Kami\Media\Internal\MoveMedia;
 use Psyao\Kami\Media\Media;
 use Psyao\Kami\Media\MediaFolder;
+use Psyao\Kami\Routing\Internal\PageCache;
 
 uses(RefreshDatabase::class);
 
@@ -246,4 +250,67 @@ it('refuses to file a Media item in a folder of another Site or that does not ex
 
 it('refuses a folder that is no id', function (): void {
     expect(array_keys(mediaRefusal(fn () => resolve(SaveMedia::class)->handle(fixture('media/pixel.png'), ['folder' => ['x']]))))->toBe(['folder']);
+});
+
+it('moves Media items together to a folder or out of any, in one write and one new Content version, with no event', function (): void {
+    $spring = mediaFolder('Spring');
+    [$first, $second, $filed, $other] = array_map(fn (array $values): Media => resolve(SaveMedia::class)->handle(fixture('media/pixel.png'), $values), [[], [], ['folder' => $spring->id], []]);
+    $folderOf = fn (Media $media): ?string => $media->fresh()?->folder_id;
+    $url = $first->url();
+    Event::fake([MediaSaved::class]);
+    $versions = [PageCache::version()];
+    DB::enableQueryLog();
+
+    // The one already there is not counted.
+    expect(resolve(MoveMedia::class)->handle([$first->id, $second->id, $filed->id], $spring->id))->toBe(2);
+
+    $writes = array_filter(array_column(DB::getQueryLog(), 'query'), fn (string $query): bool => str_starts_with($query, 'update'));
+    $versions[] = PageCache::version();
+    expect($writes)->toHaveCount(1)
+        ->and(array_map($folderOf, [$first, $second, $filed, $other]))->toBe([$spring->id, $spring->id, $spring->id, null])
+        ->and($first->fresh()?->url())->toBe($url);
+
+    expect(resolve(MoveMedia::class)->handle([$first->id, $filed->id, $other->id], null))->toBe(2);
+    $versions[] = PageCache::version();
+    expect(array_map($folderOf, [$first, $second, $filed, $other]))->toBe([null, $spring->id, null, null])
+        ->and(array_unique($versions))->toHaveCount(3);
+
+    // Nothing to move: no new version.
+    expect(resolve(MoveMedia::class)->handle([$first->id], null))->toBe(0)
+        ->and(PageCache::version())->toBe($versions[2]);
+    Event::assertNotDispatched(MediaSaved::class);
+});
+
+it('refuses to move Media items to a folder of another Site or that does not exist, moving none', function (Closure $folder): void {
+    $media = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'));
+
+    expect(mediaRefusal(fn () => resolve(MoveMedia::class)->handle([$media->id], $folder())))->toBe(['folder' => ['This folder does not exist in this Site.']])
+        ->and($media->fresh()?->folder_id)->toBeNull();
+})->with(['another Site' => [fn (): string => foreignMediaFolder()], 'unknown' => [fn (): string => (string) Str::ulid()]]);
+
+it('reads the way down to every folder of the Site in one query, in the order of their paths', function (): void {
+    $events = mediaFolder('événements');
+    $spring = mediaFolder('Spring', $events);
+    $zoo = mediaFolder('Zoo');
+    $party = mediaFolder('Party', $spring);
+    $brand = mediaFolder('Brand');
+    foreignMediaFolder();
+
+    $this->expectsDatabaseQueryCount(1);
+
+    expect(FolderTree::trails('default'))->toBe([
+        $brand->id => [$brand->id => 'Brand'],
+        $events->id => [$events->id => 'événements'],
+        $spring->id => [$events->id => 'événements', $spring->id => 'Spring'],
+        $party->id => [$events->id => 'événements', $spring->id => 'Spring', $party->id => 'Party'],
+        $zoo->id => [$zoo->id => 'Zoo'],
+    ]);
+});
+
+it('still reads folders that concurrent moves left inside each other', function (): void {
+    $first = mediaFolder('First');
+    $second = mediaFolder('Second', $first);
+    DB::table('kami_media_folders')->where('id', $first->id)->update(['parent_id' => $second->id]);
+
+    expect(FolderTree::paths('default'))->toEqualCanonicalizing([$first->id => 'Second / First', $second->id => 'First / Second']);
 });

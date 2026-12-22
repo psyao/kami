@@ -9,7 +9,9 @@ use Illuminate\Support\Facades\Storage;
 use Psyao\Kami\Content\Actions\SaveEntry;
 use Psyao\Kami\Content\Actions\TrashEntry;
 use Psyao\Kami\Media\Actions\SaveMedia;
+use Psyao\Kami\Media\Actions\SaveMediaFolder;
 use Psyao\Kami\Media\Media;
+use Psyao\Kami\Media\MediaFolder;
 use Workbench\App\Content\Project;
 
 uses(RefreshDatabase::class);
@@ -124,5 +126,54 @@ it('edits a Media item\'s alt text in each Locale, asking for it in the default 
 
     foreach ([visit("/admin/media/{$media->id}/edit", ['reducedMotion' => 'reduce'])->inDarkMode(), visit("/admin/media/{$media->id}/edit/en", ['reducedMotion' => 'reduce'])->on()->mobile()] as $page) {
         assertAxeClean($page->assertSee('Alt text'), admin: true)->assertNoJavaScriptErrors();
+    }
+});
+
+it('browses folders, creates one and moves a selection into it, with the keyboard alone', function () {
+    $folders = resolve(SaveMediaFolder::class);
+    $events = $folders->handle(['name' => 'Events']);
+    $folders->handle(['name' => 'Spring', 'parent' => $events->id]);
+    $pixel = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'), ['folder' => $events->id]);
+
+    $page = assertAxeClean(signIn()->navigate('/admin/media')->assertSee('pixel'), admin: true)
+        ->keys('internal:role=navigation[name="Folders"s] >> internal:role=link[name="Events"s]', 'Enter')
+        ->assertPresent('internal:role=heading[name="Events"s]')
+        ->assertPresent('internal:role=navigation[name="Folders"s] >> internal:role=link[name="Spring"s]');
+    assertAxeClean($page, admin: true);
+
+    assertAxeClean($page
+        ->keys('internal:role=button[name="New folder"s]', 'Enter')
+        ->assertPresent('internal:role=dialog >> internal:role=textbox'), admin: true)
+        ->fill('internal:role=dialog >> internal:role=textbox', 'Autumn')
+        ->keys('internal:role=dialog >> internal:role=textbox', 'Enter')
+        ->assertSee('Folder created')
+        ->assertPresent('internal:role=link[name="Autumn"s]');
+
+    // Named after the item, not its id (`kami.js`).
+    assertAxeClean($page
+        ->keys('.fi-ta-record-checkbox[aria-label*="pixel"]', 'Space')
+        ->keys('internal:role=button[name="Move to a folder"s]', 'Enter')
+        ->assertPresent('internal:role=dialog >> .fi-select-input-btn'), admin: true)
+        ->keys('internal:role=dialog >> .fi-select-input-btn', 'Enter')
+        ->fill('internal:role=dialog >> .fi-select-input-search-ctn input', 'Autumn')
+        ->assertPresent('internal:role=option[name="Events / Autumn"s]')
+        ->assertMissing('internal:role=option[name="Events / Spring"s]')
+        ->keys('internal:role=dialog >> .fi-select-input-search-ctn input', ['ArrowDown', 'Enter'])
+        ->keys('internal:role=dialog >> internal:role=button[name="Move"s]', 'Enter')
+        ->assertSee('1 item moved.');
+
+    expect($pixel->fresh()?->folder_id)->toBe(MediaFolder::query()->where('name', 'Autumn')->sole()->id);
+
+    // The menu of the open folder, reached and closed by keyboard too.
+    assertAxeClean($page
+        ->keys('internal:role=button[name="Folder actions"s]', 'Enter')
+        ->assertPresent('internal:role=menuitem[name="Rename folder"s]'), admin: true)
+        ->keys('internal:role=menuitem[name="Rename folder"s]', 'Enter')
+        ->assertPresent('internal:role=dialog >> internal:role=textbox')
+        ->assertNoJavaScriptErrors();
+
+    foreach ([visit("/admin/media?folder={$events->id}", ['reducedMotion' => 'reduce'])->inDarkMode(), visit("/admin/media?folder={$events->id}", ['reducedMotion' => 'reduce'])->on()->mobile()] as $page) {
+        // The path stays on a phone, where Filament hides breadcrumbs (`kami.css`).
+        assertAxeClean($page->assertSee('Autumn')->assertVisible('internal:role=navigation[name="Breadcrumb"s] >> internal:role=link[name="Media"s]'), admin: true)->assertNoJavaScriptErrors();
     }
 });

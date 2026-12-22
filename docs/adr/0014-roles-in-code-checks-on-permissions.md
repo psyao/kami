@@ -32,7 +32,7 @@ The starter kit declares two Roles: `administrator` (`kami.*`) and `editor`. The
 
 - Permission vocabulary:
   - per Content Type: `kami.entries.{type}.{action}`, where the action is one of `view`, `create`, `update`, `reorder`, `publish`, `share-preview`, `delete`, `restore` or `force-delete`;
-  - Media: `kami.media.{view|create|update|delete}`;
+  - Media: `kami.media.{view|create|update|delete}`, its Media Folders included (amended in #727);
   - Form Submissions: `kami.form-submissions.view` to list and read them, and `kami.form-submissions.delete` to delete them for good, kept apart because deleting personal data is not reading it; the starter kit's `editor` gets `view`, `administrator` both (amended in #484);
   - plus `kami.menus.manage`, `kami.redirects.manage`, `kami.health.view` (the dashboard's "Needs attention" widget, added in M4), `kami.audit.view` (the read-only Audit log screen, ADR 0022, added in #347) and `kami.users.manage`.
 

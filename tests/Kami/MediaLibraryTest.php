@@ -3,12 +3,15 @@
 declare(strict_types=1);
 
 use Filament\Actions\Action;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Defer\DeferredCallbackCollection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -16,8 +19,12 @@ use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Psyao\Kami\Admin\Internal\MediaResource;
 use Psyao\Kami\Admin\Internal\MediaResource\ListMedia;
+use Psyao\Kami\Media\Actions\DeleteMediaFolder;
 use Psyao\Kami\Media\Actions\SaveMedia;
+use Psyao\Kami\Media\Actions\SaveMediaFolder;
 use Psyao\Kami\Media\Media;
+use Psyao\Kami\Media\MediaFolder;
+use Psyao\Kami\Routing\Internal\PageCache;
 
 uses(RefreshDatabase::class);
 
@@ -26,13 +33,23 @@ beforeEach(function () {
     Storage::fake('public');
 });
 
-/** The Media library in the admin, for a User holding the Role, or these Permissions under a Role of their own. */
-function mediaLibrary(string | array $role = 'administrator'): Testable
+/** The Media library in the admin, at a folder's address when given, for a User holding the Role, or these Permissions under a Role of their own. */
+function mediaLibrary(string | array $role = 'administrator', ?string $folder = null): Testable
 {
     signInWith($role);
     Filament::setCurrentPanel('admin');
 
-    return Livewire::test(ListMedia::class);
+    return Livewire::withQueryParams(array_filter(['folder' => $folder]))->test(ListMedia::class);
+}
+
+function libraryFolder(string $name, ?MediaFolder $parent = null): MediaFolder
+{
+    return resolve(SaveMediaFolder::class)->handle(['name' => $name, 'parent' => $parent?->id]);
+}
+
+function filedMedia(?MediaFolder $folder = null, string $name = 'pixel.png', string $fixture = 'pixel.png'): Media
+{
+    return resolve(SaveMedia::class)->handle(uploadedFixture($fixture, $name), ['folder' => $folder?->id]);
 }
 
 it('lists Media with their name, family, size and alt text state, filtered by family', function () {
@@ -184,4 +201,249 @@ it('searches by name from its URL, where global search leads a User who may not 
     Livewire::withQueryParams(['search' => 'vevey-beach'])->test(ListMedia::class)
         ->assertCanSeeTableRecords([$beach])
         ->assertCanNotSeeTableRecords([$pixel]);
+});
+
+describe('folders', function () {
+    beforeEach(function () {
+        $this->events = libraryFolder('Events');
+        $this->spring = libraryFolder('Spring', $this->events);
+        $this->brand = libraryFolder('Brand');
+        $this->loose = filedMedia(name: 'loose.png');
+        $this->poster = filedMedia($this->events, 'poster.png');
+        $this->tulip = filedMedia($this->spring, 'tulip.png');
+        $this->folderUrl = fn (MediaFolder $folder): string => MediaResource::getUrl(parameters: ['folder' => $folder->id]);
+    });
+
+    it('lists all Media by default, the own Media of an open folder, or those in no folder', function (?string $folder, array $seen, array $unseen) {
+        $id = $folder === 'events' ? $this->events->id : $folder;
+
+        mediaLibrary(['kami.media.view'], $id)
+            ->assertCanSeeTableRecords(array_map(fn (string $name): Media => $this->{$name}, $seen))
+            ->assertCanNotSeeTableRecords(array_map(fn (string $name): Media => $this->{$name}, $unseen));
+    })->with([
+        'all' => [null, ['loose', 'poster', 'tulip'], []],
+        'a folder' => ['events', ['poster'], ['loose', 'tulip']],
+        'no folder' => ['none', ['loose'], ['poster', 'tulip']],
+    ]);
+
+    it('links the top-level folders and the Media in no folder, then an open folder\'s path and its subfolders', function () {
+        signInWith(['kami.media.view']);
+        $page = fn (array $query = []): Testable => Livewire::withQueryParams($query)->test(ListMedia::class);
+        Filament::setCurrentPanel('admin');
+        $link = fn (MediaFolder $folder): string => 'href="' . e(($this->folderUrl)($folder)) . '"';
+
+        $page()->assertSeeHtml([$link($this->brand), $link($this->events), 'href="' . e(MediaResource::getUrl(parameters: ['folder' => 'none'])) . '"'])
+            ->assertDontSeeHtml($link($this->spring));
+
+        $page(['folder' => $this->events->id])->assertSeeHtml($link($this->spring))->assertDontSeeHtml($link($this->brand));
+
+        $open = $page(['folder' => $this->spring->id])->instance();
+        expect($open->getBreadcrumbs())->toBe([MediaResource::getUrl() => 'Media', ($this->folderUrl)($this->events) => 'Events', 0 => 'Spring'])
+            ->and($open->getTitle())->toBe('Spring');
+    });
+
+    it('answers 404 for a folder that does not exist', function (array | string $folder) {
+        signInWith();
+
+        $this->get('/admin/media?' . http_build_query(['folder' => $folder]))->assertNotFound();
+    })->with(['unknown' => '01jd0000000000000000000000', 'an array' => [['x']]]);
+
+    it('filters, searches and orders inside the open folder, and searches the whole library with none open', function () {
+        $brochure = filedMedia($this->events, 'poster-text.pdf', 'brochure.pdf');
+        $elsewhere = filedMedia($this->spring, 'poster-spring.png');
+
+        mediaLibrary(['kami.media.view'], $this->events->id)
+            ->assertCanSeeTableRecords([$brochure, $this->poster])
+            ->searchTable('poster')
+            ->assertCanSeeTableRecords([$brochure, $this->poster])
+            ->assertCanNotSeeTableRecords([$elsewhere])
+            ->filterTable('family', 'document')
+            ->assertCanSeeTableRecords([$brochure])
+            ->assertCanNotSeeTableRecords([$this->poster, $elsewhere]);
+
+        mediaLibrary(['kami.media.view'])->searchTable('poster')->assertCanSeeTableRecords([$brochure, $this->poster, $elsewhere]);
+
+        Media::query()->whereKey($this->poster->id)->update(['created_at' => now()->addMinute()]);
+        mediaLibrary(['kami.media.view'], $this->events->id)->assertCanSeeTableRecords([$this->poster, $brochure], inOrder: true);
+    });
+
+    it('uploads into the open folder, and into none from the other views', function (?string $folder, bool $filed) {
+        mediaLibrary(['kami.media.view', 'kami.media.create'], $folder === 'open' ? $this->events->id : $folder)
+            ->callAction('upload', ['files' => [uploadedFixture('brochure.pdf')]])
+            ->assertNotified('1 file uploaded.');
+
+        expect(Media::query()->where('name', 'brochure')->sole()->folder_id)->toBe($filed ? $this->events->id : null);
+    })->with(['a folder' => ['open', true], 'all' => [null, false], 'no folder' => ['none', false]]);
+
+    it('refuses an upload into a folder deleted meanwhile, saying so', function () {
+        $page = mediaLibrary(folder: $this->brand->id);
+        resolve(DeleteMediaFolder::class)->handle($this->brand);
+
+        $page->callAction('upload', ['files' => [uploadedFixture('brochure.pdf')]])
+            ->assertNotified(Notification::make()->danger()->persistent()->title('1 file refused')
+                ->body('<ul><li><strong>brochure.pdf</strong>: This folder does not exist in this Site.</li></ul>'));
+
+        expect(Media::query()->where('name', 'brochure')->exists())->toBeFalse();
+    });
+
+    it('creates a folder in the open one, or at the top level, showing a taken name on its field', function () {
+        $role = ['kami.media.view', 'kami.media.create'];
+        mediaLibrary($role, $this->events->id)
+            ->callAction('createFolder', ['name' => 'Spring'])
+            ->assertHasFormErrors(['name'])
+            ->assertMountedActionModalSee('A folder with this name already exists here.')
+            ->fillForm(['name' => 'Autumn'])
+            ->callMountedAction()
+            ->assertHasNoFormErrors()
+            ->assertSee('Autumn');
+        mediaLibrary($role)->callAction('createFolder', ['name' => 'Autumn'])->assertHasNoFormErrors();
+
+        expect(MediaFolder::query()->where('name', 'Autumn')->pluck('parent_id')->all())->toEqualCanonicalizing([$this->events->id, null]);
+    });
+
+    it('renames the open folder, showing its new name', function () {
+        mediaLibrary(['kami.media.view', 'kami.media.update'], $this->events->id)
+            ->mountAction('renameFolder')
+            ->assertSchemaStateSet(['name' => 'Events'])
+            ->fillForm(['name' => 'Brand'])
+            ->callMountedAction()
+            ->assertHasFormErrors(['name'])
+            ->fillForm(['name' => 'Festivals'])
+            ->callMountedAction()
+            ->assertHasNoFormErrors()
+            ->assertSeeInOrder(['Media', 'Festivals']);
+
+        expect($this->events->fresh()?->name)->toBe('Festivals');
+    });
+
+    it('moves the open folder into another or to the top level, never offering itself or a folder inside it', function () {
+        $role = ['kami.media.view', 'kami.media.update'];
+        mediaLibrary($role, $this->events->id)
+            ->mountAction('moveFolder')
+            ->assertSchemaStateSet(['parent' => 'none'])
+            ->assertFormFieldExists('parent', fn (Select $field): bool => $field->getOptions() === ['none' => 'Top level', $this->brand->id => 'Brand'])
+            // A client sending one not offered.
+            ->fillForm(['parent' => $this->spring->id])
+            ->callMountedAction()
+            ->assertHasFormErrors(['parent'])
+            ->fillForm(['parent' => $this->brand->id])
+            ->callMountedAction()
+            ->assertHasNoFormErrors();
+        expect($this->events->fresh()?->parent_id)->toBe($this->brand->id);
+
+        mediaLibrary($role, $this->spring->id)->callAction('moveFolder', ['parent' => 'none'])->assertHasNoFormErrors();
+        expect($this->spring->fresh()?->parent_id)->toBeNull();
+
+        // A name taken there shows on the only field there is.
+        $namesake = libraryFolder('Spring', $this->events);
+        mediaLibrary($role, $namesake->id)->callAction('moveFolder', ['parent' => 'none'])->assertHasFormErrors(['parent'])->assertMountedActionModalSee('A folder with this name already exists here.');
+    });
+
+    it('deletes the open folder when empty, back to its parent, and says why it cannot otherwise', function () {
+        mediaLibrary(['kami.media.view', 'kami.media.delete'], $this->events->id)
+            ->callAction('deleteFolder')
+            ->assertNotified('This folder still holds Media or folders: move or delete them first.')
+            ->assertNoRedirect();
+
+        $empty = libraryFolder('Empty', $this->events);
+        mediaLibrary(folder: $empty->id)->callAction('deleteFolder')->assertRedirect(($this->folderUrl)($this->events));
+        mediaLibrary(folder: $this->brand->id)->callAction('deleteFolder')->assertRedirect(MediaResource::getUrl());
+
+        expect(MediaFolder::query()->pluck('id')->all())->toEqualCanonicalizing([$this->events->id, $this->spring->id]);
+    });
+
+    it('moves a selection to a folder or to none, with one new Content version', function () {
+        $role = ['kami.media.view', 'kami.media.update'];
+        $version = PageCache::version();
+
+        mediaLibrary($role)
+            ->selectTableRecords([$this->loose->id, $this->tulip->id])
+            ->mountAction(TestAction::make('move')->table()->bulk())
+            ->assertFormFieldExists('folder', fn (Select $field): bool => $field->getOptions() === ['none' => 'No folder', $this->brand->id => 'Brand', $this->events->id => 'Events', $this->spring->id => 'Events / Spring'])
+            ->fillForm(['folder' => $this->brand->id])
+            ->callMountedAction()
+            ->assertHasNoFormErrors()
+            ->assertNotified('2 items moved.');
+
+        expect($this->brand->media()->pluck('id')->all())->toEqualCanonicalizing([$this->loose->id, $this->tulip->id])
+            ->and(PageCache::version())->not->toBe($version);
+
+        mediaLibrary($role, $this->brand->id)
+            ->selectTableRecords([$this->loose->id])
+            ->callAction(TestAction::make('move')->table()->bulk(), ['folder' => 'none'])
+            ->assertNotified('1 item moved.')
+            ->assertCanNotSeeTableRecords([$this->loose]);
+
+        expect($this->loose->fresh()?->folder_id)->toBeNull();
+    });
+
+    it('asks where to move a selection, rather than taking it out of its folder by default', function () {
+        mediaLibrary()
+            ->selectTableRecords([$this->tulip->id])
+            ->callAction(TestAction::make('move')->table()->bulk(), [])
+            ->assertHasFormErrors(['folder' => 'required']);
+    });
+
+    it('selects up to 1,000 Media across pages', function () {
+        $table = mediaLibrary()->instance()->getTable();
+
+        expect($table->getMaxSelectableRecords())->toBe(1000)->and($table->selectsCurrentPageOnly())->toBeFalse();
+    });
+
+    it('offers each action under its own Permission only', function (array $permissions, array $offered) {
+        $page = mediaLibrary(['kami.media.view', ...$permissions], $this->events->id);
+
+        foreach (['createFolder', 'upload', 'renameFolder', 'moveFolder', 'deleteFolder'] as $action) {
+            in_array($action, $offered, true) ? $page->assertActionVisible($action) : $page->assertActionHidden($action);
+        }
+
+        $move = TestAction::make('move')->table()->bulk();
+        in_array('move', $offered, true) ? $page->assertActionVisible($move) : $page->assertActionHidden($move);
+    })->with([
+        'view' => [[], []],
+        'create' => [['kami.media.create'], ['createFolder', 'upload']],
+        'update' => [['kami.media.update'], ['renameFolder', 'moveFolder', 'move']],
+        'delete' => [['kami.media.delete'], ['deleteFolder']],
+    ]);
+
+    it('offers no folder to change where none is open', function (?string $folder) {
+        mediaLibrary(folder: $folder)->assertActionHidden('renameFolder')->assertActionHidden('moveFolder')->assertActionHidden('deleteFolder');
+    })->with(['all' => null, 'no folder' => 'none']);
+
+    it('reads the folders in the same number of queries whatever their number', function () {
+        signInWith(['kami.media.view']);
+        $count = function (): int {
+            DB::enableQueryLog();
+            DB::flushQueryLog();
+            $this->get(($this->folderUrl)($this->events))->assertOk();
+
+            return count(DB::getQueryLog());
+        };
+        // The first request alone reads the User's Permissions.
+        $count();
+        $before = $count();
+
+        foreach (range(1, 5) as $number) {
+            libraryFolder("Folder {$number}", $this->events);
+        }
+
+        expect($count())->toBe($before);
+    });
+
+    it('renders folders in English and French with no raw translation key', function (string $locale) {
+        config(['app.locale' => $locale]);
+        signInWith();
+
+        foreach ([[], ['folder' => 'none'], ['folder' => $this->events->id]] as $query) {
+            expect((string) $this->get(MediaResource::getUrl(parameters: $query))->assertOk()->getContent())->not->toContain('kami::');
+        }
+
+        foreach (['createFolder', 'renameFolder', 'moveFolder', 'deleteFolder'] as $action) {
+            mediaLibrary(folder: $this->events->id)->mountAction($action)->assertMountedActionModalDontSee('kami::');
+        }
+
+        mediaLibrary()->selectTableRecords([$this->loose->id])->mountAction(TestAction::make('move')->table()->bulk())->assertMountedActionModalDontSee('kami::');
+
+        expect(array_map(fn (string $key): string => trans_choice("kami::admin.media.folders.{$key}", 0), ['created', 'renamed', 'folder_moved', 'deleted', 'moved']))->each->not->toContain('kami::');
+    })->with(['en', 'fr']);
 });

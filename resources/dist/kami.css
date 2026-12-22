@@ -92,3 +92,56 @@
 .kami-admin-menu-level-3 {
     padding-inline-start: 3rem;
 }
+
+/* Filament hides a page's breadcrumbs on a phone: in the Media library they are the open folder's path, and the way back up. */
+.fi-resource-list-records-page.fi-resource-media .fi-header .fi-breadcrumbs {
+    display: block;
+}
+
+/* The folders above the Media library's table: links, wrapped on as many lines as they take. */
+.kami-admin-folders {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.kami-admin-folders a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.25rem;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--color-gray-300);
+    border-radius: 0.5rem;
+    color: var(--color-gray-700);
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+}
+
+.kami-admin-folders svg {
+    flex-shrink: 0;
+    width: 1.25rem;
+    height: 1.25rem;
+}
+
+.kami-admin-folders a:hover {
+    background-color: var(--color-gray-100);
+}
+
+.kami-admin-folders a:focus-visible {
+    outline: 2px solid var(--color-primary-600);
+    outline-offset: 2px;
+}
+
+.dark .kami-admin-folders a {
+    border-color: rgb(255 255 255 / 0.2);
+    color: var(--color-gray-200);
+}
+
+.dark .kami-admin-folders a:hover {
+    background-color: rgb(255 255 255 / 0.05);
+}
+
+.dark .kami-admin-folders a:focus-visible {
+    outline-color: var(--color-primary-500);
+}

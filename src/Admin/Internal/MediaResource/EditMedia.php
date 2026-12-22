@@ -26,7 +26,7 @@ use Psyao\Kami\Media\Media;
 use Psyao\Kami\Sites\Internal\Site;
 
 /**
- * Edits a Media item's alt text and caption in one Locale, the URL's, as an Entry's Translation is edited; its credit and `decorative` are shared. Replace changes its file.
+ * Edits a Media item's alt text and caption in one Locale, the URL's, as an Entry's Translation is edited; its credit, `decorative` and Media Folder are shared. Replace changes its file.
  *
  * @internal
  */
@@ -68,7 +68,7 @@ final class EditMedia extends EditRecord
         $media = $this->getRecord();
         $translation = $media->translations->firstWhere('locale', $this->locale);
 
-        return ['alt' => $translation?->alt, 'caption' => $translation?->caption, 'credit' => $media->credit, 'decorative' => $media->isDecorative()];
+        return ['alt' => $translation?->alt, 'caption' => $translation?->caption, 'credit' => $media->credit, 'decorative' => $media->isDecorative(), 'folder' => $media->folder_id];
     }
 
     protected function handleRecordUpdate(Model $record, array $data): Media
@@ -113,7 +113,7 @@ final class EditMedia extends EditRecord
                 try {
                     $this->record = resolve(SaveMedia::class)->handle($file instanceof UploadedFile ? $file : null, media: $this->getRecord(), actor: Filament::auth()->user());
                 } catch (ValidationException $exception) {
-                    MediaResource::refuseUpload($exception);
+                    MediaResource::refuse($exception);
                 }
 
                 MediaResource::thumbnailsAfterResponse([$this->getRecord()]);

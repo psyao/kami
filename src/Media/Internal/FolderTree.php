@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace Psyao\Kami\Media\Internal;
 
+use Illuminate\Support\Str;
 use Psyao\Kami\Media\MediaFolder;
 
 /**
- * The reads of a Site's tree of Media Folders the actions and `kami:media:warm` share.
+ * The reads of a Site's tree of Media Folders the actions, the admin and `kami:media:warm` share.
  *
  * @internal
  */
@@ -35,5 +36,42 @@ final class FolderTree
         }
 
         return $ids;
+    }
+
+    /**
+     * The way down to each folder of the Site, itself last, in the order of their paths, `É` beside `E` on every engine. One query whatever their number: a Site holds hundreds of folders, never its thousands of Media. Ends at a cycle concurrent moves could close.
+     *
+     * @return array<string, array<string, string>> Names by id, by folder id.
+     */
+    public static function trails(string $site): array
+    {
+        $folders = MediaFolder::query()->where('site', $site)->get(['id', 'parent_id', 'name'])->keyBy('id');
+        $trails = [];
+
+        foreach ($folders as $folder) {
+            $trail = [];
+
+            for ($step = $folder; $step instanceof MediaFolder && ! isset($trail[$step->id]); $step = $folders->get($step->parent_id ?? '')) {
+                $trail = [$step->id => $step->name] + $trail;
+            }
+
+            $trails[$folder->id] = $trail;
+        }
+
+        uasort($trails, fn (array $a, array $b): int => strnatcasecmp(Str::ascii(self::path($a)), Str::ascii(self::path($b))));
+
+        return $trails;
+    }
+
+    /** @return array<string, string> Each folder's path, "Events / Spring", by id: how a list names a folder. */
+    public static function paths(string $site): array
+    {
+        return array_map(self::path(...), self::trails($site));
+    }
+
+    /** @param  array<string, string>  $trail */
+    private static function path(array $trail): string
+    {
+        return implode(' / ', $trail);
     }
 }

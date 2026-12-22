@@ -10,7 +10,7 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
 
 ## Unreleased
 
-1. **A migration adds Media Folders.** Media can be filed in nested folders from code: `SaveMediaFolder`, `DeleteMediaFolder`, a `folder` value in `SaveMedia` and `Import::media()`, and `kami:media:warm --folder=` ([Media Folders](docs/guide/media.md#media-folders)). The migration adds the `kami_media_folders` table and a `folder_id` column to `kami_media`, every item starting in no folder; on SQLite it builds `kami_media` again, keeping its rows. A deploy runs it with `kami:install`; a site has nothing else to do, and no URL changes. On SQLite, never run migrations inside a transaction of your own.
+1. **A migration adds Media Folders.** Media can be filed in nested folders from code: `SaveMediaFolder`, `DeleteMediaFolder`, a `folder` value in `SaveMedia` and `Import::media()`, and `kami:media:warm --folder=` ([Media Folders](docs/guide/media.md#media-folders)). The migration adds the `kami_media_folders` table and a `folder_id` column to `kami_media`, every item starting in no folder; on SQLite it builds `kami_media` again, keeping its rows. A deploy runs it with `kami:install`; a site has nothing else to do, and no URL changes. On SQLite, never run migrations inside a transaction of your own. The admin's library browses and manages the folders, uploads into them and moves Media between them, under the four `kami.media.*` Permissions a Role already has ([Folders in the admin](docs/guide/media.md#folders-in-the-admin)).
 
 ## 0.10.7
 

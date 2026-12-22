@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Filament\Actions\DeleteAction;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Defer\DeferredCallbackCollection;
@@ -17,6 +18,7 @@ use Psyao\Kami\Content\Actions\SaveEntry;
 use Psyao\Kami\Content\Actions\TrashEntry;
 use Psyao\Kami\Content\Entry;
 use Psyao\Kami\Media\Actions\SaveMedia;
+use Psyao\Kami\Media\Actions\SaveMediaFolder;
 use Psyao\Kami\Media\Media;
 use Workbench\App\Content\Project;
 
@@ -93,6 +95,27 @@ it('replaces the file within its family, generating the thumbnail after the resp
     app(DeferredCallbackCollection::class)->invoke();
 
     expect(Storage::disk('public')->exists(MediaResource::thumbnail($replaced)->path()))->toBeTrue();
+});
+
+it('shows the item\'s folder by its path and changes it, taking it out too, in any Locale', function () {
+    $folders = resolve(SaveMediaFolder::class);
+    $events = $folders->handle(['name' => 'Events']);
+    $spring = $folders->handle(['name' => 'Spring', 'parent' => $events->id]);
+    $media = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'), ['alt' => 'A pixel', 'folder' => $events->id]);
+    $page = fn (?string $locale = null): Testable => mediaPage($media, $locale, ['kami.media.view', 'kami.media.update']);
+
+    $page()
+        ->assertSchemaStateSet(['folder' => $events->id])
+        ->assertFormFieldExists('folder', fn (Select $field): bool => $field->getOptions() === [$events->id => 'Events', $spring->id => 'Events / Spring'])
+        ->fillForm(['folder' => $spring->id])
+        ->call('save')
+        ->assertHasNoFormErrors();
+    expect($media->fresh()?->folder_id)->toBe($spring->id);
+
+    $page('fr')->fillForm(['folder' => null])->call('save')->assertHasNoFormErrors();
+    expect($media->fresh()?->folder_id)->toBeNull();
+
+    $page()->fillForm(['folder' => '01jd0000000000000000000000'])->call('save')->assertHasFormErrors(['folder']);
 });
 
 it('refuses a replacement of another family on the file it was given', function () {
