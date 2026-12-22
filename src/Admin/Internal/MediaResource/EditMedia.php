@@ -83,12 +83,10 @@ final class EditMedia extends EditRecord
             unset($data['folder']);
         }
 
-        return resolve(SaveMedia::class)->handle(null, $data, media: $this->getRecord(), locale: $this->locale, actor: Filament::auth()->user());
-    }
-
-    private function afterSave(): void
-    {
+        $saved = resolve(SaveMedia::class)->handle(null, $data, media: $this->getRecord(), locale: $this->locale, actor: Filament::auth()->user());
         $this->refreshFormData(['folder']);
+
+        return $saved;
     }
 
     protected function getHeaderActions(): array
