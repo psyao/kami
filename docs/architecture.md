@@ -427,7 +427,7 @@ What Kami and its starter kit require, and what was rejected. Facts about the ca
 | `ueberdosis/tiptap-php` `^2.2.1` | Parses, normalises and renders rich text in the core | MIT | Active (2.2.1, 2026-10); already required by `filament/forms` | HTML plus a sanitiser; Filament's `RichContentRenderer` (ADR 0016) | Yes, except `CodeBlockShiki` (`proc_open` + Node), never registered |
 | `intervention/image` `^4.2` | Engine behind Laravel 13's `Image` facade, for Conversions; `^4.2` is the facade's floor | MIT | Active (4.4.1, 2026-10) | `spatie/laravel-medialibrary`, Glide 4, `awcodes/filament-curator` (ADR 0017) | Yes, GD or Imagick |
 
-Kami also calls one of Laravel's own dependencies directly: `dragonmantank/cron-expression` (the Tick's overdue rule). It requires another, at `^2.10.9`, the first clear of the November 2026 advisories, as it codes against its extension API: `league/commonmark` (BSD-3-Clause, active, pure PHP), for inline Markdown, since `Str::inlineMarkdown` adds GitHub's tables and strikethrough (ADR 0016).
+Kami also calls one of Laravel's own dependencies directly: `dragonmantank/cron-expression` (the Tick's overdue rule). It requires another, at `^2.11.1`, the first clear of the December 2026 advisory (GHSA-3jp3-hwvj-8g9p), as it codes against its extension API: `league/commonmark` (BSD-3-Clause, active, pure PHP), for inline Markdown, since `Str::inlineMarkdown` adds GitHub's tables and strikethrough (ADR 0016).
 
 ### Development and starter kit
 

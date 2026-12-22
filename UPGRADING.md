@@ -10,6 +10,8 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
 
 ## Unreleased
 
+1. **league/commonmark 2.11.1 or later.** Every league/commonmark from 2.6.0 to 2.11.0 carries the security advisory published on 22 December 2026 ([GHSA-3jp3-hwvj-8g9p](https://github.com/thephpleague/commonmark/security/advisories/GHSA-3jp3-hwvj-8g9p)): a small Markdown document of many tables exhausts PHP's memory. Kami's inline Markdown parses no table, but a site calling Laravel's `Str::markdown()` on text it does not control is exposed. Kami now requires `^2.11.1`. A site whose `composer.lock` holds an earlier one updates with `composer update psyao/kami -W`. A site already on 2.11.1 or later has nothing to do.
+
 ## 0.10.3
 
 1. **Filament 5.12.7 or later, and Filament's own French table strings.** Filament 5.12.7 is the first to ship every French line of its tables, so Kami drops the 29 lines it shipped in their place and now requires Filament `^5.12.7`. A French admin reads Filament's wording for them, such as "Réorganiser" for "Classer" in the reorder buttons, and a site's own `lang/vendor/filament-tables/fr/table.php` now wins for those lines too, where Kami's won before. A site whose `composer.lock` holds an earlier Filament updates with `composer update psyao/kami -W`. A site already on Filament 5.12.7 or later has nothing to do.
