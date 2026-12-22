@@ -109,13 +109,17 @@ class Psyao\Kami\Content\Entry::children() public function children(): Illuminat
 class Psyao\Kami\Content\Entry::fallbackLocale() public function fallbackLocale(string $field): ?string
 class Psyao\Kami\Content\Entry::inLocale() protected function inLocale(Illuminate\Database\Eloquent\Builder $query, string $locale): void
 class Psyao\Kami\Content\Entry::langAttribute() public function langAttribute(string $field): Illuminate\Support\HtmlString
+class Psyao\Kami\Content\Entry::newestFirst() protected function newestFirst(Illuminate\Database\Eloquent\Builder $query): void
+class Psyao\Kami\Content\Entry::nextEntry() public function nextEntry(): ?Psyao\Kami\Content\Entry
 class Psyao\Kami\Content\Entry::ofType() protected function ofType(Illuminate\Database\Eloquent\Builder $query, string $type): void
 class Psyao\Kami\Content\Entry::orderByField() protected function orderByField(Illuminate\Database\Eloquent\Builder $query, string $field, string $direction = 'asc'): void
 class Psyao\Kami\Content\Entry::ordered() protected function ordered(Illuminate\Database\Eloquent\Builder $query): void
 class Psyao\Kami\Content\Entry::parent() public function parent(): Illuminate\Database\Eloquent\Relations\BelongsTo
+class Psyao\Kami\Content\Entry::previousEntry() public function previousEntry(): ?Psyao\Kami\Content\Entry
 class Psyao\Kami\Content\Entry::summary() public function summary(): ?string
 class Psyao\Kami\Content\Entry::url() public function url(?string $locale = NULL): ?string
 class Psyao\Kami\Content\Entry::whereField() protected function whereField(Illuminate\Database\Eloquent\Builder $query, string $field, mixed $operator, mixed $value = NULL): void
+class Psyao\Kami\Content\Entry::whereSlug() protected function whereSlug(Illuminate\Database\Eloquent\Builder $query, string $slug): void
 class Psyao\Kami\Content\Entry::withUnpublished() protected function withUnpublished(Illuminate\Database\Eloquent\Builder $query): void
 class Psyao\Kami\Content\Events\EntryDeleted final readonly class implements Illuminate\Contracts\Events\ShouldDispatchAfterCommit
 class Psyao\Kami\Content\Events\EntryDeleted::$actor public protected(set) readonly ?Illuminate\Contracts\Auth\Authenticatable $actor
@@ -294,6 +298,7 @@ class Psyao\Kami\Import\ImportReport::$unseen public protected(set) readonly int
 class Psyao\Kami\Import\ImportReport::$unseenKeys public protected(set) readonly array $unseenKeys
 class Psyao\Kami\Import\ImportReport::$updated public protected(set) readonly int $updated
 class Psyao\Kami\Kami final class
+class Psyao\Kami\Kami::archiveUrl() public function archiveUrl(string $type, ?string $locale = NULL): ?string
 class Psyao\Kami\Kami::flushCache() public function flushCache(): void
 class Psyao\Kami\Kami::form() public function form(string $handle): Psyao\Kami\Forms\Form
 class Psyao\Kami\Kami::menu() public function menu(string $handle): array

@@ -15,6 +15,7 @@ use Psyao\Kami\Content\Entry;
 use Psyao\Kami\Content\Fields\Field;
 use Psyao\Kami\Content\Fields\Media;
 use Psyao\Kami\Content\Fields\StructuredField;
+use Psyao\Kami\Routing\Internal\Path;
 use Psyao\Kami\Routing\Internal\VisiblePaths;
 use Psyao\Kami\Sites\Internal\Site;
 
@@ -31,6 +32,9 @@ final class EntryBuilder extends Builder
 
     private const string SHARED = 'kami__shared';
 
+    /** The alias `byPublication()` selects the publication date under: two underscores, which no Field handle takes. */
+    public const string PUBLISHED_AT = 'kami__published_at';
+
     /** The Locale its Entries are checked and read in; the current Locale when null. */
     private ?string $locale = null;
 
@@ -44,10 +48,13 @@ final class EntryBuilder extends Builder
     /** @var list<string> The aliases under which `whereField()` and `orderByField()` joined the type's table: one per row read. */
     private array $fieldRows = [];
 
+    /** Whether a scope has already read the Locale, which can then no longer change. */
+    private bool $localeRead = false;
+
     public function readIn(string $locale): static
     {
-        if (in_array(self::TRANSLATED, $this->fieldRows, true) && $locale !== $this->locale()) {
-            throw new LogicException('Call inLocale() before whereField() and orderByField(): their join already reads the Locale\'s row.');
+        if ($this->localeRead && $locale !== $this->locale()) {
+            throw new LogicException('Call inLocale() before newestFirst(), whereSlug(), whereField() and orderByField(): they already read the Locale\'s row.');
         }
 
         $this->locale = $locale;
@@ -70,6 +77,37 @@ final class EntryBuilder extends Builder
     }
 
     /**
+     * In the order of the publication date of the Translation read, then of the id: an Archive's, `desc` (ADR 0008). Selects `kami_entries.*` unless something is selected already.
+     *
+     * @param  'asc'|'desc'  $direction
+     */
+    public function byPublication(string $direction): static
+    {
+        $this->localeRead = true;
+
+        if ($this->getQuery()->columns === null) {
+            $this->select('kami_entries.*');
+        }
+
+        // At most one Translation per Entry: its own, or the `'*'` one of an untranslatable type. Which may be seen is Visibility's to say.
+        $this->join('kami_translations', fn (JoinClause $join): JoinClause => $join
+            ->on('kami_translations.entry_id', '=', 'kami_entries.id')->whereIn('kami_translations.locale', [$this->locale(), '*']))
+            ->addSelect('kami_translations.published_at as ' . self::PUBLISHED_AT)
+            // On the base query: the alias is no attribute of Entry.
+            ->getQuery()->orderBy(self::PUBLISHED_AT, $direction)->orderBy('kami_entries.id', $direction);
+
+        return $this;
+    }
+
+    /** Entries whose Translation read has this slug, normalised as an address is: an `in` read from the slug's index, not a correlated `exists` (#222). */
+    public function withSlug(string $slug): static
+    {
+        $this->localeRead = true;
+
+        return $this->whereIn('kami_entries.id', Translation::query()->select('entry_id')->whereIn('locale', [$this->locale(), '*'])->where('slug', Path::normalise($slug)));
+    }
+
+    /**
      * The column a listing filters or sorts on: the Field's, in the row of the Locale read for a Translatable Field, the `'*'` row for a
      * Shared one. Joins each row once, and selects `kami_entries.*` unless something is selected already (#231).
      */
@@ -81,6 +119,7 @@ final class EntryBuilder extends Builder
 
         if (! in_array($alias, $this->fieldRows, true)) {
             $this->fieldRows[] = $alias;
+            $this->localeRead = $this->localeRead || $alias === self::TRANSLATED;
 
             if ($this->getQuery()->columns === null) {
                 $this->select('kami_entries.*');

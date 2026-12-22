@@ -11,6 +11,7 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
 ## Unreleased
 
 1. **A live address with a trailing slash answers a 301.** `/articles/hello-world/` answered 200, the same page at a second address; it now answers one 301 to `/articles/hello-world`, as an Archive, a Term Archive, a Feed and a Locale's home do ([Paths](docs/guide/routing-and-rendering.md#paths)). A site has nothing to do. One that keeps Laravel's trailing-slash rule in `public/.htaccess` can delete it: it costs a former address sent with a slash a second 301.
+2. **A migration indexes the slugs.** `Entry::query()->whereSlug()` finds an Entry by its slug, and `newestFirst()`, `previousEntry()`, `nextEntry()` and `Kami::archiveUrl()` spare a site its own sorting and hand-written links ([Content types](docs/guide/content-types.md#latest-previous-and-next)). The migration adds an index on `kami_translations.slug` and, on MySQL and MariaDB, compares slugs byte for byte, as Paths already are. A deploy runs it with `kami:install`; a site has nothing else to do.
 
 ## 0.10.4
 

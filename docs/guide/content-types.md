@@ -95,6 +95,17 @@ final class Post extends ContentType
 
 A Prefix publishes no list by itself: a type has an Archive only when it says so. An Archive needs a routable type with slugs and a Prefix of its own: on a [type with no URL](#types-with-no-url), a [Singleton](#singletons), a Prefix of `''` or a `$perPage` below 1, the first read of the declarations fails, naming the class. No Path may then take the Prefix ([Reserved paths](routing-and-rendering.md#reserved-paths)). Its view and the cursor that pages it are in [Routing and rendering](routing-and-rendering.md#archives).
 
+`Kami::archiveUrl()` gives its address, in the current Locale or the one you name, so a link follows a changed Prefix. It is `null` for a type with no Archive, and throws for a type not declared:
+
+<!-- kami:example -->
+```php
+use App\Content\Article;
+use Psyao\Kami\Facades\Kami;
+
+Kami::archiveUrl(Article::class); // 'https://example.com/articles'
+Kami::archiveUrl('article', 'en'); // 'https://example.com/en/articles'
+```
+
 ### Feeds
 
 `protected bool $feed = true` offers the type's 20 latest visible Entries as an RSS 2.0 Feed at its Prefix followed by `/feed`, and adds them to the Site's Feed at `/feed`:
@@ -1087,6 +1098,41 @@ Entry::query()->ofType('article')->withUnpublished()->get();       // every Arti
 ```
 
 Field values load with the Entries, in one query per type, so a list costs the same few queries whatever its length. Lazy loading throws. For large sets use `lazy()` or `chunk()`: `cursor()` throws, as it would load no Field value.
+
+### Latest, previous and next
+
+An Entry's publication date and slug belong to the Locale it is read in, so `orderBy('published_at')` and `where('slug', …)` on an Entry query do not reach them. `newestFirst()` sorts as an [Archive](#archives) does, by the publication date in the Locale read, Entries of the same moment by id:
+
+<!-- kami:example article -->
+```php
+use App\Content\Article;
+use Psyao\Kami\Content\Entry;
+
+Entry::query()->ofType(Article::class)->newestFirst()->limit(10)->get(); // the 10 latest
+
+$entry->previousEntry(); // the Article published just before it, or null
+$entry->nextEntry();     // the one published just after it, or null
+```
+
+`previousEntry()` and `nextEntry()` follow the same order among the visible Entries of the same type, in the Locale the Entry is read in. Each is a listing of one Entry, whatever the number of Entries. An Entry with no publication date, as a Draft never published, has neither. On a [hierarchical type](#hierarchical-types), any of them may sit under an ancestor that is not visible: its `url()` is then `null`, so check it before linking.
+
+`newestFirst()` pages with `cursorPaginate()` or `paginate()`. It joins the Translations: name a column in full after it, as `kami_entries.id`, and call `inLocale()` before it, or a `LogicException` says so. With `withUnpublished()`, a Draft with no date sorts last on SQLite, MySQL and MariaDB, first on PostgreSQL, and a cursor skips it.
+
+These read one type's Entries through its index, then sort them on SQLite, MySQL and MariaDB; PostgreSQL walks the date's index. An Archive costs the same. The 10 latest of 500 Entries took 2 ms on SQLite and about 10 ms on MySQL and MariaDB; of 29,000, 60 ms and 0.4 s. On PostgreSQL, 4 ms of 29,000, but 0.4 s of 500 that were older than 29,000 Entries of another type. The [page cache](page-cache.md) answers the visits that follow.
+
+### Finding an Entry by its slug
+
+`whereSlug()` matches the slug in the Locale read, as an address is matched: whatever the case, accents told apart. A Draft or an unknown slug finds nothing:
+
+<!-- kami:example -->
+```php
+use App\Content\Article;
+use Psyao\Kami\Content\Entry;
+
+Entry::query()->ofType(Article::class)->whereSlug('hello-world')->first();
+```
+
+The slug has its index on every engine. On a hierarchical type, two Entries under different Parents may share a slug, and both match. Call `inLocale()` before it; inside a `where(fn ($query) => …)` group, it reads the current Locale.
 
 ### Listing on a Field
 

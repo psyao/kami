@@ -18,6 +18,7 @@ use Psyao\Kami\Routing\Internal\Path;
 use Psyao\Kami\Routing\Internal\SyncPaths;
 use Psyao\Kami\Seo\Internal\Sitemap;
 use Psyao\Kami\Tests\Volume\Dataset;
+use Workbench\App\Content\Article;
 use Workbench\App\Content\Project;
 use Workbench\App\Content\Tag;
 use Workbench\App\Models\User;
@@ -151,6 +152,20 @@ it('walks a listing in its index, sorting nothing, the Trash left out', function
     // shared runner took 0.62 s (#454).
     expect(measure('Listing in a Site', fn () => (clone $inSite)->get()))->toHaveCount(50);
     measure('Listing with Drafts', fn () => Entry::query()->withUnpublished()->ofType(Project::class)->ordered()->limit(50)->get());
+});
+
+it('finds an Entry by its slug in the slug\'s index, and reports the publication order', function () {
+    $slug = Entry::query()->ofType(Project::class)->inLocale('fr')->whereSlug('project-30');
+
+    expect(plan($slug))->toContain('kami_translations_slug_index')
+        ->and(measure('An Entry by its slug', fn () => (clone $slug)->get()))->toHaveCount(1);
+
+    // Reported only: SQLite, MySQL and MariaDB read the type's Entries through its index and sort them, whichever index the date has;
+    // PostgreSQL walks the date's (#711).
+    $entry = measure('10 latest of 29,000 Entries', fn () => Entry::query()->ofType(Project::class)->newestFirst()->limit(10)->get())->last();
+    measure('10 latest of 500 Entries', fn () => Entry::query()->ofType(Article::class)->newestFirst()->limit(10)->get());
+    expect(measure('Previous Entry of 29,000', fn () => $entry->previousEntry()))->not->toBeNull()
+        ->and(measure('Next Entry of 29,000', fn () => $entry->nextEntry()))->not->toBeNull();
 });
 
 it('checks drift and reports stranded values', function () {

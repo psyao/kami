@@ -33,7 +33,8 @@ final class KamiGlobalSearchProvider extends DefaultGlobalSearchProvider
         // ponytail: identical for ASCII only; SQLite's `like` tells `é` from `É`, MySQL's default collation also ignores accents. V1 if an editor meets it.
         $matching = fn (Builder | HasMany $translations): Builder | HasMany => $translations
             ->whereIn('locale', [...$site->locales, '*'])
-            ->where(fn (Builder $where): Builder => $where->whereLike('title', "%{$query}%")->orWhereLike('slug', "%{$query}%"));
+            // A slug is stored in lowercase, and compared byte for byte on MySQL and MariaDB.
+            ->where(fn (Builder $where): Builder => $where->whereLike('title', "%{$query}%")->orWhereLike('slug', '%' . mb_strtolower($query) . '%'));
 
         // Ordered, so a search past the limit returns the same Entries on every engine.
         // ponytail: the limit counts Entries before the policy leaves out what the User may not edit, so one without `publish` may see fewer hits than match. V1 if an editor meets it.

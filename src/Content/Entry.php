@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\HtmlString;
 use LogicException;
@@ -373,6 +374,38 @@ class Entry extends Model
         return $path === null ? null : $site->url($locale, $path);
     }
 
+    /** The visible Entry of its type published just before it, in `newestFirst()`'s order and the Locale it is read in; `null` for the oldest one, and for one with no publication date. */
+    public function previousEntry(): ?self
+    {
+        return $this->neighbour('<', 'desc');
+    }
+
+    /** The visible Entry of its type published just after it, read as `previousEntry()`; `null` for the newest one. */
+    public function nextEntry(): ?self
+    {
+        return $this->neighbour('>', 'asc');
+    }
+
+    /**
+     * @param  '<'|'>'  $side
+     * @param  'asc'|'desc'  $direction
+     */
+    private function neighbour(string $side, string $direction): ?self
+    {
+        $date = $this->published_at;
+
+        if ($date === null || $this->getKey() === null) {
+            return null;
+        }
+
+        $query = self::query()->readIn($this->readLocale())->forType($this->type)->where('site', $this->site)->byPublication($direction);
+        // The date alone first: a range the index serves, which an `or` at the top is not.
+        $query->getQuery()->where('kami_translations.published_at', "{$side}=", $date)
+            ->where(fn (QueryBuilder $tie): QueryBuilder => $tie->where('kami_translations.published_at', $side, $date)->orWhere('kami_entries.id', $side, $this->id));
+
+        return $query->first();
+    }
+
     /** A nested Entry's Path in a Locale, null under a non-visible ancestor. */
     private function visiblePath(string $locale): ?string
     {
@@ -454,6 +487,30 @@ class Entry extends Model
     protected function orderByField(Builder $query, string $field, string $direction = 'asc'): void
     {
         $query->orderBy($this->entryBuilder($query)->fieldColumn($field, sorting: true), $direction);
+    }
+
+    /**
+     * Entries whose slug it is in the Locale read, matched as an address is: in lowercase, accents told apart.
+     *
+     * On a hierarchical type, one per Parent may match.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function whereSlug(Builder $query, string $slug): void
+    {
+        $this->entryBuilder($query)->withSlug($slug);
+    }
+
+    /**
+     * Newest first, by the publication date in the Locale read, as an Archive lists them; Entries of the same moment by id, the last created first.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function newestFirst(Builder $query): void
+    {
+        $this->entryBuilder($query)->byPublication('desc');
     }
 
     /**
