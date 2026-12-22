@@ -6,7 +6,8 @@ document.addEventListener('livewire:init', () => {
 
     // Filament names a selection checkbox after the record's key, a ULID for an Entry or a Media item (WCAG 2.4.6): its own translated label, with the row's title or name in the key's place.
     const nameCheckboxes = (root) => root.querySelectorAll('.fi-ta-record-checkbox').forEach((checkbox) => {
-        const title = checkbox.closest('tr')?.querySelector(':is([wire\\:key$=".column.title"], [wire\\:key$=".column.name"]) .fi-ta-text')?.textContent.trim()
+        const cell = (column) => checkbox.closest('tr')?.querySelector(`[wire\\:key$=".column.${column}"] .fi-ta-text`)?.textContent.trim()
+        const title = cell('title') || cell('name')
         const label = checkbox.getAttribute('aria-label')
 
         if (title && label) {

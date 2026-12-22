@@ -39,6 +39,10 @@ final class EditMedia extends EditRecord
     #[Locked]
     public string $locale;
 
+    /** The folder the form was filled with, so a save changes it only when the editor did. */
+    #[Locked]
+    public ?string $filledFolder = null;
+
     public function mount(int | string $record, ?string $locale = null): void
     {
         $site = Site::current();
@@ -67,13 +71,24 @@ final class EditMedia extends EditRecord
     {
         $media = $this->getRecord();
         $translation = $media->translations->firstWhere('locale', $this->locale);
+        $this->filledFolder = $media->folder_id;
 
         return ['alt' => $translation?->alt, 'caption' => $translation?->caption, 'credit' => $media->credit, 'decorative' => $media->isDecorative(), 'folder' => $media->folder_id];
     }
 
     protected function handleRecordUpdate(Model $record, array $data): Media
     {
+        // Left as it was filled, it is not written: the item may have been moved from the library since.
+        if (($data['folder'] ?? null) === $this->filledFolder) {
+            unset($data['folder']);
+        }
+
         return resolve(SaveMedia::class)->handle(null, $data, media: $this->getRecord(), locale: $this->locale, actor: Filament::auth()->user());
+    }
+
+    private function afterSave(): void
+    {
+        $this->refreshFormData(['folder']);
     }
 
     protected function getHeaderActions(): array

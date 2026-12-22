@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Psyao\Kami\Admin\Internal;
 
+use Closure;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
@@ -145,16 +146,25 @@ final class MediaResource extends FilamentResource
                 ->live(),
             Textarea::make('caption')->label(__('kami::admin.media.fields.caption'))->extraInputAttributes($lang)->rows(2),
             TextInput::make('credit')->label(__('kami::admin.media.fields.credit'))->maxLength(255),
-            SelectInput::make('folder')
+            self::folderInput('folder', fn (): array => FolderTree::paths($site->handle))
                 ->label(__('kami::admin.media.fields.folder'))
-                ->placeholder(__('kami::admin.media.folders.none'))
-                ->options(fn (): array => FolderTree::paths($site->handle))
-                ->searchable(),
+                ->placeholder(__('kami::admin.media.folders.none')),
             TextEntry::make('used_by')
                 ->label(__('kami::admin.media.used_by.label'))
                 ->state(fn (Media $record): HtmlString => self::usedBy($record))
                 ->prose(),
         ]);
+    }
+
+    /**
+     * A list of folders by path, searched as one types.
+     *
+     * @param  Closure(): array<string, string>  $paths
+     */
+    public static function folderInput(string $name, Closure $paths): SelectInput
+    {
+        // Filament draws the first 50 options without a word on the others: a Site holds hundreds of folders at most.
+        return SelectInput::make($name)->options($paths)->searchable()->optionsLimit(1000);
     }
 
     /**

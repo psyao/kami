@@ -321,7 +321,7 @@ describe('folders', function () {
         mediaLibrary($role, $this->events->id)
             ->mountAction('moveFolder')
             ->assertSchemaStateSet(['parent' => 'none'])
-            ->assertFormFieldExists('parent', fn (Select $field): bool => $field->getOptions() === ['none' => 'Top level', $this->brand->id => 'Brand'])
+            ->assertFormFieldExists('parent', fn (Select $field): bool => $field->getOptionsLimit() === 1000 && $field->getOptions() === ['none' => 'Top level', $this->brand->id => 'Brand'])
             // A client sending one not offered.
             ->fillForm(['parent' => $this->spring->id])
             ->callMountedAction()
@@ -359,7 +359,7 @@ describe('folders', function () {
         mediaLibrary($role)
             ->selectTableRecords([$this->loose->id, $this->tulip->id])
             ->mountAction(TestAction::make('move')->table()->bulk())
-            ->assertFormFieldExists('folder', fn (Select $field): bool => $field->getOptions() === ['none' => 'No folder', $this->brand->id => 'Brand', $this->events->id => 'Events', $this->spring->id => 'Events / Spring'])
+            ->assertFormFieldExists('folder', fn (Select $field): bool => $field->getOptionsLimit() === 1000 && $field->getOptions() === ['none' => 'No folder', $this->brand->id => 'Brand', $this->events->id => 'Events', $this->spring->id => 'Events / Spring'])
             ->fillForm(['folder' => $this->brand->id])
             ->callMountedAction()
             ->assertHasNoFormErrors()

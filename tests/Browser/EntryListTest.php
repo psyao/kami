@@ -124,3 +124,23 @@ it('writes in the rich text editor, shows a Block with its label and summary, an
         ->and($saved->text())->toContain('Encore')->toContain('Avant')->toContain('target')
         ->and(json_decode((string) DB::table('kami_type_article')->where(['entry_id' => $entry->id, 'locale' => 'fr'])->value('body'), true)['content'][3]['content'][1]['marks'][0]['attrs']['href'])->toBe("kami://entry/{$target->id}");
 });
+
+it('names a selection checkbox after the row\'s title, even where a site\'s table shows a name before it', function () {
+    resolve(SaveEntry::class)->handle(Article::class, ['title' => 'Esquisse', 'author' => 'Ada']);
+
+    $label = signIn()->navigate('/admin/articles')->assertSee('Esquisse')->script(<<<'JS'
+        () => {
+            const checkbox = document.querySelector('.fi-ta-record-checkbox')
+            const cell = document.createElement('td')
+            cell.setAttribute('wire:key', 'row.column.name')
+            cell.innerHTML = '<span class="fi-ta-text">Ada</span>'
+            checkbox.closest('tr').prepend(cell)
+            checkbox.setAttribute('aria-label', `Select ${checkbox.value}`)
+            document.dispatchEvent(new Event('livewire:navigated'))
+
+            return checkbox.getAttribute('aria-label')
+        }
+        JS);
+
+    expect($label)->toBe('Select Esquisse');
+});

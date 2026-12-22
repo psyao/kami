@@ -240,16 +240,14 @@ final class ListMedia extends ListRecords
     }
 
     /**
-     * A list of folders by path, searched as one types, with the way out of any first: chosen, never the result of leaving it blank.
+     * The folders, with the way out of any first: chosen, never the result of leaving it blank.
      *
      * @param  Closure(): array<string, string>  $paths
      */
     private function folderInput(string $name, string $none, Closure $paths): SelectInput
     {
-        return SelectInput::make($name)
+        return MediaResource::folderInput($name, fn (): array => [self::NONE => __("kami::admin.media.folders.{$none}"), ...$paths()])
             ->label(__('kami::admin.media.' . ($name === 'parent' ? 'folders.parent' : 'fields.folder')))
-            ->options(fn (): array => [self::NONE => __("kami::admin.media.folders.{$none}"), ...$paths()])
-            ->searchable()
             ->required();
     }
 
