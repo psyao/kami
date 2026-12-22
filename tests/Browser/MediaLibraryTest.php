@@ -144,7 +144,7 @@ function idle(mixed $page): mixed
     return $page;
 }
 
-it('browses folders, creates one and moves a selection into it, with the keyboard alone', function () {
+it('browses, creates, renames, moves and deletes folders and files Media in them, with the keyboard alone', function () {
     $folders = resolve(SaveMediaFolder::class);
     $events = $folders->handle(['name' => 'Events']);
     $folders->handle(['name' => 'Spring', 'parent' => $events->id]);
@@ -179,16 +179,53 @@ it('browses folders, creates one and moves a selection into it, with the keyboar
 
     expect($pixel->fresh()?->folder_id)->toBe(MediaFolder::query()->where('name', 'Autumn')->sole()->id);
 
-    // The menu of the open folder, reached and closed by keyboard too.
+    // The menu of the open folder: rename, move, delete.
     assertAxeClean(idle(idle($page)
         ->keys('internal:role=button[name="Folder actions"s]', 'Enter')
         ->assertPresent('internal:role=menuitem[name="Rename folder"s]')), admin: true)
         ->keys('internal:role=menuitem[name="Rename folder"s]', 'Enter')
-        ->assertPresent('internal:role=dialog >> internal:role=textbox')
+        ->fill('internal:role=dialog >> internal:role=textbox', 'Festivals')
+        ->keys('internal:role=dialog >> internal:role=textbox', 'Enter')
+        ->assertPresent('internal:role=heading[name="Festivals"s]');
+
+    idle($page)
+        ->keys('internal:role=link[name="Autumn"s]', 'Enter')
+        ->assertPresent('internal:role=heading[name="Autumn"s]');
+    assertAxeClean(idle(idle($page)
+        ->keys('internal:role=button[name="Folder actions"s]', 'Enter')
+        ->keys('internal:role=menuitem[name="Move folder"s]', 'Enter')
+        ->assertPresent('internal:role=dialog >> .fi-select-input-btn')), admin: true)
+        ->keys('internal:role=dialog >> .fi-select-input-btn', 'Enter')
+        ->fill('internal:role=dialog >> .fi-select-input-search-ctn input', 'Top')
+        ->assertPresent('internal:role=option[name="Top level"s]')
+        ->keys('internal:role=dialog >> .fi-select-input-search-ctn input', ['ArrowDown', 'Enter'])
+        ->keys('internal:role=dialog >> internal:role=button[name="Move"s]', 'Enter')
+        ->assertSee('Folder moved');
+    expect(MediaFolder::query()->where('name', 'Autumn')->sole()->parent_id)->toBeNull();
+
+    // Emptied from the item's own page, the folder can go.
+    assertAxeClean($page->navigate("/admin/media/{$pixel->id}/edit")->assertPresent('.fi-select-input-value-remove-btn'), admin: true)
+        ->fill('[id="form.alt"]', 'A pixel')
+        ->keys('.fi-select-input-btn', 'Enter')
+        ->fill('.fi-select-input-search-ctn input', 'Spring')
+        ->assertPresent('internal:role=option[name="Festivals / Spring"s]')
+        ->keys('.fi-select-input-search-ctn input', ['ArrowDown', 'Enter'])
+        ->keys('internal:role=button[name="Save changes"s]', 'Enter')
+        ->assertSee('Saved');
+    expect($pixel->fresh()?->folder?->name)->toBe('Spring');
+
+    $autumn = MediaFolder::query()->where('name', 'Autumn')->sole();
+    assertAxeClean(idle(idle($page->navigate("/admin/media?folder={$autumn->id}")->assertPresent('internal:role=heading[name="Autumn"s]'))
+        ->keys('internal:role=button[name="Folder actions"s]', 'Enter')
+        ->keys('internal:role=menuitem[name="Delete folder"s]', 'Enter')
+        ->assertSee('Only an empty folder can be deleted.')), admin: true)
+        ->keys('internal:role=alertdialog >> internal:role=button[name="Confirm"s]', 'Enter')
+        ->assertSee('Folder deleted')
+        ->assertPresent('internal:role=heading[name="Media"s]')
         ->assertNoJavaScriptErrors();
 
     foreach ([visit("/admin/media?folder={$events->id}", ['reducedMotion' => 'reduce'])->inDarkMode(), visit("/admin/media?folder={$events->id}", ['reducedMotion' => 'reduce'])->on()->mobile()] as $page) {
         // The path stays on a phone, where Filament hides breadcrumbs (`kami.css`).
-        assertAxeClean(idle($page)->assertSee('Autumn')->assertVisible('internal:role=navigation[name="Breadcrumb"s] >> internal:role=link[name="Media"s]'), admin: true)->assertNoJavaScriptErrors();
+        assertAxeClean(idle($page)->assertSee('Spring')->assertVisible('internal:role=navigation[name="Breadcrumb"s] >> internal:role=link[name="Media"s]'), admin: true)->assertNoJavaScriptErrors();
     }
 });

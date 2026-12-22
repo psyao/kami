@@ -352,6 +352,21 @@ describe('folders', function () {
         expect(MediaFolder::query()->pluck('id')->all())->toEqualCanonicalizing([$this->events->id, $this->spring->id]);
     });
 
+    it('says that the open folder is gone when it was deleted meanwhile', function (string $action, array $data, ?string $input) {
+        $page = mediaLibrary(folder: $this->brand->id)->mountAction($action);
+        $data === [] || $page->fillForm($data);
+        resolve(DeleteMediaFolder::class)->handle($this->brand);
+        $page->callMountedAction();
+
+        $input === null
+            ? $page->assertNotified('This folder does not exist in this Site.')
+            : $page->assertHasFormErrors([$input])->assertMountedActionModalSee('This folder does not exist in this Site.');
+    })->with([
+        'rename' => ['renameFolder', ['name' => 'Festivals'], 'name'],
+        'move' => ['moveFolder', ['parent' => 'none'], 'parent'],
+        'delete' => ['deleteFolder', [], null],
+    ]);
+
     it('moves a selection to a folder or to none, with one new Content version', function () {
         $role = ['kami.media.view', 'kami.media.update'];
         $version = PageCache::version();

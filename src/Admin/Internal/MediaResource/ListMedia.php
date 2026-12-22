@@ -159,7 +159,7 @@ final class ListMedia extends ListRecords
             ->color('gray')
             ->authorize(fn (): bool => MediaResource::canCreate())
             ->schema([$this->nameInput()])
-            ->action(fn (array $data) => $this->saveFolder(['name' => $data['name'], 'parent' => $this->openFolder()], null, 'name', 'created'));
+            ->action(fn (array $data) => $this->saveFolder(['name' => $data['name'], 'parent' => $this->openFolder()], input: 'name', done: 'created', new: true));
     }
 
     private function renameFolderAction(): Action
@@ -167,7 +167,7 @@ final class ListMedia extends ListRecords
         return $this->folderAction('renameFolder', 'rename', 'update')
             ->schema([$this->nameInput()])
             ->fillForm(fn (): array => ['name' => $this->getTitle()])
-            ->action(fn (array $data) => $this->saveFolder(['name' => $data['name']], $this->folderRecord(), 'name', 'renamed'));
+            ->action(fn (array $data) => $this->saveFolder(['name' => $data['name']], input: 'name', done: 'renamed'));
     }
 
     private function moveFolderAction(): Action
@@ -177,10 +177,11 @@ final class ListMedia extends ListRecords
             ->modalSubmitActionLabel(__('kami::admin.media.folders.move_submit'))
             ->schema([
                 // Neither itself nor a folder inside it, which `SaveMediaFolder` refuses.
-                $this->folderInput('parent', 'top', fn (): array => array_filter(FolderTree::paths(Site::current()->handle), fn (string $id): bool => ! isset($this->trails()[$id][$this->folder ?? '']), ARRAY_FILTER_USE_KEY)),
+                $this->destinationInput('parent', 'top', fn (): array => array_filter(FolderTree::paths(Site::current()->handle), fn (string $id): bool => ! isset($this->trails()[$id][$this->folder ?? '']), ARRAY_FILTER_USE_KEY))
+                    ->label(__('kami::admin.media.folders.parent')),
             ])
             ->fillForm(fn (): array => ['parent' => $this->parentOf($this->openTrail()) ?? self::NONE])
-            ->action(fn (array $data) => $this->saveFolder(['parent' => $this->picked($data['parent'])], $this->folderRecord(), 'parent', 'folder_moved'));
+            ->action(fn (array $data) => $this->saveFolder(['parent' => $this->picked($data['parent'])], input: 'parent', done: 'folder_moved'));
     }
 
     private function deleteFolderAction(): Action
@@ -208,7 +209,7 @@ final class ListMedia extends ListRecords
             ->authorize(fn (): bool => MediaResource::can('update'))
             ->modalDescription(__('kami::admin.media.folders.move_media_help'))
             ->modalSubmitActionLabel(__('kami::admin.media.folders.move_submit'))
-            ->schema([$this->folderInput('folder', 'none', fn (): array => FolderTree::paths(Site::current()->handle))])
+            ->schema([$this->destinationInput('folder', 'none', fn (): array => FolderTree::paths(Site::current()->handle))->label(__('kami::admin.media.fields.folder'))])
             ->fetchSelectedRecords(false)
             ->action(function (BulkAction $action, array $data): void {
                 /** @var array<string> $ids */
@@ -244,18 +245,23 @@ final class ListMedia extends ListRecords
      *
      * @param  Closure(): array<string, string>  $paths
      */
-    private function folderInput(string $name, string $none, Closure $paths): SelectInput
+    private function destinationInput(string $name, string $none, Closure $paths): SelectInput
     {
         return MediaResource::folderInput($name, fn (): array => [self::NONE => __("kami::admin.media.folders.{$none}"), ...$paths()])
-            ->label(__('kami::admin.media.' . ($name === 'parent' ? 'folders.parent' : 'fields.folder')))
             ->required();
     }
 
-    /** @param  array<string, mixed>  $values */
-    private function saveFolder(array $values, ?MediaFolder $folder, string $input, string $done): void
+    /**
+     * The open folder, or a new one.
+     *
+     * @param  array<string, mixed>  $values
+     * @param  string  $input  The modal's one input, which shows a refusal.
+     * @param  string  $done  The key of the message confirming it.
+     */
+    private function saveFolder(array $values, string $input, string $done, bool $new = false): void
     {
         try {
-            resolve(SaveMediaFolder::class)->handle($values, $folder, Filament::auth()->user());
+            resolve(SaveMediaFolder::class)->handle($values, $new ? null : $this->folderRecord(), Filament::auth()->user());
         } catch (ValidationException $exception) {
             MediaResource::refuse($exception, $input);
         }
@@ -275,9 +281,11 @@ final class ListMedia extends ListRecords
         return $this->picked($this->folder);
     }
 
+    /** @throws ValidationException When it was deleted since the page opened. */
     private function folderRecord(): MediaFolder
     {
-        return MediaFolder::query()->findOrFail($this->openFolder());
+        return MediaFolder::query()->find($this->openFolder())
+            ?? throw ValidationException::withMessages(['folder' => __('kami::admin.media.folders.elsewhere')]);
     }
 
     /** @return array<string, string> The way down to the open folder, itself last; empty with none open. */

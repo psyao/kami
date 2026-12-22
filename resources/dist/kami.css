@@ -8,6 +8,15 @@
     margin-inline: -0.375rem -0.5rem;
 }
 
+/* A filled Select's clear button takes the same 24 × 24 px target, its cross drawn where and as large as Filament draws it.
+   ponytail: patches Filament 5's 16 × 16 px button, with `tests/Browser/MediaLibraryTest.php` as its alarm; it goes once Filament's own reaches 24 px (#580). */
+.fi-body .fi-select-input .fi-select-input-value-remove-btn {
+    inset-inline-end: 1.75rem;
+    width: 1.5rem;
+    height: 1.5rem;
+    mask-size: 1rem;
+}
+
 /* A reorderable table's move buttons, which Filament hides in `fi-sr-only` (filamentphp/filament#20713), shown in reorder mode beside the drag handle:
    a keyboard user sees what Tab reaches (WCAG 2.4.7), and a pointer has an alternative to dragging (WCAG 2.5.7). `kami.js` puts them in the Tab order (WCAG 2.1.1).
    ponytail: tied to Filament's reorder markup, with `tests/Browser/EntryListTest.php` as its alarm; it goes once Filament shows and reaches them itself (#580). */
