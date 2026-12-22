@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.6](https://github.com/psyao/kami/compare/v0.10.5...v0.10.6) (2026-12-22)
+
+
+### Features
+
+* save a Redirect or a Menu item unchanged without writing ([#715](https://github.com/psyao/kami/issues/715)) ([#716](https://github.com/psyao/kami/issues/716)) ([4156b3b](https://github.com/psyao/kami/commit/4156b3ba7c4cd864ac696427f8829bc75c9b7fd6))
+
 ## [0.10.5](https://github.com/psyao/kami/compare/v0.10.4...v0.10.5) (2026-12-22)
 
 
