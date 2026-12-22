@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Psyao\Kami\Media\Actions;
 
-use Closure;
 use DOMDocument;
 use DOMElement;
 use finfo;
@@ -77,13 +76,14 @@ final class SaveMedia
             'caption' => ['nullable', 'string'],
             'credit' => ['nullable', 'string', 'max:255'],
             'decorative' => ['boolean'],
-            'folder' => ['bail', 'nullable', 'string', function (string $attribute, string $value, Closure $fail) use ($site): void {
-                if (! FolderTree::has($value, $site->handle)) {
-                    $fail(__('kami::admin.media.folders.elsewhere'));
-                }
-            }],
+            'folder' => ['nullable', 'string'],
             ...array_fill_keys(array_keys(Arr::except($values, [...MediaTranslation::ATTRIBUTES, ...self::SHARED, 'folder'])), 'prohibited'),
         ])->validate();
+
+        if (is_string($values['folder'] ?? null)) {
+            $values['folder'] = FolderTree::id($values['folder'], $site->handle)
+                ?? throw ValidationException::withMessages(['folder' => __('kami::admin.media.folders.elsewhere')]);
+        }
 
         // The file a replacement leaves behind; none when the new one holds the same bytes.
         $former = $media instanceof Media && $file !== null ? $this->replace($site, $media, $file) : null;

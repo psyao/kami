@@ -13,10 +13,10 @@ use Psyao\Kami\Media\MediaFolder;
  */
 final class FolderTree
 {
-    /** Whether a folder of this id is in the Site. */
-    public static function has(string $id, string $site): bool
+    /** The id as stored, null when the Site has no such folder: MySQL and MariaDB match ids whatever their letter case, PHP does not. */
+    public static function id(string $id, string $site): ?string
     {
-        return MediaFolder::query()->where('site', $site)->whereKey($id)->exists();
+        return MediaFolder::query()->where('site', $site)->find($id, ['id'])?->id;
     }
 
     /**

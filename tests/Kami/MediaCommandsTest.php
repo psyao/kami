@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Image\ImageException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
 use Psyao\Kami\Content\Actions\SaveEntry;
@@ -128,6 +129,15 @@ describe('warm', function (): void {
         expect(servedFiles($direct))->toBe(['brochure.pdf'])
             ->and(servedFiles($deep))->toHaveCount(8)
             ->and([servedFiles($elsewhere), servedFiles($loose)])->toBe([[], []]);
+    });
+
+    it('ends on folders that concurrent moves left inside each other', function (): void {
+        $events = resolve(SaveMediaFolder::class)->handle(['name' => 'Events']);
+        $spring = resolve(SaveMediaFolder::class)->handle(['name' => 'Spring', 'parent' => $events->id]);
+        DB::table('kami_media_folders')->where('id', $events->id)->update(['parent_id' => $spring->id]);
+        resolve(SaveMedia::class)->handle(fixture('media/brochure.pdf'), ['folder' => $spring->id]);
+
+        $this->artisan('kami:media:warm', ['--folder' => $events->id])->expectsOutputToContain('1 Media item: 1 files written, 0 already there.')->assertSuccessful();
     });
 
     it('has nothing to warm in an empty folder, and refuses an unknown one, writing nothing', function (): void {

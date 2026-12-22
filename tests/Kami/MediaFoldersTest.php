@@ -119,6 +119,14 @@ it('refuses a move into the folder itself or one of its descendants', function (
         ->and($events->fresh()?->parent_id)->toBeNull();
 });
 
+it('refuses a move into the folder itself whatever the letter case of its id', function (): void {
+    $events = mediaFolder('Events');
+
+    // MySQL and MariaDB find the folder, SQLite and PostgreSQL none: refused either way.
+    expect(array_keys(mediaRefusal(fn () => resolve(SaveMediaFolder::class)->handle(['parent' => strtoupper($events->id)], $events))))->toBe(['parent'])
+        ->and($events->fresh()?->parent_id)->toBeNull();
+});
+
 it('refuses a parent of another Site or that does not exist', function (Closure $parent): void {
     $events = mediaFolder('Events');
     $refused = ['parent' => [__('kami::admin.media.folders.elsewhere')]];
