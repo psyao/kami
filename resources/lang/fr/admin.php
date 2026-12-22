@@ -328,7 +328,7 @@ return [
         'used_by' => [
             'label' => 'Utilisé par',
             'none' => 'Aucune Entry ne l’utilise.',
-            'more' => 'et :count autres',
+            'more' => '{1} et :count autre|[2,*] et :count autres',
         ],
         'delete' => [
             'description' => 'Il est supprimé définitivement, avec son fichier, dans toutes les langues. Les médias n’ont pas de corbeille.',

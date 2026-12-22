@@ -191,7 +191,7 @@ final class MediaResource extends FilamentResource
             return $url === null ? "<li>{$title}</li>" : '<li><a href="' . e($url) . "\">{$title}</a></li>";
         });
 
-        $more = $count > self::USED_BY_SHOWN ? '<li>' . e(__('kami::admin.media.used_by.more', ['count' => $count - self::USED_BY_SHOWN])) . '</li>' : '';
+        $more = $count > self::USED_BY_SHOWN ? '<li>' . e(trans_choice('kami::admin.media.used_by.more', $count - self::USED_BY_SHOWN)) . '</li>' : '';
         $more .= $restricted === '' ? '' : '<li>' . e($restricted) . '</li>';
 
         return new HtmlString($items->isEmpty() && $more === '' ? e(__('kami::admin.media.used_by.none')) : "<ul>{$items->implode('')}{$more}</ul>");
@@ -415,7 +415,7 @@ final class MediaResource extends FilamentResource
     }
 
     /**
-     * What tells items of one name apart, by id: "Events / Spring · 1.2 MB · Dec 3, 2026", in the admin's language and the Site's time zone.
+     * What tells items of one name apart, by id: "Events / Spring · 1.2 MB · Dec 3, 2026", the date in the admin's language and the Site's time zone.
      *
      * Those that would still read the same, name included, add their time, then the end of their id for files saved in the same second. One query
      * for the folders, whatever the number of items. Plain text: the caller escapes it.

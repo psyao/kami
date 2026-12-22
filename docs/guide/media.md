@@ -69,7 +69,7 @@ Media::query()->missingAlt()->count();
 
 A missing alt text never blocks anything, but it stays in sight:
 
-- **Publishing** a Translation, from its form or the list's bulk **Publish**, and saving one that is published or Scheduled, warn of the images its Media Fields show without alt text on a message kept until dismissed, which names the first 10 and counts the others, and which saving the same Translation again replaces. A Draft is never warned about.
+- **Publishing** a Translation, from its form or the list's bulk **Publish**, and saving one that is published or Scheduled, warn of the images its Media Fields show without alt text. The message names the first 10 and counts the others. It stays until dismissed, and saving the same Translation again replaces it. A Draft is never warned about.
 - **`kami:doctor`** counts the images missing their alt text as a warning, which the dashboard's **Needs attention** shows after its next run.
 - The library's **Alt text missing** filter lists them ([The library in the admin](#the-library-in-the-admin)).
 
@@ -182,11 +182,11 @@ The list searches by name, in the whole library or in the open folder. The admin
 
 ### Items with the same name
 
-A name is not unique: a document's is part of its URL, so Kami never changes it to make it so. The list to pick from, in a [Media Field](content-types.md#media), a rich text link or a Social image, shows under each name the item's folder, size and upload date instead, in the admin's language and the Site's time zone: "Events / Spring · 1.2 MB · Dec 3, 2026". "No folder" shows only once the Site has a folder.
+A name is not unique: a document's is part of its URL, so Kami never changes it to make it so. The list to pick from, in a [Media Field](content-types.md#media), a rich text link or a Social image, shows under each name the item's folder, size and upload date instead: "Events / Spring · 1.2 MB · Dec 3, 2026". The date is in the admin's language and the Site's time zone. It stays that of the first upload when the [file is replaced](#replacing-a-file), while the size is the new file's. "No folder" shows only once the Site has a folder.
 
 - Two items the list would still show alike get their upload time, to the second.
 - Two items saved in the same second also get the end of their id, "…7F3K".
-- The item already picked always shows its time, as it stands alone.
+- The item already picked shows its time each time the form is opened, as it stands alone. Until then, a new pick reads as it did in the list.
 
 Screen readers read the same text. The line adds one query to the list, however many items it shows, on shared hosting as on a server.
 

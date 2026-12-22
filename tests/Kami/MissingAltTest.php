@@ -22,6 +22,7 @@ use Workbench\App\Content\Project;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    $this->freezeTime();
     Storage::fake('local');
 });
 
