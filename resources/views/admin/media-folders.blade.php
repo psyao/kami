@@ -4,10 +4,7 @@
         <ul class="kami-admin-folders">
             @foreach ($folders as $url => $name)
                 <li>
-                    <a {{ \Filament\Support\generate_href_html($url) }}>
-                        {{ \Filament\Support\generate_icon_html(\Filament\Support\Icons\Heroicon::OutlinedFolder) }}
-                        {{ $name }}
-                    </a>
+                    <x-filament::button tag="a" color="gray" :href="$url" :icon="\Filament\Support\Icons\Heroicon::OutlinedFolder">{{ $name }}</x-filament::button>
                 </li>
             @endforeach
         </ul>
