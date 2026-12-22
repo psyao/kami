@@ -27,6 +27,11 @@ final class RedirectTrailingSlash
             return $response;
         }
 
+        // Flash data lives one request: this one shows nothing, so it is kept for the page the visitor will see (#718).
+        if ($request->hasSession()) {
+            $request->session()->reflash();
+        }
+
         $site = Site::current();
         // As sent: Symfony's getQueryString() would reorder it.
         $query = $request->server->getString('QUERY_STRING');

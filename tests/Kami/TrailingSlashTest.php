@@ -12,6 +12,7 @@ use Psyao\Kami\Content\Actions\TrashEntry;
 use Psyao\Kami\Content\Entry;
 use Psyao\Kami\Facades\Kami;
 use Psyao\Kami\Redirects\Actions\SaveRedirect;
+use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 use Workbench\App\Content\Article;
 use Workbench\App\Content\Home;
@@ -30,11 +31,15 @@ afterEach(function () {
     File::deleteDirectory($this->storage);
 });
 
-/** Through the kernel, `terminate()` included: the test client trims the slash. */
-function answerTo(string $uri, string $method = 'GET'): Response
+/**
+ * Through the kernel, `terminate()` included: the test client trims the slash.
+ *
+ * @param  array<string, string>  $cookies
+ */
+function answerTo(string $uri, string $method = 'GET', array $cookies = []): Response
 {
     $kernel = app(HttpKernel::class);
-    $request = Request::create(str_starts_with($uri, '/') ? config('kami.sites.default.url') . $uri : $uri, $method);
+    $request = Request::create(str_starts_with($uri, '/') ? config('kami.sites.default.url') . $uri : $uri, $method, cookies: $cookies);
     $response = $kernel->handle($request);
     $kernel->terminate($request, $response);
 
@@ -132,6 +137,21 @@ it('redirects on a mount in the host\'s session too', function () {
     $response = answerTo('/articles/hello-world/');
 
     expect([$response->getStatusCode(), $response->headers->get('Location')])->toBe([301, config('kami.sites.default.url') . '/articles/hello-world']);
+});
+
+it('keeps the session\'s flash data for the page it redirects to', function () {
+    Route::middleware('web')->get('/save', function () {
+        session()->flash('status', 'Saved');
+    });
+    Route::middleware('web')->get('/status', fn (): string => session('status', 'none'));
+    Kami::routes(session: true);
+    slashedArticle();
+    $session = collect(answerTo('/save')->headers->getCookies())->firstWhere(fn (Cookie $cookie): bool => $cookie->getName() === config('session.cookie'));
+    $cookies = [$session->getName() => $session->getValue()];
+
+    expect(answerTo('/articles/hello-world/', cookies: $cookies)->getStatusCode())->toBe(301)
+        ->and(answerTo('/status', cookies: $cookies)->getContent())->toBe('Saved')
+        ->and(answerTo('/status', cookies: $cookies)->getContent())->toBe('none');
 });
 
 it('never stores a slashed address in the page cache', function () {
