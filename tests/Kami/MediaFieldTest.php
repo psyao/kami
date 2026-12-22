@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 use Filament\Actions\Testing\TestAction;
+use Filament\Facades\Filament;
+use Filament\Forms\Components\TableSelect\Livewire\TableSelectLivewireComponent;
+use Filament\Notifications\Notification;
 use Illuminate\Database\LazyLoadingViolationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -14,8 +17,10 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
 use Psyao\Kami\Admin\Internal\EntryResource\EditEntry;
 use Psyao\Kami\Admin\Internal\MediaResource;
+use Psyao\Kami\Admin\Internal\MediaResource\PickMedia;
 use Psyao\Kami\Content\Actions\DuplicateEntry;
 use Psyao\Kami\Content\Actions\SaveEntry;
 use Psyao\Kami\Content\ContentType;
@@ -42,6 +47,28 @@ final class Illustrated extends ContentType
     public function fields(): array
     {
         return self::$declared; // @phpstan-ignore return.type
+    }
+}
+
+/** On `Project`'s table and permissions, as the panel registers it: one multiple Media Field, as each test declares it. */
+final class Gallery extends ContentType
+{
+    public static bool $images = false;
+
+    public static bool $required = false;
+
+    public function handle(): string
+    {
+        return 'project';
+    }
+
+    public function fields(): array
+    {
+        $items = MediaField::make('items')->multiple();
+
+        $items = self::$images ? $items->images() : $items;
+
+        return [self::$required ? $items->required() : $items];
     }
 }
 
@@ -247,21 +274,18 @@ describe('picker', function (): void {
 
     it('searches the Site\'s Media by name and alt text, images only under images(), and labels them with their thumbnail and name', function (): void {
         $photo = resolve(SaveMedia::class)->handle(fixture('media/Holiday Photo.JPG'), ['alt' => 'Une plage au soleil']);
-        $brochure = storedMedia('media/brochure.pdf');
+        storedMedia('media/brochure.pdf');
         $elsewhere = storedMedia();
         DB::table('kami_media')->where('id', $elsewhere->id)->update(['site' => 'other']);
 
         $form = illustratedProject()->instance()->getSchema('form');
         $cover = $form->getComponent('cover');
-        $gallery = $form->getComponent('gallery');
 
         expect(array_keys($cover->getSearchResults('plage')))->toBe([$photo->id])
             ->and(array_keys($cover->getSearchResults('holiday')))->toBe([$photo->id])
             ->and($cover->getSearchResults('brochure'))->toBe([])
             ->and($cover->getSearchResults('pixel'))->toBe([])
-            ->and(array_keys($gallery->getSearchResults('brochure')))->toBe([$brochure->id])
-            ->and($cover->getSearchResults('plage')[$photo->id])->toContain(MediaResource::thumbnail($photo)->url(), 'holiday-photo')
-            ->and($gallery->getSearchResults('brochure')[$brochure->id])->toContain('brochure')->not->toContain('<img');
+            ->and($cover->getSearchResults('plage')[$photo->id])->toContain(MediaResource::thumbnail($photo)->url(), 'holiday-photo');
     });
 
     it('labels an SVG with its own file', function (): void {
@@ -275,7 +299,7 @@ describe('picker', function (): void {
         $media = storedMedia();
         DB::table('kami_media')->where('id', $media->id)->update(['name' => '<b>bold</b>']);
 
-        expect(illustratedProject()->instance()->getSchema('form')->getComponent('gallery')->getSearchResults('bold')[$media->id])
+        expect(illustratedProject()->instance()->getSchema('form')->getComponent('cover')->getSearchResults('bold')[$media->id])
             ->toContain('&lt;b&gt;bold&lt;/b&gt;')->not->toContain('<b>');
     });
 
@@ -293,19 +317,9 @@ describe('picker', function (): void {
         expect(Storage::disk('public')->exists(MediaResource::thumbnail($media)->path()))->toBeTrue();
     });
 
-    it('adds a file uploaded from a multiple picker after the picks', function (): void {
-        $pixel = storedMedia();
-
-        $page = illustratedProject()->set('data.gallery', [$pixel->id])
-            ->callAction(pickerUpload('gallery'), ['file' => UploadedFile::fake()->createWithContent('brochure.pdf', (string) file_get_contents(fixture('media/brochure.pdf')))])
-            ->assertHasNoErrors();
-
-        expect($page->get('data.gallery'))->toBe([$pixel->id, Media::query()->where('name', 'brochure')->sole()->id]);
-    });
-
     it('shows a refused upload as an error on the file', function (): void {
         illustratedProject()
-            ->callAction(pickerUpload('gallery'), ['file' => UploadedFile::fake()->createWithContent('script.jpg', (string) file_get_contents(fixture('media/script.jpg')))])
+            ->callAction(pickerUpload('cover'), ['file' => UploadedFile::fake()->createWithContent('script.jpg', (string) file_get_contents(fixture('media/script.jpg')))])
             ->assertHasErrors();
 
         expect(Media::query()->exists())->toBeFalse();
@@ -314,5 +328,149 @@ describe('picker', function (): void {
     it('takes kami.media.create to upload from the picker', function (): void {
         illustratedProject(['kami.entries.project.view', 'kami.entries.project.update'])->assertActionHidden(pickerUpload('cover'));
         illustratedProject(['kami.entries.project.view', 'kami.entries.project.update', 'kami.media.create'])->assertActionVisible(pickerUpload('cover'));
+    });
+});
+
+describe('grid', function (): void {
+    beforeEach(function (): void {
+        Storage::fake('public');
+        Gallery::$images = false;
+        Gallery::$required = false;
+        config(['kami.types' => [Gallery::class]]);
+    });
+
+    /** An Entry's edit page whose `items` Field holds these Media, for a User holding these Permissions, or the administrator. */
+    function galleryPage(array $media = [], string | array $role = 'administrator'): Testable
+    {
+        $entry = resolve(SaveEntry::class)->handle(Gallery::class, ['title' => 'Kami', 'slug' => uniqid(), 'items' => array_column($media, 'id')], locale: 'fr');
+
+        return entriesPage(EditEntry::class, $role, ['record' => $entry->id], 'project');
+    }
+
+    function gridAction(string $name): TestAction
+    {
+        return TestAction::make($name)->schemaComponent('items', 'form');
+    }
+
+    /** Named, as every stored fixture is. */
+    function namedMedia(string $name, int $minutesAgo = 0, string $fixture = 'media/pixel.png'): Media
+    {
+        $media = storedMedia($fixture);
+        DB::table('kami_media')->where('id', $media->id)->update(['name' => $name, 'created_at' => now()->subMinutes($minutesAgo)]);
+
+        return $media->refresh();
+    }
+
+    /** The modal's table, on a Field holding these Media. */
+    function libraryTable(array $taken = [], bool $images = false): Testable
+    {
+        signInWith('administrator');
+        Filament::setCurrentPanel('admin');
+
+        return Livewire::test(TableSelectLivewireComponent::class, ['tableConfiguration' => base64_encode(PickMedia::class), 'tableArguments' => ['held' => array_column($taken, 'id'), 'images' => $images], 'state' => []]);
+    }
+
+    it('shows the stored items with their thumbnail and escaped name, a document without one, in one query', function (): void {
+        $photo = namedMedia('<b>plage</b>');
+        $brochure = namedMedia('brochure', fixture: 'media/brochure.pdf');
+        $grid = galleryPage([$brochure, $photo])->assertSet('data.items', [$brochure->id, $photo->id])->assertDontSeeHtml('<b>plage</b>')
+            ->instance()->getSchema('form')->getComponent('items');
+
+        $this->expectsDatabaseQueryCount(1);
+
+        expect($grid->items())->toEqual([
+            $photo->id => ['name' => '<b>plage</b>', 'url' => MediaResource::thumbnail($photo)->url()],
+            $brochure->id => ['name' => 'brochure', 'url' => null],
+        ]);
+    });
+
+    it('adds the items ticked after those it holds, newest first as listed, never twice', function (): void {
+        [$old, $new, $held] = [namedMedia('old', 3), namedMedia('new', 1), namedMedia('held', 2)];
+
+        $page = galleryPage([$held])->callAction(gridAction('add'), ['selection' => [$old->id, $held->id, $new->id]])->assertHasNoErrors();
+
+        expect($page->get('data.items'))->toBe([$held->id, $new->id, $old->id]);
+
+        $page->call('save')->assertHasNoErrors();
+        expect(Entry::query()->withUnpublished()->with('items')->sole()->items->pluck('name')->all())->toBe(['held', 'new', 'old']);
+    });
+
+    it('adds nothing the modal does not list: another Site\'s item, or a document under images()', function (): void {
+        Gallery::$images = true;
+        $elsewhere = namedMedia('elsewhere');
+        DB::table('kami_media')->where('id', $elsewhere->id)->update(['site' => 'other']);
+
+        $page = galleryPage()->callAction(gridAction('add'), ['selection' => [$elsewhere->id, storedMedia('media/brochure.pdf')->id, 'forged']]);
+
+        expect($page->get('data.items'))->toBe([]);
+    });
+
+    it('lists the library newest first, searched by name and alt text, marking the items held', function (): void {
+        $old = namedMedia('old', 2);
+        $beach = namedMedia('beach', 1);
+        resolve(SaveMedia::class)->handle(null, ['alt' => 'Une plage au soleil'], $beach);
+        $brochure = namedMedia('brochure', fixture: 'media/brochure.pdf');
+
+        $table = libraryTable([$old])
+            ->assertCanSeeTableRecords([$brochure, $beach, $old], inOrder: true)
+            ->assertTableColumnStateSet('held', 'Already added', $old)
+            ->assertTableColumnStateSet('held', null, $beach);
+
+        expect($table->instance()->getTable()->isRecordSelectable($old))->toBeFalse()
+            ->and($table->instance()->getTable()->isRecordSelectable($beach))->toBeTrue();
+
+        $table->searchTable('plage')->assertCanSeeTableRecords([$beach])->assertCanNotSeeTableRecords([$old, $brochure])
+            ->searchTable('broch')->assertCanSeeTableRecords([$brochure])->assertCanNotSeeTableRecords([$old, $beach]);
+        libraryTable(images: true)->assertCanNotSeeTableRecords([$brochure])->assertCanSeeTableRecords([$old, $beach]);
+    });
+
+    it('uploads several files and adds them, listing those refused with their reason', function (): void {
+        $held = namedMedia('held');
+
+        $page = galleryPage([$held])
+            ->callAction(gridAction('upload'), ['files' => [uploadedFixture('brochure.pdf'), uploadedFixture('script.jpg'), uploadedFixture('pixel.png')]])
+            ->assertHasNoErrors()
+            ->assertNotified(Notification::make()->danger()->persistent()->title('1 file refused')
+                ->body('<ul><li><strong>script.jpg</strong>: Files of type text/x-php are not accepted.</li></ul>'));
+
+        expect($page->get('data.items'))->toBe([$held->id, ...array_map(fn (string $name): string => Media::query()->where('name', $name)->sole()->id, ['brochure', 'pixel'])]);
+    });
+
+    it('refuses a document under images(), leaving nothing of it in the library', function (): void {
+        Gallery::$images = true;
+
+        $page = galleryPage()->callAction(gridAction('upload'), ['files' => [uploadedFixture('brochure.pdf', 'photo.png'), uploadedFixture('pixel.png'), uploadedFixture('logo.svg')]])
+            ->assertNotified(Notification::make()->danger()->persistent()->title('1 file refused')
+                ->body('<ul><li><strong>photo.png</strong>: This field takes images only.</li></ul>'));
+
+        expect(Media::query()->orderBy('name')->pluck('name')->all())->toBe(['logo', 'pixel'])
+            ->and($page->get('data.items'))->toHaveCount(2)
+            ->and(Storage::disk('local')->allFiles('media'))->toHaveCount(2);
+    });
+
+    it('takes kami.media.create to upload, not to add', function (): void {
+        $permissions = ['kami.entries.project.view', 'kami.entries.project.update'];
+
+        galleryPage(role: $permissions)->assertActionHidden(gridAction('upload'))->assertActionVisible(gridAction('add'));
+        galleryPage(role: [...$permissions, 'kami.media.create'])->assertActionVisible(gridAction('upload'));
+    });
+
+    it('shows a validation error on the grid, and says a required Field is', function (): void {
+        Gallery::$required = true;
+        $page = galleryPage()->callAction(TestAction::make('publish')->schemaComponent('form-actions', 'content'))->assertHasErrors(['data.items']);
+        $grid = $page->instance()->getSchema('form')->getComponent('items');
+
+        expect($grid->isMarkedAsRequired())->toBeTrue()
+            ->and($page->html())->toContain('aria-describedby="' . $grid->getId() . '-error"', 'id="' . $grid->getId() . '-error"');
+    });
+
+    it('shows a locked Field\'s items and offers no change', function (): void {
+        $entry = resolve(SaveEntry::class)->handle(Gallery::class, ['title' => 'Kami', 'items' => [namedMedia('photo')->id], 'status' => 'published'], locale: 'fr');
+
+        entriesPage(EditEntry::class, ['kami.entries.project.view', 'kami.entries.project.create', 'kami.entries.project.update', 'kami.media.create'], ['record' => $entry->id, 'locale' => 'en'], 'project')
+            ->assertFormFieldDisabled('items')
+            ->assertSee('photo')
+            ->assertDontSee('Add from the library')
+            ->assertDontSeeHtml('data-control');
     });
 });

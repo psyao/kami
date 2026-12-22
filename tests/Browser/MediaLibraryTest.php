@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Psyao\Kami\Content\Actions\SaveEntry;
 use Psyao\Kami\Content\Actions\TrashEntry;
+use Psyao\Kami\Content\Entry;
 use Psyao\Kami\Media\Actions\SaveMedia;
 use Psyao\Kami\Media\Actions\SaveMediaFolder;
 use Psyao\Kami\Media\Media;
@@ -61,7 +62,8 @@ function dropFiles(array $files): string
         const target = document.querySelector('.filepond--drop-label');
         // FilePond takes a drop only within its area: the pointer at its centre.
         const area = target.getBoundingClientRect();
-        const at = { clientX: area.x + area.width / 2, clientY: area.y + area.height / 2 };
+        // `view`, or the event's page position leaves out how far the page is scrolled.
+        const at = { view: window, clientX: area.x + area.width / 2, clientY: area.y + area.height / 2 };
         for (const type of ['dragenter', 'dragover', 'drop']) {
             target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: transfer, ...at }));
         }
@@ -98,6 +100,28 @@ it('takes several files dragged onto the library at once', function () {
     }
 });
 
+it('takes several files dragged onto a multiple Media Field, after those it holds', function () {
+    $held = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'));
+    $entry = resolve(SaveEntry::class)->handle(Project::class, ['title' => 'Kami', 'gallery' => [$held->id]]);
+
+    $page = assertAxeClean(idle(signIn()->navigate("/admin/projects/{$entry->id}/edit")
+        ->click('internal:role=button[name="Upload: Gallery"s]')
+        ->assertPresent('.filepond--drop-label')), admin: true);
+    $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>';
+    $page->script(dropFiles(['Logo.svg' => $svg, 'Icon.svg' => $svg]));
+
+    assertAxeClean(idle($page->assertSee('Icon.svg')), admin: true)
+        ->press('internal:role=dialog >> internal:role=button[name="Upload"s]')
+        ->assertSee('2 files uploaded.')
+        ->assertPresent('internal:role=button[name="Remove icon"s]')
+        ->press('Save changes')
+        ->assertSee('Saved')
+        ->assertNoJavaScriptErrors();
+
+    expect(Entry::query()->withUnpublished()->with('gallery')->findOrFail($entry->id)->gallery->pluck('name')->all())->toHaveCount(3)->toContain('logo', 'icon')
+        ->and(Entry::query()->withUnpublished()->with('gallery')->findOrFail($entry->id)->gallery->first()?->id)->toBe($held->id);
+});
+
 it('edits a Media item\'s alt text in each Locale, asking for it in the default one, and lists the Entries using it', function () {
     $media = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'));
     resolve(SaveEntry::class)->handle(Project::class, ['title' => 'Kami', 'cover' => $media->id]);
@@ -128,21 +152,6 @@ it('edits a Media item\'s alt text in each Locale, asking for it in the default 
         assertAxeClean($page->assertSee('Alt text'), admin: true)->assertNoJavaScriptErrors();
     }
 });
-
-/** The page once Livewire has been idle for a moment: while a request runs, Filament fades the buttons, which axe would measure, and disables the checkboxes. */
-function idle(mixed $page): mixed
-{
-    $page->script(<<<'JS'
-        async () => {
-            for (let calm = 0; calm < 6;) {
-                calm = document.querySelector('.fi-ac-btn-action.fi-disabled, .fi-ta-record-checkbox:disabled') ? 0 : calm + 1
-                await new Promise((resolve) => setTimeout(resolve, 50))
-            }
-        }
-        JS);
-
-    return $page;
-}
 
 it('browses, creates, renames, moves and deletes folders and files Media in them, with the keyboard alone', function () {
     $folders = resolve(SaveMediaFolder::class);

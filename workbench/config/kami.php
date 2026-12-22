@@ -6,6 +6,7 @@ use Psyao\Kami\Content\Blocks\Image;
 use Psyao\Kami\Content\Blocks\Video;
 use Workbench\App\Content\Article;
 use Workbench\App\Content\Blocks\Callout;
+use Workbench\App\Content\Blocks\Slideshow;
 use Workbench\App\Content\Footer;
 use Workbench\App\Content\Home;
 use Workbench\App\Content\Label;
@@ -35,6 +36,7 @@ return [
 
     'blocks' => [
         Callout::class,
+        Slideshow::class,
         Image::class,
         Video::class,
     ],

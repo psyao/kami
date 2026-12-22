@@ -9,7 +9,6 @@ use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
 use Filament\Facades\Filament;
-use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select as SelectInput;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -24,19 +23,16 @@ use Filament\View\PanelsRenderHook;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Number;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Psyao\Kami\Admin\Internal\EntryResource;
 use Psyao\Kami\Admin\Internal\MediaResource;
 use Psyao\Kami\Media\Actions\DeleteMediaFolder;
-use Psyao\Kami\Media\Actions\SaveMedia;
 use Psyao\Kami\Media\Actions\SaveMediaFolder;
 use Psyao\Kami\Media\Internal\FolderTree;
 use Psyao\Kami\Media\Internal\MoveMedia;
 use Psyao\Kami\Media\MediaFolder;
 use Psyao\Kami\Sites\Internal\Site;
-use Throwable;
 
 /**
  * The library: all Media, or one folder's own at `?folder={id}`, or those in no folder at `?folder=none`. The open folder is where an upload or a new folder goes.
@@ -50,9 +46,6 @@ final class ListMedia extends ListRecords
 
     /** A selection moves in one statement, by ids alone: within shared hosting's limits, and an event of hundreds of pictures is filed at once. */
     private const int MAX_SELECTED = 1000;
-
-    /** Files saved in one request: each is read and decoded in full, within shared hosting's time limit. */
-    private const int MAX_FILES = 20;
 
     #[\Override]
     protected static string $resource = MediaResource::class;
@@ -124,8 +117,6 @@ final class ListMedia extends ListRecords
 
     protected function getHeaderActions(): array
     {
-        $limit = MediaResource::uploadLimit();
-
         return [
             ActionGroup::make([$this->renameFolderAction(), $this->moveFolderAction(), $this->deleteFolderAction()])
                 ->label(__('kami::admin.media.folders.actions'))
@@ -135,20 +126,9 @@ final class ListMedia extends ListRecords
             Action::make('upload')
                 ->label(__('kami::admin.media.upload.label'))
                 ->authorize(fn (): bool => MediaResource::canCreate())
-                ->schema([
-                    FileUpload::make('files')
-                        ->label(__('kami::admin.media.upload.files'))
-                        ->helperText(__('kami::admin.media.upload.limits', ['count' => self::MAX_FILES, 'size' => Number::fileSize($limit, 1)]))
-                        ->multiple()
-                        ->maxFiles(self::MAX_FILES)
-                        // Checked in the browser before the upload starts, naming the limit; over it, PHP would drop the file without a word.
-                        ->maxSize(intdiv($limit, 1024))
-                        // Handed to `SaveMedia` as they are: it stores the original on its own disk.
-                        ->storeFiles(false)
-                        ->required(),
-                ])
+                ->schema([MediaResource::filesInput()])
                 ->modalSubmitActionLabel(__('kami::admin.media.upload.submit'))
-                ->action(fn (array $data) => $this->upload(array_filter(Arr::wrap($data['files'] ?? null), fn (mixed $file): bool => $file instanceof UploadedFile))),
+                ->action(fn (array $data): array => MediaResource::upload(array_filter(Arr::wrap($data['files'] ?? null), fn (mixed $file): bool => $file instanceof UploadedFile), $this->openFolder())),
         ];
     }
 
@@ -327,43 +307,5 @@ final class ListMedia extends ListRecords
     private function trails(): array
     {
         return $this->trails ??= FolderTree::trails(Site::current()->handle);
-    }
-
-    private function refusal(UploadedFile $file, string $reason): string
-    {
-        return '<strong>' . e($file->getClientOriginalName()) . '</strong>: ' . e($reason);
-    }
-
-    /** @param  array<UploadedFile>  $files */
-    private function upload(array $files): void
-    {
-        $saved = [];
-        $refused = [];
-
-        foreach ($files as $file) {
-            try {
-                $saved[] = resolve(SaveMedia::class)->handle($file, ['folder' => $this->openFolder()], actor: Filament::auth()->user());
-            } catch (ValidationException $exception) {
-                $refused[] = $this->refusal($file, $exception->validator->errors()->first());
-            } catch (Throwable $exception) {
-                // Logged, never shown: one file that fails for another reason does not cost the editor the others.
-                report($exception);
-                $refused[] = $this->refusal($file, __('kami::admin.media.upload.failed'));
-            }
-        }
-
-        MediaResource::thumbnailsAfterResponse($saved);
-
-        if ($saved !== []) {
-            Notification::make()->success()->title(trans_choice('kami::admin.media.upload.saved', count($saved)))->send();
-        }
-
-        // Kept until dismissed, so the editor reads every reason at their own pace (WCAG 2.2.1).
-        if ($refused !== []) {
-            Notification::make()->danger()->persistent()
-                ->title(trans_choice('kami::admin.media.upload.refused', count($refused)))
-                ->body('<ul><li>' . implode('</li><li>', $refused) . '</li></ul>')
-                ->send();
-        }
     }
 }

@@ -10,6 +10,7 @@ use Psyao\Kami\Content\Blocks\Image;
 use Psyao\Kami\Content\Blocks\Video;
 use Psyao\Kami\Content\ContentType;
 use Workbench\App\Content\Blocks\Callout;
+use Workbench\App\Content\Blocks\Slideshow;
 use Workbench\App\Models\User;
 use Workbench\App\Providers\AdminPanelProvider;
 
@@ -47,7 +48,7 @@ abstract class InstallTestCase extends Orchestra
     {
         $this->bootWithKamiOnAPanel();
         // The Workbench's Blocks, which its Article offers.
-        config(['kami.types' => $types, 'kami.blocks' => [Callout::class, Image::class, Video::class]]);
+        config(['kami.types' => $types, 'kami.blocks' => [Callout::class, Slideshow::class, Image::class, Video::class]]);
 
         foreach ($types as $type) {
             foreach (File::glob(workbench_path("database/migrations/*_create_kami_type_{$this->app->make($type)->handle()}_table.php")) as $migration) {
