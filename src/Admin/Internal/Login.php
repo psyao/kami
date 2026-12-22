@@ -76,7 +76,7 @@ final class Login extends FilamentLogin
             if (RateLimiter::tooManyAttempts($key, $maxAttempts)) {
                 // The window's first refused attempt fires one `Lockout`; the next ones find the count past the limit, so refused requests write no row each.
                 if (RateLimiter::attempts($key) === $maxAttempts) {
-                    RateLimiter::hit($key, $decaySeconds);
+                    RateLimiter::increment($key, $decaySeconds);
                     // The core's `Lockout` listener records the kind; the event itself carries the request only.
                     request()->attributes->set('kami.throttled', $kind);
                     event(new Lockout(request()));
@@ -87,7 +87,7 @@ final class Login extends FilamentLogin
         }
 
         foreach ($keys as $key) {
-            RateLimiter::hit($key, $decaySeconds);
+            RateLimiter::increment($key, $decaySeconds);
         }
     }
 }
