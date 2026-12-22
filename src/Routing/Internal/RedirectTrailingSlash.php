@@ -20,16 +20,27 @@ final class RedirectTrailingSlash
     /** @param  Closure(Request): Response  $next */
     public function handle(Request $request, Closure $next): Response
     {
-        $response = $next($request);
         $path = $request->getPathInfo();
 
-        if ($path === '/' || ! str_ends_with($path, '/') || $response->getStatusCode() !== 200) {
+        if ($path === '/' || ! str_ends_with($path, '/')) {
+            return $next($request);
+        }
+
+        // Flash data lives one request, and this one shows nothing: read before the page, which may pull it as Inertia does, and flashed again for the page the visitor will see (#718).
+        $flash = [];
+
+        foreach (array_filter($request->hasSession() ? (array) $request->session()->get('_flash.old') : [], is_string(...)) as $key) {
+            $flash[$key] = $request->session()->get($key);
+        }
+
+        $response = $next($request);
+
+        if ($response->getStatusCode() !== 200) {
             return $response;
         }
 
-        // Flash data lives one request: this one shows nothing, so it is kept for the page the visitor will see (#718).
-        if ($request->hasSession()) {
-            $request->session()->reflash();
+        foreach ($flash as $key => $value) {
+            $request->session()->flash($key, $value);
         }
 
         $site = Site::current();
