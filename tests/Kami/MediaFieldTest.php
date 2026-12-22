@@ -547,6 +547,15 @@ describe('grid', function (): void {
             ->set('tableFilters.folder.value', '')->assertCanSeeTableRecords([$loose, $poster, $tulip]);
     });
 
+    it('says an open folder is gone once deleted, and keeps the way back', function (): void {
+        $events = resolve(SaveMediaFolder::class)->handle(['name' => 'Events']);
+        resolve(SaveMediaFolder::class)->handle(['name' => 'Brand']);
+        $table = libraryTable()->set('tableFilters.folder.value', $events->id);
+        DB::table('kami_media_folders')->where('id', $events->id)->delete();
+
+        $table->searchTable('photo')->assertSee('This folder does not exist in this Site.')->assertSeeHtml('x-on:click="open(\'\')"');
+    });
+
     it('offers the library\'s filters, the type\'s only where documents can be picked', function (): void {
         $photo = namedMedia('photo');
         $described = resolve(SaveMedia::class)->handle(null, ['alt' => 'Une plage'], namedMedia('described'));
@@ -574,7 +583,9 @@ describe('grid', function (): void {
             namedMedia('photo', $n);
         }
 
-        expect($queries())->toBe($one);
+        expect($queries())->toBe($one)
+            // The tree, for the links and for the lines.
+            ->and(collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'kami_media_folders')))->toHaveCount(2);
         libraryTable()->assertSee(['10:59:00 AM', '10:58:00 AM']);
     });
 

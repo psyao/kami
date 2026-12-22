@@ -209,7 +209,12 @@ document.addEventListener('alpine:init', () => {
         replace(ids) {
             const before = this.ids
 
-            this.undoable = String(ids) === String(before) ? null : { before, after: String(ids) }
+            // A list already in order: an earlier "Undo" still holds.
+            if (String(ids) === String(before)) {
+                return
+            }
+
+            this.undoable = { before, after: String(ids) }
             this.state = ids
         },
 

@@ -286,6 +286,8 @@ it('sorts by name and removes a selection at once, each taken back by Undo, send
         ->assertPresent('internal:role=status >> text="Removed from this field: 3. Items: 2."')
         ->assertDontSee('Selected:');
     assertBecomes($page, $focused, 'Undo');
+    // A sort that finds the list in order changes nothing: "Undo" still takes the removal back.
+    $page->keys('internal:role=button[name="Sort by name"s]', 'Enter')->assertPresent('internal:role=button[name="Undo"s]');
     assertGridOrder($page->keys('internal:role=button[name="Undo"s]', 'Enter'), 'eve ada Photo-1 photo-2 photo-10');
 
     $page->keys('internal:role=checkbox[name="Select eve"s]', 'Space')->keys('internal:role=checkbox[name="Select ada"s]', 'Space')
@@ -343,6 +345,22 @@ it('opens, reorders, prunes and saves a gallery of 718 pictures, loading each as
         ->toBe([$ids[717], $ids[1], $ids[0], ...array_slice($ids, 2, 714)]);
 
     foreach ([visit("/admin/projects/{$entry->id}/edit", ['reducedMotion' => 'reduce'])->inDarkMode(), visit("/admin/projects/{$entry->id}/edit", ['reducedMotion' => 'reduce'])->on()->mobile()] as $page) {
-        assertBecomes($page, "document.querySelectorAll('.kami-admin-media-grid img').length", 717)->assertNoJavaScriptErrors();
+        assertBecomes($page, "document.querySelectorAll('.kami-admin-media-grid img').length", 717);
+        // The bar at its tallest, "Undo" and a selection together: going back up, the focus never lands under it (WCAG 2.4.11).
+        $page->script("document.querySelector('.kami-admin-media-grid li:nth-child(100)').scrollIntoView()");
+        $page->click('.kami-admin-media-grid li:nth-child(102) .kami-admin-media-grid-check')->click('internal:role=button[name="Remove from this field"s]')
+            ->click('.kami-admin-media-grid li:nth-child(102) .kami-admin-media-grid-check')->assertPresent('internal:role=button[name="Undo"s]')->assertSee('Selected: 1');
+        expect($page->script(<<<'JS'
+            () => {
+                const bar = () => document.querySelector('.kami-admin-media-grid-bar').getBoundingClientRect();
+                const check = document.querySelector('.kami-admin-media-grid li:nth-child(50) .kami-admin-media-grid-check');
+                // On screen already, right under the bar's last line: the browser scrolls only for its margin.
+                check.scrollIntoView();
+                scrollBy({ top: check.getBoundingClientRect().bottom - bar().bottom + 1, behavior: 'instant' });
+                check.focus({ focusVisible: true });
+                return check.getBoundingClientRect().top - bar().bottom;
+            }
+            JS))->toBeGreaterThanOrEqual(0);
+        $page->assertNoJavaScriptErrors();
     }
 });

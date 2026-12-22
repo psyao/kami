@@ -284,6 +284,11 @@
 .kami-admin-media-grid-check,
 .kami-admin-media-grid-controls > * {
     scroll-margin-block-start: 9rem;
+
+    /* Where the bar takes several lines, more of them in French. */
+    @media (max-width: 40rem) {
+        scroll-margin-block-start: 16rem;
+    }
 }
 
 /* The library in the grid's modal: its folders, then "Add all", over Filament's search and filters. */

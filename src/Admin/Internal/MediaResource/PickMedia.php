@@ -35,7 +35,7 @@ final class PickMedia
         $field = MediaField::make('items');
         $held = fn (): array => Arr::wrap($table->getArguments()['held'] ?? null);
         $imagesOnly = fn (): bool => (bool) ($table->getArguments()['images'] ?? false);
-        $details = null;
+        $details = $trails = null;
 
         // Once for the page's rows together: two that would read the same are told apart.
         // @phpstan-ignore method.notFound (`getColumns()` types them as `Column`; the library's name is a `TextColumn`)
@@ -48,7 +48,12 @@ final class PickMedia
 
         $table
             ->query(fn (): Builder => $imagesOnly() ? $field->images()->linkable() : $field->linkable())
-            ->header(fn (HasTable $livewire): View => self::header($livewire, $table))
+            // Filament asks for it several times per render: the tree is read once.
+            ->header(function (HasTable $livewire) use ($table, &$trails): View {
+                $trails ??= FolderTree::trails(Site::current()->handle);
+
+                return self::header($livewire, $table, $trails);
+            })
             ->columns([
                 $columns['thumbnail'],
                 $columns['name']->searchable(query: fn (Builder $query, string $search): Builder => MediaResource::matching($query, $search)),
@@ -97,16 +102,23 @@ final class PickMedia
         return is_string($folder) && $folder !== '' ? $folder : null;
     }
 
-    /** The path to the open folder and the folders inside it, as in the library, but opened in place; then **Add all**. */
-    private static function header(HasTable $livewire, Table $table): View
+    /**
+     * The path to the open folder and the folders inside it, as in the library, but opened in place; then **Add all**.
+     *
+     * @param  array<string, array<string, string>>  $trails
+     */
+    private static function header(HasTable $livewire, Table $table, array $trails): View
     {
         $open = self::openFolder($livewire);
-        $trails = FolderTree::trails(Site::current()->handle);
         $none = [ListMedia::NONE => (string) __('kami::admin.media.folders.none')];
 
         return view('kami::admin.media-picker-header', [
-            // With no folder in the Site there is nothing to browse. The empty key is the whole library.
-            'path' => $trails === [] ? [] : ['' => MediaResource::getPluralModelLabel()] + ($open === ListMedia::NONE ? $none : $trails[$open ?? ''] ?? []),
+            // With no folder in the Site there is nothing to browse. The empty key is the whole library, a link back from a folder deleted since it was opened too.
+            'path' => $trails === [] && $open === null ? [] : ['' => MediaResource::getPluralModelLabel()] + match ($open) {
+                null => [],
+                ListMedia::NONE => $none,
+                default => $trails[$open] ?? [$open => (string) __('kami::admin.media.folders.elsewhere')],
+            },
             'folders' => FolderTree::inside($trails, $open) + ($open === null && $trails !== [] ? $none : []),
             'max' => $table->getMaxSelectableRecords(),
             'listed' => json_encode([$open, $livewire->getTableFilterState('family'), $livewire->getTableFilterState('alt_missing'), data_get($livewire, 'tableSearch')]),
