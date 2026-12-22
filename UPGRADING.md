@@ -10,6 +10,8 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
 
 ## Unreleased
 
+1. **A live address with a trailing slash answers a 301.** `/articles/hello-world/` answered 200, the same page at a second address; it now answers one 301 to `/articles/hello-world`, as an Archive, a Term Archive, a Feed and a Locale's home do ([Paths](docs/guide/routing-and-rendering.md#paths)). A site has nothing to do. One that keeps Laravel's trailing-slash rule in `public/.htaccess` can delete it: it costs a former address sent with a slash a second 301.
+
 ## 0.10.4
 
 1. **league/commonmark 2.11.1 or later.** Every league/commonmark from 2.6.0 to 2.11.0 carries the security advisory published on 22 December 2026 ([GHSA-3jp3-hwvj-8g9p](https://github.com/thephpleague/commonmark/security/advisories/GHSA-3jp3-hwvj-8g9p)): a small Markdown document of many tables exhausts PHP's memory. Kami's inline Markdown parses no table, but a site calling Laravel's `Str::markdown()` on text it does not control is exposed. Kami now requires `^2.11.1`. A site whose `composer.lock` holds an earlier one updates with `composer update psyao/kami -W`. A site already on 2.11.1 or later has nothing to do.

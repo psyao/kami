@@ -21,6 +21,7 @@ use Psyao\Kami\Media\Internal\RenderConversion;
 use Psyao\Kami\Menus\Internal\BuildMenu;
 use Psyao\Kami\Menus\MenuLink;
 use Psyao\Kami\Routing\Internal\PageCache;
+use Psyao\Kami\Routing\Internal\RedirectTrailingSlash;
 use Psyao\Kami\Routing\Internal\RenderEntry;
 use Psyao\Kami\Routing\Internal\RenderFeed;
 use Psyao\Kami\Routing\Internal\RenderPreviewLink;
@@ -68,7 +69,7 @@ final class Kami
         $feed = rescue(fn (): ?string => $this->feedPattern(), null, false);
 
         if ($feed !== null) {
-            Route::get('{feed}', RenderFeed::class)->where('feed', $feed)->middleware('kami')->withoutMiddleware('web');
+            Route::get('{feed}', RenderFeed::class)->where('feed', $feed)->middleware(['kami', RedirectTrailingSlash::class])->withoutMiddleware('web');
         }
 
         // The host's planner calls it with no session or cookie (ADR 0020).
@@ -85,7 +86,8 @@ final class Kami
             }
         }
 
-        $fallback->middleware($middleware);
+        // On Kami's two routes, not in the group: a site's own route there may tell cases or encodings apart, which the canonical form does not.
+        $fallback->middleware([RedirectTrailingSlash::class, ...$middleware]);
     }
 
     /** The Feed addresses, under every Locale segment, as a route pattern; null with no Feed. */
