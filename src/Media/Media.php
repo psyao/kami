@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use InvalidArgumentException;
@@ -23,6 +24,7 @@ use Psyao\Kami\Sites\Internal\Site;
  *
  * @property-read string $id
  * @property-read string $site
+ * @property-read string|null $folder_id Its Media Folder; null when it sits in none.
  * @property-read string $name The original filename, slugged, without its extension.
  * @property-read string $mime The MIME type read from the file's content.
  * @property-read string $family `image` or `document`.
@@ -53,6 +55,12 @@ final class Media extends Model
     public function translations(): HasMany
     {
         return $this->hasMany(MediaTranslation::class, 'media_id');
+    }
+
+    /** @return BelongsTo<MediaFolder, $this> The Media Folder it sits in, which appears in none of its URLs. */
+    public function folder(): BelongsTo
+    {
+        return $this->belongsTo(MediaFolder::class, 'folder_id');
     }
 
     public function isImage(): bool

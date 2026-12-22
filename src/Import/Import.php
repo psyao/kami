@@ -134,7 +134,7 @@ final class Import
      * @param  string  $source  The system and its id space, such as `wordpress.attachment`.
      * @param  string  $legacyId  The item's id in the source.
      * @param  string  $path  A local file, read in place.
-     * @param  array<string, array<string, mixed>>  $values  The values `SaveMedia` takes, by Locale: `alt` and `caption` in each, `credit` and `decorative` in any of them. None: the item is stored with no text.
+     * @param  array<string, array<string, mixed>>  $values  The values `SaveMedia` takes, by Locale: `alt` and `caption` in each, `credit`, `decorative` and `folder` in any of them. None: the item is stored with no text.
      * @param  CarbonInterface|null  $createdAt  Set on the Media item; the time of the first import when null.
      * @param  CarbonInterface|null  $updatedAt  Set on the Media item; the time of the write when null.
      *

@@ -620,13 +620,29 @@ Deletes a Media item for good, with its Translations, its original and every fil
 
 - `public function handle(Psyao\Kami\Media\Media $media, ?Illuminate\Contracts\Auth\Authenticatable $actor = NULL): void`
 
+## `Psyao\Kami\Media\Actions\DeleteMediaFolder`
+
+`final class`
+
+Deletes an empty Media Folder. It refuses one holding Media or folders, so no picture disappears with it. It does not authorise: the caller checks the actor's `kami.media.delete` Permission first (ADR 0011).
+
+- `public function handle(Psyao\Kami\Media\MediaFolder $folder, ?Illuminate\Contracts\Auth\Authenticatable $actor = NULL): void`
+
 ## `Psyao\Kami\Media\Actions\SaveMedia`
 
 `final class`
 
-Stores a file in the Site's Media library, replaces a Media item's file within its family, or writes its alt text, caption, credit and `decorative`: the one way Media is written, from the admin, seeders or imports alike. It does not authorise: the caller checks the actor's Permissions first (ADR 0011).
+Stores a file in the Site's Media library, replaces a Media item's file within its family, or writes its alt text, caption, credit, `decorative` and Media Folder: the one way Media is written, from the admin, seeders or imports alike. It does not authorise: the caller checks the actor's Permissions first (ADR 0011).
 
 - `public function handle(Illuminate\Http\UploadedFile|string|null $file, array $values = [], ?Psyao\Kami\Media\Media $media = NULL, ?string $locale = NULL, ?Illuminate\Contracts\Auth\Authenticatable $actor = NULL): Psyao\Kami\Media\Media`
+
+## `Psyao\Kami\Media\Actions\SaveMediaFolder`
+
+`final class`
+
+Creates, renames or moves a Media Folder of the current Site, with everything in it: the one way folders are written, from the admin, seeders or imports alike. A folder whose values stay the same is returned as it is, nothing written or dispatched. It does not authorise: the caller checks the actor's `kami.media.create` or `kami.media.update` Permission first (ADR 0011).
+
+- `public function handle(array $values, ?Psyao\Kami\Media\MediaFolder $folder = NULL, ?Illuminate\Contracts\Auth\Authenticatable $actor = NULL): Psyao\Kami\Media\MediaFolder`
 
 ## `Psyao\Kami\Media\ImagePreset`
 
@@ -651,9 +667,20 @@ An image or a document of the Site's library (ADR 0017), written through `SaveMe
 
 - `public function alt(): ?string`: In the current Locale, or the default Locale's when blank there; null when both are.
 - `public function caption(): ?string`: In the current Locale, or the default Locale's when blank there; null when both are.
+- `public function folder(): Illuminate\Database\Eloquent\Relations\BelongsTo`
 - `public function isDecorative(): bool`: Marked as adding nothing to the page: rendered with `alt=""`, never reported as missing its alt text.
 - `public function isImage(): bool`
 - `public function url(?string $preset = NULL, ?int $width = NULL, ?string $format = NULL): string`: The absolute URL of a Conversion: an Image Preset at one of its widths, in a format; for a document or an SVG, of its own file.
+
+## `Psyao\Kami\Media\MediaFolder`
+
+`final class extends Illuminate\Database\Eloquent\Model`
+
+A folder grouping Media in the Site's library, at the top level or inside another (ADR 0017). It appears in no URL. Written by `SaveMediaFolder` and `DeleteMediaFolder` only; a Media item is filed in it through `SaveMedia`.
+
+- `public function children(): Illuminate\Database\Eloquent\Relations\HasMany`
+- `public function media(): Illuminate\Database\Eloquent\Relations\HasMany`
+- `public function parent(): Illuminate\Database\Eloquent\Relations\BelongsTo`
 
 ## `Psyao\Kami\Menus\Actions\DeleteMenuItem`
 

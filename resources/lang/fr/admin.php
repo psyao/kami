@@ -333,6 +333,12 @@ return [
             'description' => 'Il est supprimé définitivement, avec son fichier, dans toutes les langues. Les médias n’ont pas de corbeille.',
             'used' => '{1} Une Entry utilise cet élément : :entries. Retirez-le d’abord de celle-ci, ou supprimez-la définitivement si elle est à la corbeille.|[2,*] Des Entries utilisent cet élément : :entries. Retirez-le d’abord de celles-ci, ou supprimez définitivement celles qui sont à la corbeille.',
         ],
+        'folders' => [
+            'taken' => 'Un dossier porte déjà ce nom à cet endroit.',
+            'inside' => 'Un dossier ne peut pas être placé dans lui-même ni dans l’un de ses sous-dossiers.',
+            'elsewhere' => 'Ce dossier n’existe pas sur ce site.',
+            'not_empty' => 'Ce dossier contient encore des médias ou des dossiers : déplacez-les ou supprimez-les d’abord.',
+        ],
         'fields' => [
             'preview' => 'Aperçu',
             'alt' => 'Texte alternatif',

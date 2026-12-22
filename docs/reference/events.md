@@ -140,6 +140,28 @@ A Media item was deleted for good through `DeleteMedia`, once the write committe
 - `public protected(set) readonly string $site`
 - `public function __construct(string $mediaId, string $site, ?Illuminate\Contracts\Auth\Authenticatable $actor)`
 
+## `Psyao\Kami\Media\Events\MediaFolderDeleted`
+
+`final readonly class implements Illuminate\Contracts\Events\ShouldDispatchAfterCommit`
+
+An empty Media Folder was deleted through `DeleteMediaFolder`, once the write committed (ADR 0029). It carries values: the row is gone.
+
+- `public protected(set) readonly ?Illuminate\Contracts\Auth\Authenticatable $actor`
+- `public protected(set) readonly string $folderId`
+- `public protected(set) readonly string $site`
+- `public function __construct(string $folderId, string $site, ?Illuminate\Contracts\Auth\Authenticatable $actor)`
+
+## `Psyao\Kami\Media\Events\MediaFolderSaved`
+
+`final readonly class implements Illuminate\Contracts\Events\ShouldDispatchAfterCommit`
+
+A Media Folder was created, renamed or moved through `SaveMediaFolder`, once its transaction committed (ADR 0029). A save that changes nothing dispatches nothing.
+
+- `public protected(set) readonly ?Illuminate\Contracts\Auth\Authenticatable $actor`
+- `public protected(set) readonly bool $created`
+- `public protected(set) readonly Psyao\Kami\Media\MediaFolder $folder`
+- `public function __construct(Psyao\Kami\Media\MediaFolder $folder, bool $created, ?Illuminate\Contracts\Auth\Authenticatable $actor)`
+
 ## `Psyao\Kami\Media\Events\MediaSaved`
 
 `final readonly class implements Illuminate\Contracts\Events\ShouldDispatchAfterCommit`

@@ -23,7 +23,10 @@ use Psyao\Kami\Content\ContentType;
 use Psyao\Kami\Content\Entry;
 use Psyao\Kami\Content\Internal\ReorderEntries;
 use Psyao\Kami\Facades\Kami;
+use Psyao\Kami\Media\Actions\DeleteMediaFolder;
 use Psyao\Kami\Media\Actions\SaveMedia;
+use Psyao\Kami\Media\Actions\SaveMediaFolder;
+use Psyao\Kami\Media\MediaFolder;
 use Psyao\Kami\Menus\Actions\SaveMenuItem;
 use Psyao\Kami\Menus\MenuItem;
 use Psyao\Kami\Redirects\Actions\SaveRedirect;
@@ -102,7 +105,7 @@ it('serves a page rendered once until a core write', function () {
     $this->get('/articles/hello-world')->assertOk()->assertSee('Unseen');
 });
 
-it('keeps a stored page when a Redirect or a Menu item is saved unchanged, and drops it when one changes', function (Closure $save) {
+it('keeps a stored page when a Redirect, a Menu item or a Media Folder is saved unchanged, and drops it when one changes', function (Closure $save) {
     config(['kami.menus' => ['primary' => []]]);
     cachedArticle();
     $save('/news');
@@ -117,7 +120,18 @@ it('keeps a stored page when a Redirect or a Menu item is saved unchanged, and d
 })->with([
     'a Redirect' => [fn (string $target) => resolve(SaveRedirect::class)->handle('/old', 301, $target)],
     'a Menu item' => [fn (string $target) => resolve(SaveMenuItem::class)->handle('primary', ['url' => $target, 'label' => ['fr' => 'Actualités']], MenuItem::query()->first())],
+    'a Media Folder' => [fn (string $target) => resolve(SaveMediaFolder::class)->handle(['name' => $target], MediaFolder::query()->first())],
 ]);
+
+it('drops a stored page when a Media Folder is deleted', function () {
+    cachedArticle();
+    $folder = resolve(SaveMediaFolder::class)->handle(['name' => 'Events']);
+    $this->get('/articles/hello-world')->assertOk();
+    retitleBehindKamisBack('Unseen');
+
+    resolve(DeleteMediaFolder::class)->handle($folder);
+    $this->get('/articles/hello-world')->assertOk()->assertSee('Unseen');
+});
 
 it('replays the stored headers with an ETag, no-cache and a 304 on a match', function () {
     cachedArticle();

@@ -75,9 +75,10 @@ Delete the Media files no longer served: former versions, removed presets, width
 
 ## `kami:media:warm`
 
-Generate the Conversions of every Media item, or of those an Entry uses, skipping the files already written
+Generate the Conversions of every Media item, or of those an Entry uses or a folder holds, skipping the files already written
 
 - `[--entry [ENTRY]]`: Only the Media items this Entry uses, by its id
+- `[--folder [FOLDER]]`: Only the Media items in this Media Folder and its subfolders, by its id
 - `[--preset [PRESET]]`: Only these Image Presets; file for a document's or an SVG's own file
 
 ## `kami:sitemap`

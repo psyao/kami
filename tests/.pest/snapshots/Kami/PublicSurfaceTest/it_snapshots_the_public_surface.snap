@@ -314,13 +314,27 @@ class Psyao\Kami\KamiServiceProvider::packageBooted() public function packageBoo
 class Psyao\Kami\KamiServiceProvider::packageRegistered() public function packageRegistered(): void
 class Psyao\Kami\Media\Actions\DeleteMedia final class
 class Psyao\Kami\Media\Actions\DeleteMedia::handle() public function handle(Psyao\Kami\Media\Media $media, ?Illuminate\Contracts\Auth\Authenticatable $actor = NULL): void
+class Psyao\Kami\Media\Actions\DeleteMediaFolder final class
+class Psyao\Kami\Media\Actions\DeleteMediaFolder::handle() public function handle(Psyao\Kami\Media\MediaFolder $folder, ?Illuminate\Contracts\Auth\Authenticatable $actor = NULL): void
 class Psyao\Kami\Media\Actions\SaveMedia final class
 class Psyao\Kami\Media\Actions\SaveMedia::handle() public function handle(Illuminate\Http\UploadedFile|string|null $file, array $values = [], ?Psyao\Kami\Media\Media $media = NULL, ?string $locale = NULL, ?Illuminate\Contracts\Auth\Authenticatable $actor = NULL): Psyao\Kami\Media\Media
+class Psyao\Kami\Media\Actions\SaveMediaFolder final class
+class Psyao\Kami\Media\Actions\SaveMediaFolder::handle() public function handle(array $values, ?Psyao\Kami\Media\MediaFolder $folder = NULL, ?Illuminate\Contracts\Auth\Authenticatable $actor = NULL): Psyao\Kami\Media\MediaFolder
 class Psyao\Kami\Media\Events\MediaDeleted final readonly class implements Illuminate\Contracts\Events\ShouldDispatchAfterCommit
 class Psyao\Kami\Media\Events\MediaDeleted::$actor public protected(set) readonly ?Illuminate\Contracts\Auth\Authenticatable $actor
 class Psyao\Kami\Media\Events\MediaDeleted::$mediaId public protected(set) readonly string $mediaId
 class Psyao\Kami\Media\Events\MediaDeleted::$site public protected(set) readonly string $site
 class Psyao\Kami\Media\Events\MediaDeleted::__construct() public function __construct(string $mediaId, string $site, ?Illuminate\Contracts\Auth\Authenticatable $actor)
+class Psyao\Kami\Media\Events\MediaFolderDeleted final readonly class implements Illuminate\Contracts\Events\ShouldDispatchAfterCommit
+class Psyao\Kami\Media\Events\MediaFolderDeleted::$actor public protected(set) readonly ?Illuminate\Contracts\Auth\Authenticatable $actor
+class Psyao\Kami\Media\Events\MediaFolderDeleted::$folderId public protected(set) readonly string $folderId
+class Psyao\Kami\Media\Events\MediaFolderDeleted::$site public protected(set) readonly string $site
+class Psyao\Kami\Media\Events\MediaFolderDeleted::__construct() public function __construct(string $folderId, string $site, ?Illuminate\Contracts\Auth\Authenticatable $actor)
+class Psyao\Kami\Media\Events\MediaFolderSaved final readonly class implements Illuminate\Contracts\Events\ShouldDispatchAfterCommit
+class Psyao\Kami\Media\Events\MediaFolderSaved::$actor public protected(set) readonly ?Illuminate\Contracts\Auth\Authenticatable $actor
+class Psyao\Kami\Media\Events\MediaFolderSaved::$created public protected(set) readonly bool $created
+class Psyao\Kami\Media\Events\MediaFolderSaved::$folder public protected(set) readonly Psyao\Kami\Media\MediaFolder $folder
+class Psyao\Kami\Media\Events\MediaFolderSaved::__construct() public function __construct(Psyao\Kami\Media\MediaFolder $folder, bool $created, ?Illuminate\Contracts\Auth\Authenticatable $actor)
 class Psyao\Kami\Media\Events\MediaSaved final readonly class implements Illuminate\Contracts\Events\ShouldDispatchAfterCommit
 class Psyao\Kami\Media\Events\MediaSaved::$actor public protected(set) readonly ?Illuminate\Contracts\Auth\Authenticatable $actor
 class Psyao\Kami\Media\Events\MediaSaved::$created public protected(set) readonly bool $created
@@ -339,9 +353,14 @@ class Psyao\Kami\Media\ImagePreset::widths() public function widths(array $width
 class Psyao\Kami\Media\Media final class extends Illuminate\Database\Eloquent\Model
 class Psyao\Kami\Media\Media::alt() public function alt(): ?string
 class Psyao\Kami\Media\Media::caption() public function caption(): ?string
+class Psyao\Kami\Media\Media::folder() public function folder(): Illuminate\Database\Eloquent\Relations\BelongsTo
 class Psyao\Kami\Media\Media::isDecorative() public function isDecorative(): bool
 class Psyao\Kami\Media\Media::isImage() public function isImage(): bool
 class Psyao\Kami\Media\Media::url() public function url(?string $preset = NULL, ?int $width = NULL, ?string $format = NULL): string
+class Psyao\Kami\Media\MediaFolder final class extends Illuminate\Database\Eloquent\Model
+class Psyao\Kami\Media\MediaFolder::children() public function children(): Illuminate\Database\Eloquent\Relations\HasMany
+class Psyao\Kami\Media\MediaFolder::media() public function media(): Illuminate\Database\Eloquent\Relations\HasMany
+class Psyao\Kami\Media\MediaFolder::parent() public function parent(): Illuminate\Database\Eloquent\Relations\BelongsTo
 class Psyao\Kami\Menus\Actions\DeleteMenuItem final class
 class Psyao\Kami\Menus\Actions\DeleteMenuItem::handle() public function handle(Psyao\Kami\Menus\MenuItem $item, ?Illuminate\Contracts\Auth\Authenticatable $actor = NULL): void
 class Psyao\Kami\Menus\Actions\MoveMenuItem final class
@@ -462,6 +481,7 @@ command kami:make:type name <name>
 command kami:media:prune
 command kami:media:warm
 command kami:media:warm --entry [--entry [ENTRY]]
+command kami:media:warm --folder [--folder [FOLDER]]
 command kami:media:warm --preset [--preset [PRESET]]
 command kami:sitemap
 command kami:tick
@@ -536,6 +556,7 @@ table kami_form_deliveries
 table kami_form_submissions
 table kami_import_keys
 table kami_media
+table kami_media_folders
 table kami_media_translations
 table kami_menu_items
 table kami_paths

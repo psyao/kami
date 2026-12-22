@@ -37,6 +37,8 @@ use Psyao\Kami\Forms\Internal\Forms;
 use Psyao\Kami\Forms\Internal\MakeFormCommand;
 use Psyao\Kami\Forms\Internal\PruneSubmissionsCommand;
 use Psyao\Kami\Media\Events\MediaDeleted;
+use Psyao\Kami\Media\Events\MediaFolderDeleted;
+use Psyao\Kami\Media\Events\MediaFolderSaved;
 use Psyao\Kami\Media\Events\MediaSaved;
 use Psyao\Kami\Media\Internal\ImagePresets;
 use Psyao\Kami\Media\Internal\PruneMediaCommand;
@@ -116,7 +118,7 @@ final class KamiServiceProvider extends PackageServiceProvider
         $router->aliasMiddleware('kami.security-headers', SecurityHeaders::class);
 
         // Every public write action dispatches one of these after commit (ADR 0029); `EntrySaved` comes with each `EntryPublished` and `EntryUnpublished`.
-        Event::listen([EntrySaved::class, EntryDuplicated::class, EntryTrashed::class, EntryRestored::class, EntryDeleted::class, TranslationDeleted::class, MediaSaved::class, MediaDeleted::class, MenuItemSaved::class, MenuItemMoved::class, MenuItemDeleted::class, RedirectSaved::class, RedirectDeleted::class], PageCache::invalidate(...));
+        Event::listen([EntrySaved::class, EntryDuplicated::class, EntryTrashed::class, EntryRestored::class, EntryDeleted::class, TranslationDeleted::class, MediaSaved::class, MediaDeleted::class, MediaFolderSaved::class, MediaFolderDeleted::class, MenuItemSaved::class, MenuItemMoved::class, MenuItemDeleted::class, RedirectSaved::class, RedirectDeleted::class], PageCache::invalidate(...));
         // Any save changes a Translation's `updated_at`, the sitemap's `lastmod`, beside publishing, Paths and `noindex` (#410); a type with no URL is in no sitemap (#446).
         Event::listen(EntrySaved::class, fn (EntrySaved $event) => $event->entry->contentType()?->isRoutable() === true ? Sitemap::markStale() : null);
         Event::listen([EntryTrashed::class, EntryRestored::class, EntryDeleted::class, TranslationDeleted::class], fn () => Sitemap::markStale());
