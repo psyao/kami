@@ -40,7 +40,7 @@ use Psyao\Kami\Sites\Internal\Site;
 final class ListMedia extends ListRecords
 {
     /** No folder, in the address and in the lists of folders: an id is a ULID, never this. */
-    private const string NONE = 'none';
+    public const string NONE = 'none';
 
     /** A selection moves in one statement, by ids alone: within shared hosting's limits, and an event of hundreds of pictures is filed at once. */
     private const int MAX_SELECTED = 1000;
@@ -287,10 +287,8 @@ final class ListMedia extends ListRecords
     {
         $folders = [];
 
-        foreach ($this->folder === self::NONE ? [] : $this->trails() as $id => $trail) {
-            if ($this->parentOf($trail) === $this->folder) {
-                $folders[$this->folderUrl($id)] = $trail[$id];
-            }
+        foreach (FolderTree::inside($this->trails(), $this->folder) as $id => $name) {
+            $folders[$this->folderUrl($id)] = $name;
         }
 
         return $this->folder === null && $folders !== [] ? [...$folders, $this->folderUrl(self::NONE) => __('kami::admin.media.folders.none')] : $folders;

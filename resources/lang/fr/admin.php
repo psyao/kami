@@ -403,6 +403,16 @@ return [
             'images_only' => 'Images seulement.',
             'state' => 'Dans ce champ',
             'held' => 'Déjà ajouté',
+            'add_all' => 'Tout ajouter',
+            // Filled in the browser, with `:count` and `:max` (`kami.js`).
+            'add_all_messages' => [
+                'none' => 'Rien à ajouter : aucun des éléments affichés ne manque à ce champ.',
+                'too_many' => 'Rien n’a été ajouté : cela ferait :count éléments, et on peut en ajouter :max au plus à la fois. Ouvrez un dossier, cherchez ou filtrez pour en afficher moins.',
+            ],
+            'sort' => 'Trier par nom',
+            'undo' => 'Annuler',
+            'remove_selected' => 'Retirer de ce champ',
+            'deselect' => 'Tout désélectionner',
             // Filled in the browser, with `:name`, `:position` and `:count` (`kami.js`).
             'messages' => [
                 'count' => 'Éléments : :count',
@@ -412,6 +422,11 @@ return [
                 'remove' => 'Retirer :name',
                 'moved' => ':name est en position :position sur :count.',
                 'removed' => ':name est retiré de ce champ. Éléments : :count.',
+                'select' => 'Sélectionner :name',
+                'selected' => 'Sélection : :count',
+                'sorted' => 'Trié par nom. Éléments : :count.',
+                'removed_selected' => 'Retirés de ce champ : :removed. Éléments : :count.',
+                'undone' => 'Annulé. Éléments : :count.',
                 'unknown' => 'Élément absent de la bibliothèque',
             ],
         ],

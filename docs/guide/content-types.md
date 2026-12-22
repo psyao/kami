@@ -511,12 +511,15 @@ In the admin, a single Field is a list to pick from: editors search the library 
 
 A multiple Field, in an Entry's form or a [Block's](blocks.md), is a grid of its items in order, each with its thumbnail or icon, its name and its controls:
 
-- **Add from the library** opens the library in a modal, newest first, searched as above. The items ticked, 1,000 at most at once, go after those the Field holds, in the order the modal lists them. An item already in the Field is marked and cannot be ticked. `->images()` leaves documents out.
+- **Add from the library** opens the library in a modal, newest first, searched as above, with its [folders](media.md#folders-in-the-admin) and its filters. An open folder lists its own items, not those of its subfolders. Each item shows its folder, size and upload date. The items ticked, in several folders if need be, go after those the Field holds, in the order the modal lists them. An item already in the Field is marked and cannot be ticked. `->images()` leaves documents out.
+- **Add all**, in that modal, adds what the open folder, the search and the filters show, every page of it, with the items already ticked. It skips those the Field holds. An addition takes 1,000 items at most, those skipped not counted: beyond that nothing is added, and the modal says why.
 - **Upload**, under `kami.media.create`, takes up to 20 files at once. Those accepted go into the library, in no folder, and after the items the Field holds; those refused, a document under `->images()` included, are listed with their reason.
 - **Order.** Drag a thumbnail, press an arrow to move an item one place, or type its position. Each change is announced to screen readers, and the keyboard focus follows the item.
-- **Remove** takes an item out of the Field and leaves it in the library.
+- **Sort by name** puts the whole grid in the order of the names, `photo-2` before `photo-10`, whatever the database.
+- **Remove** takes an item out of the Field and leaves it in the library. To remove several at once, tick them, with <kbd>Shift</kbd> for a whole range, then press **Remove from this field**.
+- **Undo** takes back the last sort or removal of a selection, one step only, until the list changes again.
 
-Moving and removing happen in the browser and send nothing: the Entry changes when its form is saved. That works the same on shared hosting and on a server, and the ids travel as JSON, so PHP's `max_input_vars` does not limit them. A site declares nothing for the grid: the Field's code, storage and value are the same as before it.
+Moving, sorting and removing happen in the browser and send nothing: the Entry changes when its form is saved. That works the same on shared hosting and on a server, and the ids travel as JSON, so PHP's `max_input_vars` does not limit them. A gallery of hundreds of pictures opens in as many queries as one of two, and each thumbnail loads as it scrolls into view. After an import, no thumbnail exists yet and the first opening of such a gallery asks for hundreds of them: run `php artisan kami:media:warm --preset=admin-thumb` first ([Pre-generating Conversions](media.md#pre-generating-conversions)). A site declares nothing for the grid: the Field's code, storage and value are the same as before it.
 
 ### Taxonomies
 
