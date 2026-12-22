@@ -19,6 +19,7 @@ use Throwable;
  * @method static mixed remember(string $key, \DateTimeInterface|\DateInterval|int $ttl, \Closure $callback)
  * @method static Form form(string $handle)
  * @method static list<MenuLink> menu(string $handle)
+ * @method static string|null archiveUrl(string $type, ?string $locale = null)
  * @method static void withoutPageCache()
  * @method static void flushCache()
  * @method static list<string> sitemapUrls()

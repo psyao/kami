@@ -142,6 +142,19 @@ final class Kami
         return resolve(BuildMenu::class)->handle($handle);
     }
 
+    /**
+     * The absolute URL of a type's Archive, named by class or handle, in a Locale, the current one by default; `null` when the type has no Archive or the Site no such Locale.
+     *
+     * @throws InvalidArgumentException For a type not declared.
+     */
+    public function archiveUrl(string $type, ?string $locale = null): ?string
+    {
+        $declared = resolve(ContentTypes::class)->find($type) ?? throw new InvalidArgumentException("No Content Type [{$type}] is listed under kami.types.");
+        $site = Site::current();
+
+        return $declared->hasArchive() ? ResolvePageMeta::archiveUrls($site, $declared)[$locale ?? $site->currentLocale()] ?? null : null;
+    }
+
     /** Keeps the current response out of the page cache, as for a page showing the time of day. */
     public function withoutPageCache(): void
     {

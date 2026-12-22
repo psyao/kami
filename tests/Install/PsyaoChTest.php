@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Psyao\Kami\Tests\Install\PsyaoCh;
 
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Contracts\View\View as ViewContract;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\View;
 use Psyao\Kami\Content\Actions\SaveEntry;
@@ -33,6 +35,12 @@ final class Home extends Singleton
     public function fields(): array
     {
         return [RichText::make('body')];
+    }
+
+    #[\Override]
+    public function render(Entry $entry): ViewContract
+    {
+        return view('kami.home', ['entry' => $entry, 'latest' => Entry::query()->ofType(Post::class)->newestFirst()->limit(10)->get()]);
     }
 }
 
@@ -125,9 +133,11 @@ function installPsyaoCh(): void
         BLADE;
     $listing = '@foreach ($entries as $post)<a href="{{ $post->url() }}">{{ $post->title }}</a>@endforeach <x-kami::pagination :paginator="$entries" />';
     $views = [
-        'home' => '<h1>{{ $entry->title }}</h1>{{ $entry->body }}',
+        'home' => '<h1>{{ $entry->title }}</h1>{{ $entry->body }}@foreach ($latest as $post)<a href="{{ $post->url() }}">{{ $post->title }}</a>@endforeach<a href="{{ \Psyao\Kami\Facades\Kami::archiveUrl(\'post\') }}">Tous les articles</a>',
         'page' => '<x-kami::breadcrumb :entry="$entry" /><h1>{{ $entry->title }}</h1>{{ $entry->body }}',
-        'post' => '<article><h1>{{ $entry->title }}</h1>{{ $entry->body }}@foreach ($entry->categories->concat($entry->tags) as $term)<a href="{{ $term->url() }}">{{ $term->title }}</a>@endforeach</article>',
+        'post' => '<article><h1>{{ $entry->title }}</h1>{{ $entry->body }}@foreach ($entry->categories->concat($entry->tags) as $term)<a href="{{ $term->url() }}">{{ $term->title }}</a>@endforeach</article>'
+            . '@if ($previous = $entry->previousEntry())<a href="{{ $previous->url() }}" rel="prev">{{ $previous->title }}</a>@endif'
+            . '@if ($next = $entry->nextEntry())<a href="{{ $next->url() }}" rel="next">{{ $next->title }}</a>@endif',
         'post-archive' => '<h1>Articles</h1>' . $listing,
         'category' => '<h1>{{ $term->title }}</h1>' . $listing,
         'tag' => '<h1>{{ $term->title }}</h1>' . $listing,
@@ -292,4 +302,49 @@ it('declares psyao.ch, and answers its home, Archive, cursor page, Term Archives
         ->and($answer('/blog/'))->toBe([301, '/articles'])
         ->and($answer('/nowhere/'))->toBe([404, null])
         ->and($answer('/'))->toBe([200, null]);
+});
+
+it('shows the latest Posts on the home, the neighbours on a Post, and finds a Term by its slug, in a constant number of queries', function (): void {
+    installPsyaoCh();
+    $this->travelTo('2026-11-01 10:00:00');
+    $save = resolve(SaveEntry::class);
+    $save->handle(Home::class, ['title' => 'Accueil', 'status' => 'published'], Entry::query()->withUnpublished()->ofType(Home::class)->sole());
+    $post = fn (string $title, string $date, string $status = 'published'): Entry => $save->handle(Post::class, ['title' => $title, 'status' => $status, 'published_at' => $date, 'body' => document(paragraph($title))]);
+    $save->handle(Tag::class, ['title' => 'PHP', 'status' => 'published']);
+    $save->handle(Tag::class, ['title' => 'Brouillon', 'status' => 'draft']);
+    $tagUrl = fn (string $slug): ?string => Entry::query()->ofType(Tag::class)->whereSlug($slug)->first()?->url();
+    /** @return array{string, int} The page, and the queries it took. */
+    $page = function (string $path): array {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $html = (string) $this->get($path)->assertOk()->getContent();
+        DB::disableQueryLog();
+
+        return [$html, count(DB::getQueryLog())];
+    };
+
+    // Two of the same moment, saved in the reverse of their titles.
+    $post('Avant', '2026-10-01 10:00:00');
+    $post('Jumeau B', '2026-10-02 10:00:00');
+    $post('Jumeau A', '2026-10-02 10:00:00');
+    $post('Après', '2026-10-03 10:00:00');
+    $post('Caché', '2026-10-02 11:00:00', 'draft');
+
+    [$home, $homeQueries] = $page('/');
+    [$twin, $twinQueries] = $page('/articles/jumeau-a');
+    expect($home)->toMatch('~>Après</a>.*>Jumeau A</a>.*>Jumeau B</a>.*>Avant</a>.*<a href="https://www.psyao.ch/articles">Tous les articles</a>~s')->not->toContain('Caché')
+        ->and($twin)->toContain('<a href="https://www.psyao.ch/articles/jumeau-b" rel="prev">Jumeau B</a>', '<a href="https://www.psyao.ch/articles/apres" rel="next">Après</a>')
+        ->and($page('/articles/jumeau-b')[0])->toContain('rel="prev">Avant</a>', 'rel="next">Jumeau A</a>')
+        ->and($page('/articles/avant')[0])->not->toContain('rel="prev"')
+        ->and($page('/articles/apres')[0])->not->toContain('rel="next"');
+
+    foreach (range(1, 12) as $n) {
+        $post("Mix {$n}", "2026-09-{$n} 10:00:00");
+    }
+
+    [$home, $queries] = $page('/');
+    expect($queries)->toBe($homeQueries)
+        ->and(substr_count($home, 'https://www.psyao.ch/articles/'))->toBe(10)
+        ->and($page('/articles/jumeau-a')[1])->toBe($twinQueries)
+        ->and([$tagUrl('php'), $tagUrl('brouillon'), $tagUrl('inconnu')])->toBe(['https://www.psyao.ch/tag/php', null, null]);
 });

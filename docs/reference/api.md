@@ -230,13 +230,17 @@ One content item in all its Locales, read in the current Locale; only visible En
 - `public function fallbackLocale(string $field): ?string`: The Locale a Translatable Field's value came from when it fell back to the default Locale, so a view can add `lang`; `null` otherwise.
 - `protected function inLocale(Illuminate\Database\Eloquent\Builder $query, string $locale): void`: Entries visible in a Locale, read in that Locale; with `withUnpublished()`, Entries with a Translation there.
 - `public function langAttribute(string $field): Illuminate\Support\HtmlString`: ` lang="xx"` when a Field's value fell back to a Locale other than the page's, for the element that prints it; empty otherwise (ADR 0013).
+- `protected function newestFirst(Illuminate\Database\Eloquent\Builder $query): void`: Newest first, by the publication date in the Locale read, as an Archive lists them; Entries of the same moment by id, the last created first.
+- `public function nextEntry(): ?Psyao\Kami\Content\Entry`: The visible Entry of its type published just after it, read as `previousEntry()`; `null` for the newest one.
 - `protected function ofType(Illuminate\Database\Eloquent\Builder $query, string $type): void`: Entries of one Content Type, named by class or handle.
 - `protected function orderByField(Illuminate\Database\Eloquent\Builder $query, string $field, string $direction = 'asc'): void`: Entries ordered on a `->sortable()` Field, after `ofType()`, read as `whereField()` reads it.
 - `protected function ordered(Illuminate\Database\Eloquent\Builder $query): void`: In the order editors chose; Entries sharing a Position in creation order, a ULID sorting by time.
 - `public function parent(): Illuminate\Database\Eloquent\Relations\BelongsTo`: Its Parent on a hierarchical type, visible in the Locale it is read in; `null` at the root. `with('parent')` loads a list's at once.
+- `public function previousEntry(): ?Psyao\Kami\Content\Entry`: The visible Entry of its type published just before it, in `newestFirst()`'s order and the Locale it is read in, one under a hidden ancestor skipped; `null` for the oldest one, and for one with no publication date.
 - `public function summary(): ?string`: Its type's `summary()`: the page's description when it has no Meta description. `$entry->summary`, with no call, reads a Field of that name.
 - `public function url(?string $locale = NULL): ?string`: The absolute URL of the Entry in a Locale, the one it is read in by default; `null` when it or one of its ancestors is not visible there, or its type has no URL.
 - `protected function whereField(Illuminate\Database\Eloquent\Builder $query, string $field, mixed $operator, mixed $value = NULL): void`: Entries whose `->filterable()` Field matches, after `ofType()`, taking an operator and a value as `where()` does.
+- `protected function whereSlug(Illuminate\Database\Eloquent\Builder $query, string $slug): void`: Entries whose slug it is in the Locale read, matched as an address is: in lowercase, accents told apart.
 - `protected function withUnpublished(Illuminate\Database\Eloquent\Builder $query): void`: Drafts and Scheduled Entries too; not the Trash, which `withTrashed()` lifts.
 
 ## `Psyao\Kami\Content\Fields\Boolean`
@@ -587,6 +591,7 @@ What one Import run did, as `Import::finish()` returns it.
 
 What a site calls on Kami through the `Kami` facade.
 
+- `public function archiveUrl(string $type, ?string $locale = NULL): ?string`: The absolute URL of a type's Archive, named by class or handle, in a Locale, the current one by default; `null` when the type has no Archive or the Site no such Locale.
 - `public function flushCache(): void`: Makes every cached page and fragment stale, after a change Kami cannot see, such as the host application's data.
 - `public function form(string $handle): Psyao\Kami\Forms\Form`: A Form listed under `kami.forms`, by handle, for its view: `Kami::form('contact')->sent()`.
 - `public function menu(string $handle): array`: A Menu declared under `kami.menus`, as the links visible in the current Locale, with the current page and its Trail marked (ADR 0025): for a site's own markup when `<x-kami::menu>` does not fit.

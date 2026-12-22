@@ -94,9 +94,17 @@ A Redirect holds one exact address. A pattern, such as every `/page/{n}`, stays 
 
 <!-- kami:example -->
 ```php
+use App\Content\Article;
 use Illuminate\Support\Facades\Route;
+use Psyao\Kami\Content\Entry;
+use Psyao\Kami\Facades\Kami;
 
-Route::get('/page/{n}', fn () => redirect('/articles', 301))->whereNumber('n');
+Route::get('/page/{n}', fn () => redirect(Kami::archiveUrl(Article::class), 301))->whereNumber('n');
+
+// A pattern naming an Entry: 404 when no visible one has the slug.
+Route::get('/news/{slug}/page/{n}', fn (string $slug) => redirect(
+    Entry::query()->ofType(Article::class)->whereSlug($slug)->first()?->url() ?? abort(404), 301,
+))->whereNumber('n');
 ```
 
 Your routes always win over Kami's fallback route, which answers every address left.
