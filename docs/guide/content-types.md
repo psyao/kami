@@ -507,7 +507,7 @@ A Media item an Entry links cannot be deleted, even while the Entry is in the Tr
 
 It is Shared by default and takes `->translatable()`, `->required()` and conditions as a relation does, under the same rules at the first read of the declarations.
 
-In the admin, a single Field is a list to pick from: editors search the library by name and by alt text in any Locale, each item shown with its thumbnail, its own file for an SVG, or an icon for a document. Editors holding `kami.media.create` also upload a file from it: it goes through `SaveMedia`, up to the [upload limit](media.md#the-library-in-the-admin), and is picked.
+In the admin, a single Field is a list to pick from: editors search the library by name and by alt text in any Locale, each item shown with its thumbnail, its own file for an SVG, or an icon for a document. Under its name come its [folder](media.md#media-folders), its size and its upload date, in the Site's time zone, so two items of one name can be told apart; [the library's guide](media.md#items-with-the-same-name) says how. Editors holding `kami.media.create` also upload a file from it: it goes through `SaveMedia`, up to the [upload limit](media.md#the-library-in-the-admin), and is picked.
 
 A multiple Field, in an Entry's form or a [Block's](blocks.md), is a grid of its items in order, each with its thumbnail or icon, its name and its controls:
 

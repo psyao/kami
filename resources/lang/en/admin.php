@@ -230,6 +230,7 @@ return [
         'empty_link' => 'A link has no text.',
         'alt_title' => 'Images without alt text',
         'alt_body' => 'Screen readers say nothing of them: describe them under Media, or mark them decorative.',
+        'alt_more' => 'and :count more',
     ],
 
     'menus' => [

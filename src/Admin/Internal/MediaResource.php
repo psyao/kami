@@ -31,6 +31,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Number;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportFileUploads\FileUploadConfiguration;
 use Psyao\Kami\Admin\Internal\MediaResource\EditMedia;
@@ -250,7 +251,7 @@ final class MediaResource extends FilamentResource
     }
 
     /**
-     * A single Media Field's input: searched on the server by name and alt text in any Locale, each option its thumbnail and name.
+     * A single Media Field's input: searched on the server by name and alt text in any Locale, each option its thumbnail, its name and its `details()`.
      * Under `kami.media.create`, a file uploaded from it goes through `SaveMedia` and is picked.
      */
     public static function picker(MediaField $field): SelectInput
@@ -260,12 +261,12 @@ final class MediaResource extends FilamentResource
 
         return SelectInput::make($field->handle)
             ->searchable()
-            // Every name is escaped in `options()`.
+            // Every name, a folder's included, is escaped in `options()`.
             ->allowHtml()
             // A Social image is read as JPEG or PNG by link previews: an SVG, which has no Conversion, would be skipped on the page (#404).
             ->getSearchResultsUsing(fn (string $search): array => self::options(self::matching($field->linkable(), $search)->when($social, fn (Builder $query) => $query->where('mime', '!=', 'image/svg+xml'))
-                ->orderBy('name')->limit(50)->get()))
-            ->getOptionLabelUsing(fn (string $value): ?string => self::options(Media::query()->whereKey($value)->get())[$value] ?? null)
+                ->orderBy('name')->orderBy('id')->limit(50)->get()))
+            ->getOptionLabelUsing(fn (string $value): ?string => self::options(Media::query()->whereKey($value)->get(), timed: true)[$value] ?? null)
             ->createOptionForm([
                 FileUpload::make('file')
                     ->label(__('kami::admin.media.picker.file'))
@@ -414,21 +415,69 @@ final class MediaResource extends FilamentResource
     }
 
     /**
-     * Each Media item's preview, decorative beside its name (WCAG 1.1.1), or a document icon for a document, which has none.
+     * What tells items of one name apart, by id: "Events / Spring · 1.2 MB · Dec 3, 2026", in the admin's language and the Site's time zone.
+     *
+     * Those that would still read the same, name included, add their time, then the end of their id for files saved in the same second. One query
+     * for the folders, whatever the number of items. Plain text: the caller escapes it.
+     *
+     * @param  iterable<Media>  $media  Those shown together.
+     * @param  bool  $timed  Always with the time, for an item shown alone, with no other to be compared with.
+     * @return array<string, string>
+     */
+    public static function details(iterable $media, bool $timed = false): array
+    {
+        $media = [...$media];
+
+        if ($media === []) {
+            return [];
+        }
+
+        $site = Site::current();
+        $folders = FolderTree::paths($site->handle);
+        $line = fn (Media $item, string $format): string => implode(' · ', array_filter([
+            $folders === [] ? null : $folders[$item->folder_id ?? ''] ?? (string) __('kami::admin.media.folders.none'),
+            (string) Number::fileSize($item->size, 1),
+            $item->created_at?->setTimezone($site->timezone)->isoFormat($format),
+        ], filled(...)));
+        $lines = [];
+
+        foreach ($media as $item) {
+            $lines[$item->id] = $line($item, $timed ? 'll LTS' : 'll');
+        }
+
+        foreach (['time', 'id'] as $added) {
+            $shown = array_map(fn (Media $item): string => "{$item->name}|{$lines[$item->id]}", $media);
+            $counts = array_count_values($shown);
+
+            foreach ($media as $index => $item) {
+                if ($counts[$shown[$index]] > 1) {
+                    $lines[$item->id] = $added === 'time' ? $line($item, 'll LTS') : $lines[$item->id] . ' · …' . Str::upper(substr($item->id, -4));
+                }
+            }
+        }
+
+        return $lines;
+    }
+
+    /**
+     * Each Media item's preview, decorative beside its name (WCAG 1.1.1), or a document icon for a document, which has none; then its name over its `details()`.
      *
      * @param  iterable<Media>  $media
      * @return array<string, string>
      */
-    private static function options(iterable $media): array
+    private static function options(iterable $media, bool $timed = false): array
     {
         $options = [];
+        $details = self::details($media, $timed);
 
         foreach ($media as $item) {
             $thumbnail = self::preview($item);
             $preview = $thumbnail === null
                 ? (string) generate_icon_html(Heroicon::OutlinedDocument)?->toHtml()
-                : '<img src="' . e($thumbnail) . '" alt="" width="32" height="32" style="object-fit: cover; border-radius: 0.25rem">';
-            $options[$item->id] = '<span style="display: flex; align-items: center; gap: 0.5rem">' . $preview . e($item->name) . '</span>';
+                : '<img src="' . e($thumbnail) . '" alt="">';
+            // The comma is for assistive technology: Filament names the option after its text, in which the two lines would run together.
+            $options[$item->id] = '<span class="kami-admin-media-option">' . $preview . '<span>' . e($item->name) . '<span class="fi-sr-only">, </span>'
+                . '<span class="kami-admin-media-details">' . e($details[$item->id]) . '</span></span></span>';
         }
 
         return $options;

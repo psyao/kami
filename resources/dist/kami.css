@@ -114,6 +114,33 @@
     gap: 0.5rem;
 }
 
+/* An option of a single Media Field's picker: its preview beside its name, over its folder, size and date. */
+.kami-admin-media-option {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    overflow-wrap: anywhere;
+
+    & img,
+    & svg {
+        flex-shrink: 0;
+    }
+
+    & img {
+        width: 2rem;
+        height: 2rem;
+        object-fit: cover;
+        border-radius: 0.25rem;
+    }
+}
+
+.kami-admin-media-details {
+    display: block;
+    color: var(--color-gray-600);
+    font-size: 0.75rem;
+    line-height: 1rem;
+}
+
 /* A multiple Media Field's grid (`MediaGrid`): the thumbnail drags, the controls under it do the same without dragging (WCAG 2.5.7). */
 .kami-admin-media-grid {
     display: grid;
@@ -221,6 +248,7 @@
         background-color: rgb(255 255 255 / 0.05);
     }
 
+    & .kami-admin-media-details,
     & .kami-admin-media-grid-count {
         color: var(--color-gray-400);
     }

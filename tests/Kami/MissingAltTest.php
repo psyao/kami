@@ -92,6 +92,21 @@ it('warns, without stopping the save, of the images a published or scheduled Tra
     'saved while published' => ['published', fn ($page) => $page->call('save')],
 ]);
 
+it('names the first 10 images only, then how many more', function (int $images, string $locale, ?string $more) {
+    app()->setLocale($locale);
+    $names = array_map(fn (int $number): string => sprintf('photo-%02d', $number), range(1, $images));
+    $gallery = array_map(fn (string $name): string => resolve(SaveMedia::class)->handle(uploadedFixture('pixel.png', "{$name}.png"))->id, $names);
+    $project = resolve(SaveEntry::class)->handle(Project::class, ['title' => 'Kami', 'status' => 'published', 'gallery' => $gallery]);
+
+    entriesPage(EditEntry::class, parameters: ['record' => $project->id], type: 'project')->call('save')
+        ->assertNotified(missingAltWarning(...array_slice($names, 0, 10), ...($more === null ? [] : [$more])));
+})->with([
+    'exactly 10' => [10, 'en', null],
+    '11' => [11, 'en', 'and 1 more'],
+    '11 in French' => [11, 'fr', 'et 1 autre'],
+    '12 in French' => [12, 'fr', 'et 2 autres'],
+]);
+
 it('warns of a Social image without alt text, which the page\'s card describes it with', function () {
     $pixel = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'));
     $article = resolve(SaveEntry::class)->handle(Article::class, ['title' => 'Bonjour', 'author' => 'Ada', 'status' => 'published', 'seo_image' => $pixel->id], locale: 'fr');

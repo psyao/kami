@@ -230,6 +230,7 @@ return [
         'empty_link' => 'Un lien n’a pas de texte.',
         'alt_title' => 'Images sans texte alternatif',
         'alt_body' => 'Les lecteurs d’écran n’en disent rien : décrivez-les sous Médias, ou marquez-les comme décoratives.',
+        'alt_more' => '{1} et :count autre|[2,*] et :count autres',
     ],
 
     'menus' => [
