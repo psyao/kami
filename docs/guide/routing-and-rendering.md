@@ -36,6 +36,8 @@ It also answers `POST /kami/forms/{handle}`, named `kami.form`, where each [Form
 
 Each Entry has a Path: its type's Prefix, then its slug, as `articles/hello-world`. On a [hierarchical type](content-types.md#hierarchical-types), its ancestors' slugs in the same Locale come between, as `bloc-note/symfony/installation`; a child has no Path in a Locale where one of its ancestors has no slug yet, and gets one once it has. It is stored lowercase, without leading or trailing slash, and holds at most 500 characters, ancestors' slugs included: a save that would make one longer fails on the slug, or on the Parent for a move. A request is matched to it with one indexed read, byte for byte on every engine: `/café` and `/cafe` are two addresses.
 
+A live address sent with a trailing slash, as `/articles/hello-world/`, answers one 301 to the address without it, on the Site's URL, its query string kept. That goes for an Entry, an Archive, a Term Archive, a Feed and a Locale's home; `/` stays as it is. A [Redirect](redirects.md)'s source answers the same with or without the slash, in one step, and so does an address that answers 404 or 410. Your web server needs no trailing-slash rule, on shared hosting or on a server: Laravel's own, in `public/.htaccess`, adds a second 301 before a Redirect's.
+
 The default Locale's Paths start at the root; another Locale's sit under its code, as `/en/articles/hello-world`. See [Multilingual](multilingual.md).
 
 A [Singleton](content-types.md#singletons)'s Path is its Prefix, and a [type with no URL](content-types.md#types-with-no-url) has none.

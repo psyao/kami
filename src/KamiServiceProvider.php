@@ -51,6 +51,7 @@ use Psyao\Kami\Routing\Internal\BenchCommand;
 use Psyao\Kami\Routing\Internal\CachePages;
 use Psyao\Kami\Routing\Internal\ClearCacheCommand;
 use Psyao\Kami\Routing\Internal\PageCache;
+use Psyao\Kami\Routing\Internal\RedirectTrailingSlash;
 use Psyao\Kami\Scheduling\Internal\Tick;
 use Psyao\Kami\Scheduling\Internal\TickCommand;
 use Psyao\Kami\Scheduling\Internal\TickOnVisit;
@@ -112,7 +113,7 @@ final class KamiServiceProvider extends PackageServiceProvider
 
         // Names only, inert until the host calls `Kami::routes()` or adds the alias to its panel; declared here, not with the route, because `route:cache` stores neither.
         $router = $this->app->make(Router::class);
-        $router->middlewareGroup('kami', [TickOnVisit::class, CachePages::class, FrontSecurityHeaders::class, ResolveLocale::class]);
+        $router->middlewareGroup('kami', [TickOnVisit::class, CachePages::class, FrontSecurityHeaders::class, ResolveLocale::class, RedirectTrailingSlash::class]);
         $router->aliasMiddleware('kami.security-headers', SecurityHeaders::class);
 
         // Every public write action dispatches one of these after commit (ADR 0029); `EntrySaved` comes with each `EntryPublished` and `EntryUnpublished`.

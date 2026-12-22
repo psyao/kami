@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Psyao\Kami\Tests\Install\PsyaoCh;
 
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\View;
@@ -273,4 +275,21 @@ it('declares psyao.ch, and answers its home, Archive, cursor page, Term Archives
     $this->get('/?feed=rss2')->assertMovedPermanently()->assertHeader('Location', '/feed');
     $this->get('/blog')->assertMovedPermanently()->assertHeader('Location', '/articles');
     $this->get('/?attachment_id=12')->assertGone();
+
+    // WordPress's addresses end with a slash, which the test client trims: these go through the kernel (#710).
+    $answer = function (string $uri): array {
+        $response = app(HttpKernel::class)->handle(Request::create("https://www.psyao.ch{$uri}"));
+
+        return [$response->getStatusCode(), $response->headers->get('Location')];
+    };
+
+    foreach (['/tag/php', '/category/music/electro', '/bloc-note', '/bloc-note/symfony/installation', '/articles', '/articles/sprite-css-avec-spriteme', '/feed', '/articles/feed'] as $path) {
+        expect($answer("{$path}/"))->toBe([301, "https://www.psyao.ch{$path}"])
+            ->and($answer($path))->toBe([200, null]);
+    }
+
+    expect($answer('/2010/03/14/sprite-css_avec-spriteme/'))->toBe([301, 'https://www.psyao.ch/articles/sprite-css-avec-spriteme'])
+        ->and($answer('/blog/'))->toBe([301, '/articles'])
+        ->and($answer('/nowhere/'))->toBe([404, null])
+        ->and($answer('/'))->toBe([200, null]);
 });
