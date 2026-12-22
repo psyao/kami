@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.5](https://github.com/psyao/kami/compare/v0.10.4...v0.10.5) (2026-12-22)
+
+
+### Features
+
+* list Entries by publication date, find one by slug, and link an Archive ([#711](https://github.com/psyao/kami/issues/711)) ([#714](https://github.com/psyao/kami/issues/714)) ([d1cdbb9](https://github.com/psyao/kami/commit/d1cdbb92026c9bfc5ebe44a4cb098b9807d19d7f))
+
+
+### Bug Fixes
+
+* answer one 301 to a live address sent with a trailing slash ([#712](https://github.com/psyao/kami/issues/712)) ([2870759](https://github.com/psyao/kami/commit/2870759b314fe10bc0d6cfafc3fcb219707b4f5e))
+
 ## [0.10.4](https://github.com/psyao/kami/compare/v0.10.3...v0.10.4) (2026-12-22)
 
 
