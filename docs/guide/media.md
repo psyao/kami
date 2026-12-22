@@ -161,7 +161,7 @@ It refuses while any Entry uses the item through a [Media Field](content-types.m
 
 ## The library in the admin
 
-The admin's **Media** page lists the library, newest first, with a thumbnail of each raster image, or an SVG's own file, its name, type, size and alt text state: **Described**, **Missing** (an image, not decorative, with no alt text in the default Locale), **Decorative**, or **Not needed** for a document. A filter narrows it to images or documents. Opening it takes `kami.media.view` ([Users and roles](users-and-roles.md#permissions)).
+The admin's **Media** page lists the whole library, whatever the folder, newest first, with a thumbnail of each raster image, or an SVG's own file, its name, type, size and alt text state: **Described**, **Missing** (an image, not decorative, with no alt text in the default Locale), **Decorative**, or **Not needed** for a document. A filter narrows it to images or documents. Opening it takes `kami.media.view` ([Users and roles](users-and-roles.md#permissions)).
 
 **Upload** takes up to 20 files at once, dropped onto the form or picked from the computer, under `kami.media.create`. Each one goes through `SaveMedia`: the files it accepts are saved, and those it refuses are listed with their reason in a message kept until dismissed, without costing the others. Twenty files per upload keeps the request within shared hosting's time limit, as each image is decoded in full to read its dimensions.
 
@@ -178,11 +178,21 @@ Each image's `admin-thumb` Conversion is generated once the upload's response is
 
 A filter, **Alt text missing**, narrows the list to the images [missing their alt text](#alt-text-caption-and-credit).
 
-The list searches by name. The admin's global search finds Media items by name, or by alt text in any Locale, under `kami.media.view`: a result opens the edit page under `kami.media.update`, and the list searched for its name otherwise.
+The list searches by name, in the whole library or in the open folder. The admin's global search finds Media items by name, or by alt text in any Locale, under `kami.media.view`: a result opens the edit page under `kami.media.update`, and the list searched for its name otherwise.
+
+### Folders in the admin
+
+Links above the list open the [Media Folders](#media-folders), each at an address of its own, `/admin/media?folder={id}`. An open folder shows its path as linked breadcrumbs, its subfolders, and its own Media, not those of its subfolders; the filters, the search and the order work inside it. **No folder** lists the Media in none.
+
+- **New folder** creates one inside the open folder, or at the top level, under `kami.media.create`. **Upload** files each item in the open folder.
+- **Folder actions** rename, move or delete the open folder, the first two under `kami.media.update`, the last under `kami.media.delete`. A folder moves with everything in it, and is deleted only when empty. A refusal shows its reason.
+- **Move to a folder** files the selected Media, up to 1,000 at once across pages, in another folder or in none, under `kami.media.update`. They move in one write, by id, within shared hosting's limits as on a server, and make one new [Content version](page-cache.md#when-pages-go-stale), however many they are. It dispatches no event ([Reacting to Media](#reacting-to-media)).
+
+No address changes when a Media item or a folder moves.
 
 ### Editing in the admin
 
-Opening a row edits the Media item, under `kami.media.update`. The page edits the alt text and caption of one Locale, with the same Locale switcher as an Entry's edit page: the default Locale at `/admin/media/{id}/edit`, another at `/admin/media/{id}/edit/fr`. Each Locale shows its own values only, never the default Locale's fallback. The credit and **Decorative** are shared by every Locale.
+Opening a row edits the Media item, under `kami.media.update`. The page edits the alt text and caption of one Locale, with the same Locale switcher as an Entry's edit page: the default Locale at `/admin/media/{id}/edit`, another at `/admin/media/{id}/edit/fr`. Each Locale shows its own values only, never the default Locale's fallback. The credit, **Decorative** and the [folder](#media-folders) are shared by every Locale.
 
 Saving an image in the default Locale requires its alt text, unless it is marked decorative: describing images is part of the job. Other Locales, documents and uploads never require it.
 
@@ -398,4 +408,4 @@ The `media` key of `config/kami.php`. A key of `media` the site leaves out keeps
 
 `SaveMedia` dispatches `Psyao\Kami\Media\Events\MediaSaved` once its write is committed, with `media` (as saved), `locale` (the Locale written), `created` and `actor`, like the [Content events](publishing.md#reacting-to-content). `DeleteMedia` dispatches `Psyao\Kami\Media\Events\MediaDeleted` once its deletion is committed, with `mediaId`, `site` and `actor`: the row is gone, so it carries values only.
 
-`SaveMediaFolder` dispatches `MediaFolderSaved`, with `folder` (as saved), `created` and `actor`, and `DeleteMediaFolder` dispatches `MediaFolderDeleted`, with `folderId`, `site` and `actor`. A save that changes nothing dispatches nothing. Filing an item dispatches its own `MediaSaved`.
+`SaveMediaFolder` dispatches `MediaFolderSaved`, with `folder` (as saved), `created` and `actor`, and `DeleteMediaFolder` dispatches `MediaFolderDeleted`, with `folderId`, `site` and `actor`. A save that changes nothing dispatches nothing. Filing an item through `SaveMedia`, or from its edit page, dispatches its own `MediaSaved`. Moving a selection in the admin's library dispatches nothing, though it makes a new Content version: code that needs each item's folder reads it from `folder_id`.

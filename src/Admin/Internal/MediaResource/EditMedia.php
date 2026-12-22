@@ -26,7 +26,7 @@ use Psyao\Kami\Media\Media;
 use Psyao\Kami\Sites\Internal\Site;
 
 /**
- * Edits a Media item's alt text and caption in one Locale, the URL's, as an Entry's Translation is edited; its credit and `decorative` are shared. Replace changes its file.
+ * Edits a Media item's alt text and caption in one Locale, the URL's, as an Entry's Translation is edited; its credit, `decorative` and Media Folder are shared. Replace changes its file.
  *
  * @internal
  */
@@ -38,6 +38,10 @@ final class EditMedia extends EditRecord
     /** The Locale whose alt text and caption are edited. */
     #[Locked]
     public string $locale;
+
+    /** The folder the form was filled with, so a save changes it only when the editor did. */
+    #[Locked]
+    public ?string $filledFolder = null;
 
     public function mount(int | string $record, ?string $locale = null): void
     {
@@ -67,13 +71,22 @@ final class EditMedia extends EditRecord
     {
         $media = $this->getRecord();
         $translation = $media->translations->firstWhere('locale', $this->locale);
+        $this->filledFolder = $media->folder_id;
 
-        return ['alt' => $translation?->alt, 'caption' => $translation?->caption, 'credit' => $media->credit, 'decorative' => $media->isDecorative()];
+        return ['alt' => $translation?->alt, 'caption' => $translation?->caption, 'credit' => $media->credit, 'decorative' => $media->isDecorative(), 'folder' => $media->folder_id];
     }
 
     protected function handleRecordUpdate(Model $record, array $data): Media
     {
-        return resolve(SaveMedia::class)->handle(null, $data, media: $this->getRecord(), locale: $this->locale, actor: Filament::auth()->user());
+        // Left as it was filled, it is not written: the item may have been moved from the library since.
+        if (($data['folder'] ?? null) === $this->filledFolder) {
+            unset($data['folder']);
+        }
+
+        $saved = resolve(SaveMedia::class)->handle(null, $data, media: $this->getRecord(), locale: $this->locale, actor: Filament::auth()->user());
+        $this->refreshFormData(['folder']);
+
+        return $saved;
     }
 
     protected function getHeaderActions(): array
@@ -113,7 +126,7 @@ final class EditMedia extends EditRecord
                 try {
                     $this->record = resolve(SaveMedia::class)->handle($file instanceof UploadedFile ? $file : null, media: $this->getRecord(), actor: Filament::auth()->user());
                 } catch (ValidationException $exception) {
-                    MediaResource::refuseUpload($exception);
+                    MediaResource::refuse($exception);
                 }
 
                 MediaResource::thumbnailsAfterResponse([$this->getRecord()]);

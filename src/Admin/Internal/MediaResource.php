@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Psyao\Kami\Admin\Internal;
 
+use Closure;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
@@ -41,6 +42,7 @@ use Psyao\Kami\Content\SiteSettings;
 use Psyao\Kami\Media\Actions\SaveMedia;
 use Psyao\Kami\Media\ImagePreset;
 use Psyao\Kami\Media\Internal\Conversion;
+use Psyao\Kami\Media\Internal\FolderTree;
 use Psyao\Kami\Media\Internal\ImagePresets;
 use Psyao\Kami\Media\Media;
 use Psyao\Kami\Sites\Internal\Site;
@@ -112,7 +114,7 @@ final class MediaResource extends FilamentResource
     }
 
     /**
-     * Alt text and caption in the Locale edited, with its `lang` (WCAG 3.1.2); credit and `decorative` shared. Alt text is required
+     * Alt text and caption in the Locale edited, with its `lang` (WCAG 3.1.2); credit, `decorative` and the Media Folder shared. Alt text is required
      * only here, on an image's default Locale, unless it is decorative: an upload or an import may leave it missing (ADR 0017).
      */
     public static function form(Schema $schema): Schema
@@ -144,11 +146,25 @@ final class MediaResource extends FilamentResource
                 ->live(),
             Textarea::make('caption')->label(__('kami::admin.media.fields.caption'))->extraInputAttributes($lang)->rows(2),
             TextInput::make('credit')->label(__('kami::admin.media.fields.credit'))->maxLength(255),
+            self::folderInput('folder', fn (): array => FolderTree::paths($site->handle))
+                ->label(__('kami::admin.media.fields.folder'))
+                ->placeholder(__('kami::admin.media.folders.none')),
             TextEntry::make('used_by')
                 ->label(__('kami::admin.media.used_by.label'))
                 ->state(fn (Media $record): HtmlString => self::usedBy($record))
                 ->prose(),
         ]);
+    }
+
+    /**
+     * A list of folders by path, searched as one types.
+     *
+     * @param  Closure(): array<string, string>  $paths
+     */
+    public static function folderInput(string $name, Closure $paths): SelectInput
+    {
+        // Filament draws the first 50 options without a word on the others: a Site holds hundreds of folders at most.
+        return SelectInput::make($name)->options($paths)->searchable()->optionsLimit(1000);
     }
 
     /**
@@ -264,7 +280,7 @@ final class MediaResource extends FilamentResource
                 try {
                     $media = resolve(SaveMedia::class)->handle($file instanceof UploadedFile ? $file : null, actor: Filament::auth()->user());
                 } catch (ValidationException $exception) {
-                    self::refuseUpload($exception);
+                    self::refuse($exception);
                 }
 
                 self::thumbnailsAfterResponse([$media]);
@@ -274,13 +290,13 @@ final class MediaResource extends FilamentResource
     }
 
     /**
-     * Shows `SaveMedia`'s refusal on the `file` input of the action open, the picker's or Replace file's.
+     * Shows a core action's refusal, whatever its key, on the one input of the action open: a file, a folder's name, or where to move.
      *
      * ponytail: Filament's internal state path of an action opened first, as `EntryResource::withQuickCreate()`; V1 lifts all three.
      */
-    public static function refuseUpload(ValidationException $exception): never
+    public static function refuse(ValidationException $exception, string $input = 'file'): never
     {
-        throw ValidationException::withMessages(['mountedActions.0.data.file' => Arr::flatten($exception->errors())]);
+        throw ValidationException::withMessages(["mountedActions.0.data.{$input}" => Arr::flatten($exception->errors())]);
     }
 
     /** In bytes, per file: the lowest of PHP's `upload_max_filesize` and `post_max_size` and Livewire's rule for temporary uploads, which every upload passes first. */

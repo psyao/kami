@@ -4,9 +4,10 @@ document.addEventListener('livewire:init', () => {
     // Filament keeps the move buttons out of the Tab order (filamentphp/filament#20713): a keyboard user without a screen reader could not move a row (WCAG 2.1.1). `kami.css` shows them.
     const reachMoveButtons = (root) => root.querySelectorAll('[data-table-reorder-direction][tabindex]').forEach((button) => button.removeAttribute('tabindex'))
 
-    // Filament names a selection checkbox after the record's key, a ULID for an Entry (WCAG 2.4.6): its own translated label, with the row's title in the key's place.
+    // Filament names a selection checkbox after the record's key, a ULID for an Entry or a Media item (WCAG 2.4.6): its own translated label, with the row's title or name in the key's place.
     const nameCheckboxes = (root) => root.querySelectorAll('.fi-ta-record-checkbox').forEach((checkbox) => {
-        const title = checkbox.closest('tr')?.querySelector('[wire\\:key$=".column.title"] .fi-ta-text')?.textContent.trim()
+        const cell = (column) => checkbox.closest('tr')?.querySelector(`[wire\\:key$=".column.${column}"] .fi-ta-text`)?.textContent.trim()
+        const title = cell('title') || cell('name')
         const label = checkbox.getAttribute('aria-label')
 
         if (title && label) {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Filament\Actions\DeleteAction;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Defer\DeferredCallbackCollection;
@@ -17,7 +18,9 @@ use Psyao\Kami\Content\Actions\SaveEntry;
 use Psyao\Kami\Content\Actions\TrashEntry;
 use Psyao\Kami\Content\Entry;
 use Psyao\Kami\Media\Actions\SaveMedia;
+use Psyao\Kami\Media\Actions\SaveMediaFolder;
 use Psyao\Kami\Media\Media;
+use Psyao\Kami\Media\MediaFolder;
 use Workbench\App\Content\Project;
 
 uses(RefreshDatabase::class);
@@ -93,6 +96,41 @@ it('replaces the file within its family, generating the thumbnail after the resp
     app(DeferredCallbackCollection::class)->invoke();
 
     expect(Storage::disk('public')->exists(MediaResource::thumbnail($replaced)->path()))->toBeTrue();
+});
+
+it('shows the item\'s folder by its path and changes it, taking it out too, in any Locale', function () {
+    $folders = resolve(SaveMediaFolder::class);
+    $events = $folders->handle(['name' => 'Events']);
+    $spring = $folders->handle(['name' => 'Spring', 'parent' => $events->id]);
+    $media = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'), ['alt' => 'A pixel', 'folder' => $events->id]);
+    $page = fn (?string $locale = null): Testable => mediaPage($media, $locale, ['kami.media.view', 'kami.media.update']);
+
+    $page()
+        ->assertSchemaStateSet(['folder' => $events->id])
+        ->assertFormFieldExists('folder', fn (Select $field): bool => $field->getOptionsLimit() === 1000 && $field->getOptions() === [$events->id => 'Events', $spring->id => 'Events / Spring'])
+        ->fillForm(['folder' => $spring->id])
+        ->call('save')
+        ->assertHasNoFormErrors();
+    expect($media->fresh()?->folder_id)->toBe($spring->id);
+
+    $page('fr')->fillForm(['folder' => null])->call('save')->assertHasNoFormErrors();
+    expect($media->fresh()?->folder_id)->toBeNull();
+
+    $page()->fillForm(['folder' => '01jd0000000000000000000000'])->call('save')->assertHasFormErrors(['folder']);
+});
+
+it('leaves the folder alone when the editor did not change it, moved meanwhile or not', function () {
+    [$events, $brand] = array_map(fn (string $name): MediaFolder => resolve(SaveMediaFolder::class)->handle(['name' => $name]), ['Events', 'Brand']);
+    $media = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'), ['folder' => $events->id]);
+    $page = mediaPage($media);
+    resolve(SaveMedia::class)->handle(null, ['folder' => $brand->id], $media);
+
+    // The form then shows where the item is, and a change made from there is saved.
+    $page->fillForm(['alt' => 'A pixel'])->call('save')->assertHasNoFormErrors()->assertSchemaStateSet(['folder' => $brand->id]);
+    expect($media->fresh()?->folder_id)->toBe($brand->id);
+
+    $page->fillForm(['folder' => $events->id])->call('save')->assertHasNoFormErrors();
+    expect($media->fresh()?->folder_id)->toBe($events->id);
 });
 
 it('refuses a replacement of another family on the file it was given', function () {

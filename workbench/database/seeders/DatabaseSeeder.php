@@ -19,6 +19,7 @@ use Psyao\Kami\Forms\Actions\StoreSubmission;
 use Psyao\Kami\Forms\Internal\Delivery;
 use Psyao\Kami\Forms\Submission;
 use Psyao\Kami\Media\Actions\SaveMedia;
+use Psyao\Kami\Media\Actions\SaveMediaFolder;
 use Psyao\Kami\Menus\Actions\SaveMenuItem;
 use Psyao\Kami\Redirects\Actions\SaveRedirect;
 use Psyao\Kami\Users\Actions\AssignRoles;
@@ -35,7 +36,7 @@ use Workbench\App\Models\User;
 /** What `composer serve` shows: known accounts and one Entry per state worth looking at. */
 class DatabaseSeeder extends Seeder
 {
-    public function run(SaveEntry $save, TrashEntry $trash, DeleteEntry $delete, SaveMedia $media): void
+    public function run(SaveEntry $save, TrashEntry $trash, DeleteEntry $delete, SaveMedia $media, SaveMediaFolder $folder): void
     {
         $admin = $this->user('Ada Admin', 'admin@example.test', 'administrator');
         // MFA is required of a manager: add this secret to an authenticator app to sign in as Ada. Eddie may set it up from his profile.
@@ -118,10 +119,17 @@ class DatabaseSeeder extends Seeder
         $fixtures = dirname(__DIR__, 3) . '/tests/Fixtures/media';
         $photo = $media->handle("{$fixtures}/Holiday Photo.JPG", ['alt' => 'Une photo de vacances', 'caption' => 'Vacances au bord du lac', 'credit' => 'Ada'], locale: 'fr', actor: $admin);
         $media->handle(null, ['alt' => 'A holiday photo', 'caption' => 'Holidays by the lake'], $photo, 'en', $admin);
-        $media->handle("{$fixtures}/rotated-gps.jpg", ['decorative' => true], actor: $admin);
+        $rotated = $media->handle("{$fixtures}/rotated-gps.jpg", ['decorative' => true], actor: $admin);
         $pixel = $media->handle("{$fixtures}/pixel.png", actor: $admin);
         $media->handle("{$fixtures}/logo.svg", ['alt' => 'Un cercle blanc sur fond vert'], locale: 'fr', actor: $admin);
         $brochure = $media->handle("{$fixtures}/brochure.pdf", actor: $admin);
+        // Filed in nested Media Folders, one of them empty; the SVG and the PNG stay in none.
+        $holidays = $folder->handle(['name' => 'Vacances'], actor: $admin);
+        $lake = $folder->handle(['name' => 'Bord du lac', 'parent' => $holidays->id], actor: $admin);
+        $folder->handle(['name' => 'Montagne', 'parent' => $holidays->id], actor: $admin);
+        $media->handle(null, ['folder' => $lake->id], $photo, actor: $admin);
+        $media->handle(null, ['folder' => $holidays->id], $rotated, actor: $admin);
+        $media->handle(null, ['folder' => $folder->handle(['name' => 'Documents'], actor: $admin)->id], $brochure, actor: $admin);
         // Every page shared without an image of its own shows the photo; a Project shows its cover.
         $save->handle(SiteSettings::class, ['default_social_image' => $photo->id], $settings, 'fr', $admin);
 

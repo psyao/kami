@@ -8,6 +8,15 @@
     margin-inline: -0.375rem -0.5rem;
 }
 
+/* A filled Select's clear button takes the same 24 × 24 px target, its cross drawn where and as large as Filament draws it.
+   ponytail: patches Filament 5's 16 × 16 px button, with `tests/Browser/MediaLibraryTest.php` as its alarm; it goes once Filament's own reaches 24 px (#580). */
+.fi-body .fi-select-input .fi-select-input-value-remove-btn {
+    inset-inline-end: 1.75rem;
+    width: 1.5rem;
+    height: 1.5rem;
+    mask-size: 1rem;
+}
+
 /* A reorderable table's move buttons, which Filament hides in `fi-sr-only` (filamentphp/filament#20713), shown in reorder mode beside the drag handle:
    a keyboard user sees what Tab reaches (WCAG 2.4.7), and a pointer has an alternative to dragging (WCAG 2.5.7). `kami.js` puts them in the Tab order (WCAG 2.1.1).
    ponytail: tied to Filament's reorder markup, with `tests/Browser/EntryListTest.php` as its alarm; it goes once Filament shows and reaches them itself (#580). */
@@ -91,4 +100,16 @@
 
 .kami-admin-menu-level-3 {
     padding-inline-start: 3rem;
+}
+
+/* Filament hides a page's breadcrumbs on a phone: in the Media library they are the open folder's path, and the way back up. */
+.fi-resource-list-records-page.fi-resource-media .fi-header .fi-breadcrumbs {
+    display: block;
+}
+
+/* The folders above the Media library's table, on as many lines as they take; each is Filament's own button. */
+.kami-admin-folders {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
 }
