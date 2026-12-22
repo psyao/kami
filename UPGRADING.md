@@ -10,6 +10,8 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
 
 ## Unreleased
 
+## 0.10.7
+
 1. **The 301 of a trailing slash keeps the session's flash data.** On a mount in your application's session, `Kami::routes(session: true)`, `redirect('/articles/hello-world/')->with('status', 'Saved')` lost its message since 0.10.5: it now reaches the page behind the 301. A site has nothing to do.
 
 ## 0.10.6

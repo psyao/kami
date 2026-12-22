@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.7](https://github.com/psyao/kami/compare/v0.10.6...v0.10.7) (2026-12-22)
+
+
+### Bug Fixes
+
+* keep the session's flash data through the 301 of a trailing slash ([#718](https://github.com/psyao/kami/issues/718)) ([#719](https://github.com/psyao/kami/issues/719)) ([6455c90](https://github.com/psyao/kami/commit/6455c90108eb721932e4360fd379381cb2de004d))
+
 ## [0.10.6](https://github.com/psyao/kami/compare/v0.10.5...v0.10.6) (2026-12-22)
 
 
