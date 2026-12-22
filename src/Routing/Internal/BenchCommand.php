@@ -38,7 +38,7 @@ final class BenchCommand extends Command
     public function handle(): int
     {
         $path = $this->input->getArgument('path');
-        $url = rtrim(Site::current()->url, '/') . '/' . ltrim(is_string($path) ? $path : '', '/');
+        $url = rtrim(Site::current()->url, '/') . '/' . trim(is_string($path) ? $path : '', '/');
         $client = Http::connectTimeout(3)->timeout(30)->withoutRedirecting();
 
         if (is_string($user = $this->option('user'))) {

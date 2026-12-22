@@ -6,6 +6,7 @@ use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Route;
 use Psyao\Kami\Content\Actions\SaveEntry;
 use Psyao\Kami\Content\Actions\TrashEntry;
 use Psyao\Kami\Content\Entry;
@@ -18,6 +19,7 @@ use Workbench\App\Content\Home;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    $this->freezeSecond();
     // A `storage/` of the test's own, with the page cache on, as in PageCacheTest.
     $this->app->useStoragePath($this->storage = temporaryPath());
     config(['kami.page_cache.enabled' => true]);
@@ -53,6 +55,7 @@ it('answers one 301 to the address without its trailing slash', function (string
 
     expect($response->getStatusCode())->toBe(301)
         ->and($response->headers->get('Location'))->toBe($url . $location)
+        ->and($response->headers->has('Content-Security-Policy'))->toBeTrue()
         ->and(answerTo($url . $location)->getStatusCode())->toBe(200);
 })->with([
     'an Entry' => ['/articles/caf%C3%A9/', '/articles/café'],
@@ -99,6 +102,27 @@ it('leaves the home at / alone, and redirects another Locale\'s home to its addr
         ->and(answerTo('/en')->getStatusCode())->toBe(200);
     $english = answerTo('/en/');
     expect([$english->getStatusCode(), $english->headers->get('Location')])->toBe([301, config('kami.sites.default.url') . '/en']);
+});
+
+it('sends a Redirect to an address of the Site straight to its canonical form', function (string $target, string $location) {
+    resolve(SaveRedirect::class)->handle('/old', 301, $target);
+
+    foreach (['/old', '/old/'] as $uri) {
+        expect(answerTo($uri)->headers->get('Location'))->toBe($location);
+    }
+})->with([
+    'a slash' => ['/articles/', '/articles'],
+    'a slash before a query string and a fragment' => ['/articles/?a=b/#c/', '/articles?a=b/#c/'],
+    'the home' => ['/', '/'],
+    'another site\'s, as written' => ['https://example.com/a/', 'https://example.com/a/'],
+]);
+
+it('leaves a site\'s own route in the kami group alone', function () {
+    Route::middleware('kami')->get('/download/{token}', fn (string $token): string => $token);
+    // Registered again: the fallback of `beforeEach` came first.
+    Kami::routes();
+
+    expect(answerTo('/download/AbC/')->getContent())->toBe('AbC');
 });
 
 it('redirects on a mount in the host\'s session too', function () {

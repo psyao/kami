@@ -51,8 +51,8 @@ final class RenderEntry
         abort_if($status === 410, 410);
 
         if ($status === 301 || $status === 302) {
-            // A free target as stored; an Entry at its current URL, so Redirects never chain; one not visible here answers as absent, its address unrevealed.
-            $url = $row->target ?? Entry::query()->whereKey($row->entry_id)->first()?->url();
+            // A free target as stored, but for the slash ending an address of the Site, which would cost a second 301 (#710); an Entry at its current URL, so Redirects never chain; one not visible here answers as absent, its address unrevealed.
+            $url = $row->target !== null ? preg_replace('~^(/[^?#]*[^/?#])/+(?=[?#]|$)~', '$1', (string) $row->target) : Entry::query()->whereKey($row->entry_id)->first()?->url();
 
             return $url === null ? abort(404) : redirect()->away($url, $status);
         }

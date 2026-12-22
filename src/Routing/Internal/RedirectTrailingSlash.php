@@ -11,7 +11,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * One 301 from an address Kami answers 200, sent with a trailing slash, to its canonical form (ADR 0008).
- * Once the page has answered: a Redirect, a 410 and a 404 stay what they are, so a slash never reveals a hidden Entry's address. Last in the `kami` group, so the 301 carries the front's headers and `CachePages`, which stores 200s alone, never keeps a slashed address.
+ * Once the page has answered: a Redirect, a 410 and a 404 stay what they are, so a slash never reveals a hidden Entry's address. After the `kami` group on the Entry and Feed routes alone, both GET, so the 301 carries the front's headers and `CachePages`, which stores 200s alone, never keeps a slashed address.
  *
  * @internal
  */
@@ -23,7 +23,7 @@ final class RedirectTrailingSlash
         $response = $next($request);
         $path = $request->getPathInfo();
 
-        if ($path === '/' || ! str_ends_with($path, '/') || ! $request->isMethodCacheable() || $response->getStatusCode() !== 200) {
+        if ($path === '/' || ! str_ends_with($path, '/') || $response->getStatusCode() !== 200) {
             return $response;
         }
 

@@ -142,6 +142,14 @@ it('warns above the budgets without failing', function () {
     Http::assertSent(fn (Request $request) => $request->url() === 'http://localhost/');
 });
 
+it('measures a page named with a trailing slash at its canonical address', function () {
+    serving(cached: array_fill(0, 10, 10.0), uncached: array_fill(0, 10, 100.0));
+
+    $this->artisan('kami:bench', ['path' => '/blog/'])->assertSuccessful();
+
+    expect(BenchCommand::lastResult()['url'] ?? null)->toBe('http://localhost/blog');
+});
+
 it('measures nothing when the page does not answer 200', function () {
     Http::fake(fn () => Http::response('', 401));
 
