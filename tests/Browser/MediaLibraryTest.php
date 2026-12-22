@@ -141,9 +141,11 @@ it('browses folders, creates one and moves a selection into it, with the keyboar
         ->assertPresent('internal:role=navigation[name="Folders"s] >> internal:role=link[name="Spring"s]');
     assertAxeClean($page, admin: true);
 
+    // Livewire fades every button while a request runs: axe waits for the end of it.
     assertAxeClean($page
         ->keys('internal:role=button[name="New folder"s]', 'Enter')
-        ->assertPresent('internal:role=dialog >> internal:role=textbox'), admin: true)
+        ->assertPresent('internal:role=dialog >> internal:role=textbox')
+        ->assertNotPresent('.fi-ac-btn-action.fi-disabled'), admin: true)
         ->fill('internal:role=dialog >> internal:role=textbox', 'Autumn')
         ->keys('internal:role=dialog >> internal:role=textbox', 'Enter')
         ->assertSee('Folder created')
@@ -153,7 +155,8 @@ it('browses folders, creates one and moves a selection into it, with the keyboar
     assertAxeClean($page
         ->keys('.fi-ta-record-checkbox[aria-label*="pixel"]', 'Space')
         ->keys('internal:role=button[name="Move to a folder"s]', 'Enter')
-        ->assertPresent('internal:role=dialog >> .fi-select-input-btn'), admin: true)
+        ->assertPresent('internal:role=dialog >> .fi-select-input-btn')
+        ->assertNotPresent('.fi-ac-btn-action.fi-disabled'), admin: true)
         ->keys('internal:role=dialog >> .fi-select-input-btn', 'Enter')
         ->fill('internal:role=dialog >> .fi-select-input-search-ctn input', 'Autumn')
         ->assertPresent('internal:role=option[name="Events / Autumn"s]')
@@ -167,7 +170,8 @@ it('browses folders, creates one and moves a selection into it, with the keyboar
     // The menu of the open folder, reached and closed by keyboard too.
     assertAxeClean($page
         ->keys('internal:role=button[name="Folder actions"s]', 'Enter')
-        ->assertPresent('internal:role=menuitem[name="Rename folder"s]'), admin: true)
+        ->assertPresent('internal:role=menuitem[name="Rename folder"s]')
+        ->assertNotPresent('.fi-ac-btn-action.fi-disabled'), admin: true)
         ->keys('internal:role=menuitem[name="Rename folder"s]', 'Enter')
         ->assertPresent('internal:role=dialog >> internal:role=textbox')
         ->assertNoJavaScriptErrors();
