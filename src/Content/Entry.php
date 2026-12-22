@@ -374,7 +374,7 @@ class Entry extends Model
         return $path === null ? null : $site->url($locale, $path);
     }
 
-    /** The visible Entry of its type published just before it, in `newestFirst()`'s order and the Locale it is read in; `null` for the oldest one, and for one with no publication date. */
+    /** The visible Entry of its type published just before it, in `newestFirst()`'s order and the Locale it is read in, one under a hidden ancestor skipped; `null` for the oldest one, and for one with no publication date. */
     public function previousEntry(): ?self
     {
         return $this->neighbour('<', 'desc');
@@ -394,16 +394,22 @@ class Entry extends Model
     {
         $date = $this->published_at;
 
-        if ($date === null || $this->getKey() === null) {
+        // Never saved, a Preview's Entry has no id: `getKey()` would throw in strict mode.
+        if ($date === null || $this->getRawOriginal('id') === null) {
             return null;
         }
 
         $query = self::query()->readIn($this->readLocale())->forType($this->type)->where('site', $this->site)->byPublication($direction);
-        // The date alone first: a range the index serves, which an `or` at the top is not.
+        // The date alone first: a range an engine can read in the date's index, which an `or` at the top is not.
         $query->getQuery()->where('kami_translations.published_at', "{$side}=", $date)
             ->where(fn (QueryBuilder $tie): QueryBuilder => $tie->where('kami_translations.published_at', $side, $date)->orWhere('kami_entries.id', $side, $this->id));
 
-        return $query->first();
+        $type = $this->contentType();
+
+        // Under an ancestor that is not visible, it is skipped, as `Listing` leaves it out of an Archive: one batch, unless ten in a row are hidden.
+        return $type?->isHierarchical() === true && $type->isRoutable()
+            ? $query->preloadingPaths()->lazy(10)->first(fn (self $entry): bool => $entry->url() !== null)
+            : $query->first();
     }
 
     /** A nested Entry's Path in a Locale, null under a non-visible ancestor. */

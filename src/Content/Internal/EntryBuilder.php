@@ -84,10 +84,7 @@ final class EntryBuilder extends Builder
     public function byPublication(string $direction): static
     {
         $this->localeRead = true;
-
-        if ($this->getQuery()->columns === null) {
-            $this->select('kami_entries.*');
-        }
+        $this->selectEntries();
 
         // At most one Translation per Entry: its own, or the `'*'` one of an untranslatable type. Which may be seen is Visibility's to say.
         $this->join('kami_translations', fn (JoinClause $join): JoinClause => $join
@@ -103,8 +100,18 @@ final class EntryBuilder extends Builder
     public function withSlug(string $slug): static
     {
         $this->localeRead = true;
+        $slug = Path::normalise($slug);
 
-        return $this->whereIn('kami_entries.id', Translation::query()->select('entry_id')->whereIn('locale', [$this->locale(), '*'])->where('slug', Path::normalise($slug)));
+        // MySQL's and MariaDB's binary collation ignores trailing spaces, which no stored slug has.
+        return $this->whereIn('kami_entries.id', str_ends_with($slug, ' ') ? [] : Translation::query()->select('entry_id')->whereIn('locale', [$this->locale(), '*'])->where('slug', $slug));
+    }
+
+    /** The Entry's columns alone, not a joined table's, unless something is selected already. */
+    private function selectEntries(): void
+    {
+        if ($this->getQuery()->columns === null) {
+            $this->select('kami_entries.*');
+        }
     }
 
     /**
@@ -121,10 +128,7 @@ final class EntryBuilder extends Builder
             $this->fieldRows[] = $alias;
             $this->localeRead = $this->localeRead || $alias === self::TRANSLATED;
 
-            if ($this->getQuery()->columns === null) {
-                $this->select('kami_entries.*');
-            }
-
+            $this->selectEntries();
             $this->join("kami_type_{$contentType->handle()} as {$alias}", fn (JoinClause $join): JoinClause => $join
                 ->on("{$alias}.entry_id", '=', 'kami_entries.id')->where("{$alias}.locale", $locale));
         }
@@ -202,6 +206,10 @@ final class EntryBuilder extends Builder
 
         if (collect($this->getQuery()->orders)->contains($onField)) {
             throw new LogicException('Page a query sorted with orderByField() with paginate(), not cursorPaginate(): a cursor skips Entries whose Field is blank.');
+        }
+
+        if (in_array(Visibility::class, $this->removedScopes(), true) && collect($this->getQuery()->orders)->contains('column', self::PUBLISHED_AT)) {
+            throw new LogicException('Page a query sorted with newestFirst() with paginate(), not cursorPaginate(), under withUnpublished(): a cursor cannot pass a Draft with no publication date.');
         }
 
         return parent::cursorPaginate($perPage, $columns, $cursorName, $cursor);

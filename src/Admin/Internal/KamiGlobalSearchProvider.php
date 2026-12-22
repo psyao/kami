@@ -30,7 +30,7 @@ final class KamiGlobalSearchProvider extends DefaultGlobalSearchProvider
         $types = EntryResource::accessibleTypes();
         $site = Site::current();
         // As the table's search: `whereLike()` is `ilike` on PostgreSQL and `like` elsewhere. A Locale the Site dropped has no screen to lead to.
-        // ponytail: identical for ASCII only; SQLite's `like` tells `é` from `É`, MySQL's default collation also ignores accents. V1 if an editor meets it.
+        // ponytail: identical for ASCII only; SQLite's `like` tells `é` from `É`, MySQL's default collation also ignores accents in a title, not in a slug. V1 if an editor meets it.
         $matching = fn (Builder | HasMany $translations): Builder | HasMany => $translations
             ->whereIn('locale', [...$site->locales, '*'])
             // A slug is stored in lowercase, and compared byte for byte on MySQL and MariaDB.

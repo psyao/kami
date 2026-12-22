@@ -1114,11 +1114,18 @@ $entry->previousEntry(); // the Article published just before it, or null
 $entry->nextEntry();     // the one published just after it, or null
 ```
 
-`previousEntry()` and `nextEntry()` follow the same order among the visible Entries of the same type, in the Locale the Entry is read in. Each is a listing of one Entry, whatever the number of Entries. An Entry with no publication date, as a Draft never published, has neither. On a [hierarchical type](#hierarchical-types), any of them may sit under an ancestor that is not visible: its `url()` is then `null`, so check it before linking.
+`previousEntry()` and `nextEntry()` follow the same order among the visible Entries of the same type, in the Locale the Entry is read in. Each reads one Entry, in the same few queries whatever their number. An Entry with no publication date, as a Draft never published, has neither; a dated Draft or a Scheduled Entry has those around its date, in its Preview too.
 
-`newestFirst()` pages with `cursorPaginate()` or `paginate()`. It joins the Translations: name a column in full after it, as `kami_entries.id`, and call `inLocale()` before it, or a `LogicException` says so. With `withUnpublished()`, a Draft with no date sorts last on SQLite, MySQL and MariaDB, first on PostgreSQL, and a cursor skips it.
+On a [hierarchical type](#hierarchical-types) with URLs, they skip an Entry under an ancestor that is not visible, as an Archive leaves it out. They read ten at a time to do so: two queries more, and another batch each time ten in a row are hidden. `newestFirst()` keeps such an Entry, whose `url()` is `null`: check it before linking.
 
-These read one type's Entries through its index, then sort them on SQLite, MySQL and MariaDB; PostgreSQL walks the date's index. An Archive costs the same. The 10 latest of 500 Entries took 2 ms on SQLite and about 10 ms on MySQL and MariaDB; of 29,000, 60 ms and 0.4 s. On PostgreSQL, 4 ms of 29,000, but 0.4 s of 500 that were older than 29,000 Entries of another type. The [page cache](page-cache.md) answers the visits that follow.
+`newestFirst()` pages with `cursorPaginate()` or `paginate()`. It joins the Translations:
+
+- Name a column in full anywhere in the same query, as `kami_entries.id`: the bare `id` is ambiguous.
+- Call `select()` before it, never after: the sort reads a column it selects, and without it SQLite leaves the Entries unsorted with no error.
+- Call `inLocale()` before it, or a `LogicException` says so.
+- With `withUnpublished()`, it leaves out an Entry with no Translation in the Locale read, and sorts a Draft with no date last on SQLite, MySQL and MariaDB, first on PostgreSQL. Page with `paginate()` there: `cursorPaginate()` throws, as a cursor cannot pass a missing date.
+
+SQLite, MySQL and MariaDB mostly read all the type's Entries through its index, then sort them; PostgreSQL walks the date's index. An Archive costs the same. On an Apple M2, the 10 latest of 500 Entries took 2 ms on SQLite and about 10 ms on MySQL and MariaDB; of 29,000, 60 ms and 0.4 s. PostgreSQL took 4 ms for 29,000, but 0.4 s for 500 older than 29,000 Entries of another type. Shared hosting and a server behave the same, a shared host more slowly; the [page cache](page-cache.md) answers the visits that follow.
 
 ### Finding an Entry by its slug
 
@@ -1132,7 +1139,7 @@ use Psyao\Kami\Content\Entry;
 Entry::query()->ofType(Article::class)->whereSlug('hello-world')->first();
 ```
 
-The slug has its index on every engine. On a hierarchical type, two Entries under different Parents may share a slug, and both match. Call `inLocale()` before it; inside a `where(fn ($query) => …)` group, it reads the current Locale.
+The slug has its index on every engine, on shared hosting as on a server. On a hierarchical type, two Entries under different Parents may share a slug, and both match. Call `inLocale()` before it; inside a `where(fn ($query) => …)` group, it reads the current Locale.
 
 ### Listing on a Field
 
