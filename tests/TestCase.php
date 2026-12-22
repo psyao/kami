@@ -9,6 +9,7 @@ use Illuminate\Foundation\Application;
 use Orchestra\Testbench\Concerns\WithWorkbench;
 use Orchestra\Testbench\TestCase as Orchestra;
 use PragmaRX\Google2FAQRCode\Google2FA;
+use Psyao\Kami\KamiServiceProvider;
 
 abstract class TestCase extends Orchestra
 {
@@ -22,6 +23,15 @@ abstract class TestCase extends Orchestra
 
     /** @var list<string> The databases this process created, once each. */
     private static array $databases = [];
+
+    /**
+     * Larastan or Composer can leave Testbench's package manifest without Kami, and every test then fails (#543). Named here too, Kami is
+     * registered once either way. The Install suite stays on discovery alone, so a broken discovery still shows.
+     */
+    protected function getPackageProviders($app): array
+    {
+        return [KamiServiceProvider::class, ...parent::getPackageProviders($app)];
+    }
 
     protected function defineEnvironment($app): void
     {
