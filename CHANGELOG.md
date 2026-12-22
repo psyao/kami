@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.4](https://github.com/psyao/kami/compare/v0.10.3...v0.10.4) (2026-12-22)
+
+
+### Bug Fixes
+
+* raise the league/commonmark floor to 2.11.1 ([#708](https://github.com/psyao/kami/issues/708)) ([0074e2c](https://github.com/psyao/kami/commit/0074e2c68242b8ff71ef28a223d26e8a75a11a8a))
+
 ## [0.10.3](https://github.com/psyao/kami/compare/v0.10.2...v0.10.3) (2026-12-21)
 
 
