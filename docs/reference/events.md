@@ -178,7 +178,7 @@ A Menu item took another rank among its siblings through `MoveMenuItem`, once th
 
 `final readonly class implements Illuminate\Contracts\Events\ShouldDispatchAfterCommit`
 
-A Menu item was created or changed through `SaveMenuItem`, once the write committed (ADR 0029).
+A Menu item was created or changed through `SaveMenuItem`, once the write committed (ADR 0029). A save that changes nothing dispatches nothing.
 
 - `public protected(set) readonly ?Illuminate\Contracts\Auth\Authenticatable $actor`
 - `public protected(set) readonly bool $created`
@@ -202,7 +202,7 @@ A Redirect was deleted through `DeleteRedirect`, once the write committed (ADR 0
 
 `final readonly class implements Illuminate\Contracts\Events\ShouldDispatchAfterCommit`
 
-A Redirect was created or changed through `SaveRedirect`, once the write committed (ADR 0029).
+A Redirect was created or changed through `SaveRedirect`, once the write committed (ADR 0029). A save that changes nothing dispatches nothing.
 
 - `public protected(set) readonly ?Illuminate\Contracts\Auth\Authenticatable $actor`
 - `public protected(set) readonly bool $created`

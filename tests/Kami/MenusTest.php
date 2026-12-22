@@ -187,6 +187,10 @@ it('writes nothing when an item is saved again unchanged', function (Closure $va
     Event::assertNotDispatched(MenuItemSaved::class);
 })->with([
     'an Entry, no label given then an empty one' => [fn () => ['entry' => menuPage('À propos')], fn () => ['entry' => Entry::query()->ofType(Page::class)->sole(), 'label' => ['fr' => '', 'en' => null], 'url' => null]],
+    'an Entry, its labels in another order' => [
+        fn () => ['entry' => menuPage('À propos'), 'label' => ['fr' => 'Qui sommes-nous', 'en' => 'About us']],
+        fn () => ['entry' => Entry::query()->ofType(Page::class)->sole(), 'label' => ['en' => 'About us', 'fr' => 'Qui sommes-nous']],
+    ],
     'an Archive, its labels in another order' => [fn () => ['archive' => 'article', 'label' => ['fr' => 'Actualités', 'en' => 'News']], fn () => ['archive' => 'article', 'label' => ['en' => 'News', 'fr' => ' Actualités ']]],
     'an address, its Locales in another order' => [
         fn () => ['url' => ['fr' => '/contact', 'en' => '/en/contact'], 'label' => ['fr' => 'Contact', 'en' => 'Reach us'], 'new_tab' => true],

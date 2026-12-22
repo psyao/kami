@@ -9,7 +9,7 @@ use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 use Psyao\Kami\Redirects\Redirect;
 
 /**
- * A Redirect was created or changed through `SaveRedirect`, once the write committed (ADR 0029).
+ * A Redirect was created or changed through `SaveRedirect`, once the write committed (ADR 0029). A save that changes nothing dispatches nothing.
  */
 final readonly class RedirectSaved implements ShouldDispatchAfterCommit
 {

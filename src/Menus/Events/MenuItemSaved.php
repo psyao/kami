@@ -9,7 +9,7 @@ use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 use Psyao\Kami\Menus\MenuItem;
 
 /**
- * A Menu item was created or changed through `SaveMenuItem`, once the write committed (ADR 0029).
+ * A Menu item was created or changed through `SaveMenuItem`, once the write committed (ADR 0029). A save that changes nothing dispatches nothing.
  */
 final readonly class MenuItemSaved implements ShouldDispatchAfterCommit
 {
