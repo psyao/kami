@@ -392,11 +392,34 @@ return [
             'file' => 'Fichier',
             'limit' => 'Jusqu’à :size.',
         ],
+        'grid' => [
+            'add' => 'Ajouter depuis la bibliothèque',
+            // The button's name to assistive technology, and its modal's title.
+            'named' => ':action : :field',
+            'add_submit' => 'Ajouter',
+            'added' => '{1} :count élément ajouté.|[2,*] :count éléments ajoutés.',
+            'upload' => 'Ajouter des fichiers',
+            'images_only' => 'Images seulement.',
+            'state' => 'Dans ce champ',
+            'held' => 'Déjà ajouté',
+            // Filled in the browser, with `:name`, `:position` and `:count` (`kami.js`).
+            'messages' => [
+                'count' => 'Éléments : :count',
+                'before' => 'Avancer :name d’une place',
+                'after' => 'Reculer :name d’une place',
+                'position' => 'Position de :name, sur :count',
+                'remove' => 'Retirer :name',
+                'moved' => ':name est en position :position sur :count.',
+                'removed' => ':name est retiré de ce champ. Éléments : :count.',
+                'unknown' => 'Élément absent de la bibliothèque',
+            ],
+        ],
         'refused' => [
             'type' => 'Les fichiers de type :type ne sont pas acceptés.',
             'unsupported' => 'Les fichiers de type :type ne sont pas encore pris en charge.',
             'undecodable' => 'Cette image est illisible : le fichier est endommagé ou n’est pas une image.',
             'pixels' => 'Cette image dépasse :megapixels mégapixels : réduisez-la avant de l’envoyer.',
+            'not_image' => 'Ce champ n’accepte que des images.',
             'family' => [
                 'image' => 'Seule une autre image peut remplacer celle-ci.',
                 'document' => 'Seul un autre document peut remplacer celui-ci.',

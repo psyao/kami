@@ -25,6 +25,11 @@ parameters:
                 - src/Content/Taxonomy.php
                 - src/Content/RichText/Document.php
             message: '#expects view-string, string given#'
+        # Laravel 13.49 deprecates this alias of `timestamps()`, and a shipped migration never changes (ADR 0035).
+        -
+            identifier: method.deprecated
+            path: database/migrations/2026_11_15_000001_add_target_and_timestamps_to_kami_paths_table.php
+            message: '#nullableTimestamps\(\)#'
     # The package's own config, not Testbench's skeleton: `env()` belongs there.
     configDirectories:
         - %currentWorkingDirectory%/config

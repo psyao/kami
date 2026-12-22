@@ -14,6 +14,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource as FilamentResource;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
@@ -44,6 +45,7 @@ use Psyao\Kami\Media\ImagePreset;
 use Psyao\Kami\Media\Internal\Conversion;
 use Psyao\Kami\Media\Internal\FolderTree;
 use Psyao\Kami\Media\Internal\ImagePresets;
+use Psyao\Kami\Media\Internal\SaveUploadedImage;
 use Psyao\Kami\Media\Media;
 use Psyao\Kami\Sites\Internal\Site;
 use Throwable;
@@ -62,6 +64,9 @@ final class MediaResource extends FilamentResource
 {
     /** Enough to find each one, within shared hosting's memory. */
     private const int USED_BY_SHOWN = 50;
+
+    /** Files saved in one request: each is read and decoded in full, within shared hosting's time limit. */
+    private const int MAX_FILES = 20;
 
     #[\Override]
     protected static ?string $model = Media::class;
@@ -238,9 +243,15 @@ final class MediaResource extends FilamentResource
         };
     }
 
+    /** A Media Field's input: an ordered grid for a multiple one, a list to pick from for a single one. */
+    public static function input(MediaField $field): MediaGrid | SelectInput
+    {
+        return $field->isMultiple() ? MediaGrid::of($field) : self::picker($field);
+    }
+
     /**
-     * A Media Field's input: searched on the server by name and alt text in any Locale, each option its thumbnail and name.
-     * A multiple one reorders as `Entries` does (ADR 0007). Under `kami.media.create`, a file uploaded from it goes through `SaveMedia` and is picked.
+     * A single Media Field's input: searched on the server by name and alt text in any Locale, each option its thumbnail and name.
+     * Under `kami.media.create`, a file uploaded from it goes through `SaveMedia` and is picked.
      */
     public static function picker(MediaField $field): SelectInput
     {
@@ -248,16 +259,12 @@ final class MediaResource extends FilamentResource
         $social = $field->handle === 'seo_image' || ($field->handle === 'default_social_image' && EntryResource::type() instanceof SiteSettings);
 
         return SelectInput::make($field->handle)
-            ->multiple($field->isMultiple())
-            ->reorderable($field->isMultiple())
             ->searchable()
             // Every name is escaped in `options()`.
             ->allowHtml()
             // A Social image is read as JPEG or PNG by link previews: an SVG, which has no Conversion, would be skipped on the page (#404).
-            ->getSearchResultsUsing(fn (string $search): array => self::options($field->linkable()->when($social, fn (Builder $query) => $query->where('mime', '!=', 'image/svg+xml'))
-                ->where(fn (Builder $query) => $query->whereLike('name', "%{$search}%")->orWhereHas('translations', fn (Builder $translation) => $translation->whereLike('alt', "%{$search}%")))
+            ->getSearchResultsUsing(fn (string $search): array => self::options(self::matching($field->linkable(), $search)->when($social, fn (Builder $query) => $query->where('mime', '!=', 'image/svg+xml'))
                 ->orderBy('name')->limit(50)->get()))
-            ->getOptionLabelsUsing(fn (array $values): array => self::options(Media::query()->whereKey($values)->get()))
             ->getOptionLabelUsing(fn (string $value): ?string => self::options(Media::query()->whereKey($value)->get())[$value] ?? null)
             ->createOptionForm([
                 FileUpload::make('file')
@@ -287,6 +294,81 @@ final class MediaResource extends FilamentResource
 
                 return $media->id;
             });
+    }
+
+    /**
+     * Those whose name or alt text, in any Locale, holds this text.
+     *
+     * @param  Builder<Media>  $query
+     * @return Builder<Media>
+     */
+    public static function matching(Builder $query, string $search): Builder
+    {
+        return $query->where(fn (Builder $query) => $query->whereLike('name', "%{$search}%")->orWhereHas('translations', fn (Builder $translation) => $translation->whereLike('alt', "%{$search}%")));
+    }
+
+    /** The files of one upload, for `upload()`. */
+    public static function filesInput(bool $imagesOnly = false): FileUpload
+    {
+        $limit = self::uploadLimit();
+
+        return FileUpload::make('files')
+            ->label(__('kami::admin.media.upload.files'))
+            ->helperText(($imagesOnly ? __('kami::admin.media.grid.images_only') . ' ' : '') . __('kami::admin.media.upload.limits', ['count' => self::MAX_FILES, 'size' => Number::fileSize($limit, 1)]))
+            ->multiple()
+            ->maxFiles(self::MAX_FILES)
+            // Checked in the browser before the upload starts, naming the limit; over it, PHP would drop the file without a word.
+            ->maxSize(intdiv($limit, 1024))
+            // Handed to `SaveMedia` as they are: it stores the original on its own disk.
+            ->storeFiles(false)
+            ->required();
+    }
+
+    /**
+     * Saves each file, and lists those refused with their reason: one refused does not cost the editor the others.
+     *
+     * @param  mixed  $files  What `filesInput()` holds.
+     * @return list<Media> Those saved, in the order given.
+     */
+    public static function upload(mixed $files, ?string $folder = null, bool $imagesOnly = false): array
+    {
+        $saved = [];
+        $refused = [];
+
+        foreach (array_filter(Arr::wrap($files), fn (mixed $file): bool => $file instanceof UploadedFile) as $file) {
+            try {
+                $saved[] = $imagesOnly
+                    ? resolve(SaveUploadedImage::class)->handle($file, Filament::auth()->user())
+                    : resolve(SaveMedia::class)->handle($file, ['folder' => $folder], actor: Filament::auth()->user());
+            } catch (ValidationException $exception) {
+                $refused[] = self::refusal($file, $exception->validator->errors()->first());
+            } catch (Throwable $exception) {
+                // Logged, never shown: one file that fails for another reason does not cost the editor the others.
+                report($exception);
+                $refused[] = self::refusal($file, __('kami::admin.media.upload.failed'));
+            }
+        }
+
+        self::thumbnailsAfterResponse($saved);
+
+        if ($saved !== []) {
+            Notification::make()->success()->title(trans_choice('kami::admin.media.upload.saved', count($saved)))->send();
+        }
+
+        // Kept until dismissed, so the editor reads every reason at their own pace (WCAG 2.2.1).
+        if ($refused !== []) {
+            Notification::make()->danger()->persistent()
+                ->title(trans_choice('kami::admin.media.upload.refused', count($refused)))
+                ->body('<ul><li>' . implode('</li><li>', $refused) . '</li></ul>')
+                ->send();
+        }
+
+        return $saved;
+    }
+
+    private static function refusal(UploadedFile $file, string $reason): string
+    {
+        return '<strong>' . e($file->getClientOriginalName()) . '</strong>: ' . e($reason);
     }
 
     /**

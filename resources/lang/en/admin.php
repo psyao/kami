@@ -392,11 +392,34 @@ return [
             'file' => 'File',
             'limit' => 'Up to :size.',
         ],
+        'grid' => [
+            'add' => 'Add from the library',
+            // The button's name to assistive technology, and its modal's title.
+            'named' => ':action: :field',
+            'add_submit' => 'Add',
+            'added' => '{1} :count item added.|[2,*] :count items added.',
+            'upload' => 'Upload',
+            'images_only' => 'Images only.',
+            'state' => 'In this field',
+            'held' => 'Already added',
+            // Filled in the browser, with `:name`, `:position` and `:count` (`kami.js`).
+            'messages' => [
+                'count' => 'Items: :count',
+                'before' => 'Move :name one place earlier',
+                'after' => 'Move :name one place later',
+                'position' => 'Position of :name, of :count',
+                'remove' => 'Remove :name',
+                'moved' => ':name moved to position :position of :count.',
+                'removed' => ':name removed from this field. Items: :count.',
+                'unknown' => 'Item no longer in the library',
+            ],
+        ],
         'refused' => [
             'type' => 'Files of type :type are not accepted.',
             'unsupported' => 'Files of type :type are not supported yet.',
             'undecodable' => 'This image cannot be read: the file is damaged or not an image.',
             'pixels' => 'This image is larger than :megapixels megapixels: reduce it before uploading.',
+            'not_image' => 'This field takes images only.',
             'family' => [
                 'image' => 'Only another image can replace this one.',
                 'document' => 'Only another document can replace this one.',

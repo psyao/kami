@@ -12,4 +12,8 @@ return [
             'image' => ['label' => 'Image'],
         ],
     ],
+    'slideshow' => [
+        'label' => 'Slideshow',
+        'fields' => ['slides' => ['label' => 'Slides']],
+    ],
 ];

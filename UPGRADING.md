@@ -11,6 +11,7 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
 ## Unreleased
 
 1. **A migration adds Media Folders.** Media can be filed in nested folders from code: `SaveMediaFolder`, `DeleteMediaFolder`, a `folder` value in `SaveMedia` and `Import::media()`, and `kami:media:warm --folder=` ([Media Folders](docs/guide/media.md#media-folders)). The migration adds the `kami_media_folders` table and a `folder_id` column to `kami_media`, every item starting in no folder; on SQLite it builds `kami_media` again, keeping its rows. A deploy runs it with `kami:install`; a site has nothing else to do, and no URL changes. On SQLite, never run migrations inside a transaction of your own. The admin's library browses and manages the folders, uploads into them and moves Media between them, under the four `kami.media.*` Permissions a Role already has ([Folders in the admin](docs/guide/media.md#folders-in-the-admin)).
+2. **A multiple Media Field is a grid in the admin.** `Media::make('photos')->multiple()` shows its items as ordered thumbnails, added several at a time from the library or uploaded together, in place of the dropdown ([Media](docs/guide/content-types.md#media)). The declaration, the storage and the value do not change, and a site has nothing to do, unless its own `EntryForm` or tests call a Select's methods on that input. A single Media Field keeps its dropdown.
 
 ## 0.10.7
 

@@ -507,7 +507,16 @@ A Media item an Entry links cannot be deleted, even while the Entry is in the Tr
 
 It is Shared by default and takes `->translatable()`, `->required()` and conditions as a relation does, under the same rules at the first read of the declarations.
 
-In the admin, editors search the library by name and by alt text in any Locale, each item shown with its thumbnail, its own file for an SVG, or an icon for a document. A multiple Field reorders as `Entries` does. Editors holding `kami.media.create` also upload a file from the picker: it goes through `SaveMedia`, up to the [upload limit](media.md#the-library-in-the-admin), and is picked.
+In the admin, a single Field is a list to pick from: editors search the library by name and by alt text in any Locale, each item shown with its thumbnail, its own file for an SVG, or an icon for a document. Editors holding `kami.media.create` also upload a file from it: it goes through `SaveMedia`, up to the [upload limit](media.md#the-library-in-the-admin), and is picked.
+
+A multiple Field, in an Entry's form or a [Block's](blocks.md), is a grid of its items in order, each with its thumbnail or icon, its name and its controls:
+
+- **Add from the library** opens the library in a modal, newest first, searched as above. The items ticked, 1,000 at most at once, go after those the Field holds, in the order the modal lists them. An item already in the Field is marked and cannot be ticked. `->images()` leaves documents out.
+- **Upload**, under `kami.media.create`, takes up to 20 files at once. Those accepted go into the library, in no folder, and after the items the Field holds; those refused, a document under `->images()` included, are listed with their reason.
+- **Order.** Drag a thumbnail, press an arrow to move an item one place, or type its position. Each change is announced to screen readers, and the keyboard focus follows the item.
+- **Remove** takes an item out of the Field and leaves it in the library.
+
+Moving and removing happen in the browser and send nothing: the Entry changes when its form is saved. That works the same on shared hosting and on a server, and the ids travel as JSON, so PHP's `max_input_vars` does not limit them. A site declares nothing for the grid: the Field's code, storage and value are the same as before it.
 
 ### Taxonomies
 

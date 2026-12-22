@@ -200,6 +200,21 @@ function livewireStarted(mixed $page): mixed
     return $page;
 }
 
+/** The page once Livewire has been idle for a moment: while a request runs, Filament fades the buttons, which axe would measure, and disables the checkboxes. */
+function idle(mixed $page): mixed
+{
+    $page->script(<<<'JS'
+        async () => {
+            for (let calm = 0; calm < 6;) {
+                calm = document.querySelector('.fi-ac-btn-action.fi-disabled, .fi-ta-record-checkbox:disabled') ? 0 : calm + 1
+                await new Promise((resolve) => setTimeout(resolve, 50))
+            }
+        }
+        JS);
+
+    return $page;
+}
+
 /** Through the sign-in page: the password, then the authenticator's code. Filament accepts no code older than or as old as the last one it accepted: a second code in the same test takes the next `$step`. */
 function passSignIn(mixed $page, string $email, string $secret = MFA_SECRET, int $step = 0): mixed
 {

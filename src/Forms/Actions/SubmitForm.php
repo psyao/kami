@@ -57,7 +57,7 @@ final class SubmitForm
         $key = $this->throttleKey((string) request()->ip(), $form);
 
         // Counted first, so parallel requests cannot all pass a check made before any of them counts.
-        if (RateLimiter::hit($key, self::DECAY_SECONDS) > self::MAX_ATTEMPTS) {
+        if (RateLimiter::increment($key, self::DECAY_SECONDS) > self::MAX_ATTEMPTS) {
             abort(429, headers: ['Retry-After' => RateLimiter::availableIn($key)]);
         }
 
