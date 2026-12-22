@@ -28,7 +28,8 @@ function libraryRows(): array
 }
 
 it('adds the folders to a library in use, keeping every Media item, Translation and Reference, both ways', function (): void {
-    $migration = ['--path' => realpath(__DIR__ . '/../../database/migrations/2026_12_22_000001_create_kami_media_folders_table.php'), '--realpath' => true, '--force' => true];
+    // With the later migration that indexes its column, which a rollback undoes first.
+    $migration = ['--path' => array_map(fn (string $file): string => realpath(__DIR__ . "/../../database/migrations/{$file}.php"), ['2026_12_22_000001_create_kami_media_folders_table', '2026_12_22_000002_index_kami_media_newest_first']), '--realpath' => true, '--force' => true];
     Artisan::call('migrate:rollback', $migration);
 
     // Rows as an earlier release left them: `SaveMedia` is today's.
@@ -67,6 +68,21 @@ it('adds the folders to a library in use, keeping every Media item, Translation 
         ->and(Schema::hasTable('kami_media_folders'))->toBeFalse();
 
     Artisan::call('migrate', $migration);
+});
+
+it('indexes the library newest first in place of the folder\'s own index, both ways', function (): void {
+    $migration = ['--path' => realpath(__DIR__ . '/../../database/migrations/2026_12_22_000002_index_kami_media_newest_first.php'), '--realpath' => true, '--force' => true];
+    $indexed = fn (): array => collect(Schema::getIndexes('kami_media'))->pluck('columns')->filter(fn (array $columns): bool => array_intersect($columns, ['created_at', 'folder_id']) !== [])->values()->all();
+    $new = [['created_at', 'id'], ['folder_id', 'created_at', 'id']];
+
+    expect($indexed())->toEqualCanonicalizing($new);
+
+    // The foreign key keeps an index: MySQL and MariaDB refuse to drop its last one.
+    Artisan::call('migrate:rollback', $migration);
+    expect($indexed())->toBe([['folder_id']]);
+
+    Artisan::call('migrate', $migration);
+    expect($indexed())->toEqualCanonicalizing($new);
 });
 
 it('holds one folder of a name under a parent in the database itself, comparing bytes', function (?string $parent): void {

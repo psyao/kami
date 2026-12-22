@@ -13,7 +13,7 @@ jobs:
   mariadb:
     name: Volume (MariaDB 10.11)
     runs-on: ubuntu-latest
-    # The suite takes about a minute at 30,000 Entries (#162); it reports its numbers in this job's log.
+    # The suite takes two to three minutes at 30,000 Entries (#162) and 50,000 Media (#733); it reports its numbers in this job's log.
     # Every engine: their planners differ, and #222's listing was slow on MariaDB and MySQL for two different reasons.
     timeout-minutes: 10
     services:

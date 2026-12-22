@@ -30,7 +30,7 @@ The seeder writes through `SaveEntry` (ADR 0011) about ten Entries, one per stat
 | `Kami` | `tests/Kami/` | Testbench with the Workbench | `composer test`, pre-push, every CI job but Browser and Smoke |
 | `Install` | `tests/Install/` | Testbench without the Workbench, so no panel carries Kami until a test adds it | `composer test`, pre-push, the Coverage job (serial, without coverage) |
 | `Browser` | `tests/Browser/` | The Workbench in Chromium through Playwright | CI; locally as `CLAUDE.md` says, and before a push that changes a Workbench view or component |
-| `Volume` | `tests/Volume/` | The Workbench on 30,000 generated Entries, on a database that outlives one test (not the default in-memory SQLite) | Every pull request and nightly (`volume.yml`); locally `composer test:volume`, on a temporary SQLite file (bare `pest --testsuite=Volume` takes the in-memory default and fails on "no such table", #674) |
+| `Volume` | `tests/Volume/` | The Workbench on 30,000 generated Entries and 50,000 Media in nested folders, with no file on disk, one Entry holding 718 of them, on a database that outlives one test (not the default in-memory SQLite) | Every pull request and nightly (`volume.yml`); locally `composer test:volume`, on a temporary SQLite file (bare `pest --testsuite=Volume` takes the in-memory default and fails on "no such table", #674) |
 
 The suites take another engine from the environment, as CI does. `tests/engine.sh` starts CI's image of one in Docker (`mysql:8.4` on 53306, `mariadb:10.11` on 53307, `postgres:15` on 55432), waits for its health check and runs the `Kami` suite, a named suite or any command with the engine's `DB_*` set; the container stays up for the next run, `docker stop kami-<engine>` removes it. Herd's own MySQL is 9.4, not CI's version.
 
@@ -88,7 +88,7 @@ Larastan registers Kami's provider itself (`tests/larastan-bootstrap.php`, a `bo
 | Browser | SQLite | `Browser` suite in Chromium |
 | Smoke | MariaDB 10.11 | The [shared-hosting smoke](#shared-hosting-smoke) |
 
-Static's and Coverage's steps all run once the setup succeeded, so one push reports every failure. No step retries a failing test. `volume.yml` runs the `Volume` suite on MariaDB, MySQL, PostgreSQL and SQLite on every pull request and nightly on `main`, in about a minute per engine, printing each measure's duration and peak memory in its log, and `release.yml` runs [release-please](#releases) on every push to `main`.
+Static's and Coverage's steps all run once the setup succeeded, so one push reports every failure. No step retries a failing test. `volume.yml` runs the `Volume` suite on MariaDB, MySQL, PostgreSQL and SQLite on every pull request and nightly on `main`, in two to three minutes per engine, printing each measure's duration and peak memory in its log. It asserts plans, query counts and, for what the admin and a page do with 50,000 Media and for a type's first reorder, half of Infomaniak's web limits (30 s, 320 MB); `kami:media:warm`, `kami:media:prune` and the sitemap are held to the memory alone. Most other times are only reported, as a shared runner varies (#454). `release.yml` runs [release-please](#releases) on every push to `main`.
 
 ### Dependency updates
 
