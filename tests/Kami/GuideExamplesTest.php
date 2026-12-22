@@ -166,8 +166,12 @@ function guideSetups(): array
             ]);
             DB::connection('velox')->table('contact_messages')->insert(['subject' => 'Bonjour', 'email' => 'ada@example.test', 'body' => 'Hello from the lake.', 'locale' => 'fr', 'created_at' => $at, 'read_at' => null]);
 
+            // The post the examples link to, as an earlier run left it.
+            $import = Import::start('Velox');
+            $import->entry('velox.post', '1', Article::class, ['fr' => ['title' => 'Bonjour', 'author' => 'Ada Lovelace', 'status' => 'published']]);
+
             $namespace = $run([
-                'import' => Import::start('Velox'),
+                'import' => $import,
                 'file' => (object) ['id' => 7, 'path' => 'pixel.png', 'alt_fr' => 'Un pixel', 'alt_en' => 'A pixel', 'credit' => 'Ada Lovelace', 'created_at' => $at, 'updated_at' => $at],
                 'link' => (object) ['post_id' => 1],
             ]);

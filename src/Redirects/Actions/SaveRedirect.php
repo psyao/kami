@@ -19,8 +19,7 @@ use Psyao\Kami\Routing\Internal\Path;
 use Psyao\Kami\Sites\Internal\Site;
 
 /**
- * Creates or changes the Redirect at a source of the current Site: 301 or 302 to an Entry or an address, or 410 (ADR 0008). Saving a source already
- * redirected changes that Redirect, so an import replays. It does not authorise: the caller checks the actor's `kami.redirects.manage` Permission first (ADR 0011).
+ * Creates or changes the Redirect at a source of the current Site: 301 or 302 to an Entry or an address, or 410 (ADR 0008). Saving a source already redirected changes that Redirect, so an import replays; one whose status and target stay the same is returned as it is, nothing written, recorded or dispatched. It does not authorise: the caller checks the actor's `kami.redirects.manage` Permission first (ADR 0011).
  *
  * Refusals throw Laravel's `ValidationException`, changing nothing: on `source` for an address no request reaches, one Kami, an Archive, a Feed or
  * another Locale answers, an Entry's current Path, or one a concurrent save took (on MySQL and MariaDB, a Redirect's is changed instead, as saving it again does); on `status`; on `target` for a 301 or 302 with none, a 410 with one, an Entry with no address,
@@ -74,7 +73,7 @@ final class SaveRedirect
 
         // On InnoDB the lookup of a new source takes a gap lock, which a concurrent save at it takes too: both inserts then deadlock. Run as the
         // outermost transaction, the loser retries once and finds the winner's row, which it changes as saving a source again does.
-        [$redirect, $created] = DB::transaction(function () use ($site, $locale, $source, $status, $entryId, $address, $actor): array {
+        [$redirect, $created, $changed] = DB::transaction(function () use ($site, $locale, $source, $status, $entryId, $address, $actor): array {
             $redirect = Redirect::query()->withoutGlobalScopes()->lockForUpdate()->firstOrNew(['site' => $site->handle, 'locale' => $locale, 'path' => $source]);
 
             if ($redirect->exists && $redirect->status === 200) {
@@ -85,9 +84,14 @@ final class SaveRedirect
             }
 
             $created = ! $redirect->exists;
+            $redirect->fill(['status' => $status, 'entry_id' => $entryId, 'target' => $address]);
+
+            if (! $created && ! $redirect->isDirty()) {
+                return [$redirect, false, false];
+            }
 
             try {
-                $redirect->fill(['status' => $status, 'entry_id' => $entryId, 'target' => $address])->save();
+                $redirect->save();
             } catch (UniqueConstraintViolationException) {
                 // A concurrent save at the source, or an Entry taking it, inserted since the lookup, which takes no gap lock on PostgreSQL, SQLite or under READ COMMITTED.
                 throw ValidationException::withMessages(['source' => __('validation.unique', ['attribute' => 'source'])]);
@@ -95,10 +99,12 @@ final class SaveRedirect
 
             resolve(RecordAuditEvent::class)->handle($created ? 'kami.redirects.created' : 'kami.redirects.updated', $redirect, ['locale' => $locale, 'source' => mb_substr($source, 0, 255), 'status' => $status], $actor);
 
-            return [$redirect, $created];
+            return [$redirect, $created, true];
         }, 2);
 
-        event(new RedirectSaved($redirect, $created, $actor));
+        if ($changed) {
+            event(new RedirectSaved($redirect, $created, $actor));
+        }
 
         return $redirect;
     }

@@ -21,7 +21,7 @@ use Psyao\Kami\Routing\Internal\Path;
 use Psyao\Kami\Sites\Internal\Site;
 
 /**
- * Creates or changes a Menu item of the current Site: its target, Parent, labels, addresses and `new_tab`. The one way items are written, from the admin, seeders or imports alike (ADR 0025). It does not authorise: the caller checks the actor's `kami.menus.manage` Permission first (ADR 0011).
+ * Creates or changes a Menu item of the current Site: its target, Parent, labels, addresses and `new_tab`. The one way items are written, from the admin, seeders or imports alike (ADR 0025). An item whose values stay the same is returned as it is, nothing written, recorded or dispatched. It does not authorise: the caller checks the actor's `kami.menus.manage` Permission first (ADR 0011).
  *
  * Refusals throw Laravel's `ValidationException`, changing nothing: on `target` with no target or several, on `entry`, `archive` or `url` for a target that cannot be linked, on `parent` for a Parent from another Menu, under the item itself, or nesting deeper than the Menu's `depth`.
  */
@@ -82,7 +82,7 @@ final class SaveMenuItem
 
         // Changes go on a copy, so a refusal leaves the caller's item as it was; it takes them once saved.
         $original = $item;
-        $item = $item instanceof MenuItem ? clone $item : new MenuItem(['site' => $site->handle, 'menu' => $menu, 'new_tab' => false]);
+        $item = $item instanceof MenuItem ? clone $item : new MenuItem(['site' => $site->handle, 'menu' => $menu, 'url' => null, 'label' => null, 'new_tab' => false]);
         $given = array_filter(Arr::only($values, self::TARGETS), fn (mixed $value): bool => $value !== null && $value !== [] && array_filter((array) $value, fn (mixed $part): bool => $part !== null && $part !== '') !== []);
 
         if (count($given) > 1) {
@@ -115,7 +115,7 @@ final class SaveMenuItem
 
         $created = ! $item->exists;
 
-        DB::transaction(function () use ($item, $values, $depth, $created, $actor): void {
+        $changed = DB::transaction(function () use ($item, $values, $depth, $created, $actor): bool {
             // ponytail: no lock on the Menu's tree, so two saves at once could nest a pair under each other; V1 locks the tree if a friction shows it.
             $tree = MenuTree::of($item->site, $item->menu);
             $parent = array_key_exists('parent', $values) ? (is_string($values['parent']) ? $values['parent'] : null) : $item->parent_id;
@@ -141,8 +141,15 @@ final class SaveMenuItem
                 $item->position = $tree->nextPosition($parent);
             }
 
+            // `label` and `url` keep the stored order of their Locales, whatever the order given, so MySQL's reordered json compares equal.
+            if (! $created && ! $item->isDirty()) {
+                return false;
+            }
+
             $item->save();
             resolve(RecordAuditEvent::class)->handle($created ? 'kami.menu-items.created' : 'kami.menu-items.updated', $item, ['menu' => $item->menu], $actor);
+
+            return true;
         });
 
         if ($original instanceof MenuItem) {
@@ -150,7 +157,9 @@ final class SaveMenuItem
             $item = $original;
         }
 
-        event(new MenuItemSaved($item, $created, $actor));
+        if ($changed) {
+            event(new MenuItemSaved($item, $created, $actor));
+        }
 
         return $item;
     }

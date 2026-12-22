@@ -675,7 +675,7 @@ Gives a Menu item another rank among its siblings, the others renumbered, as the
 
 `final class`
 
-Creates or changes a Menu item of the current Site: its target, Parent, labels, addresses and `new_tab`. The one way items are written, from the admin, seeders or imports alike (ADR 0025). It does not authorise: the caller checks the actor's `kami.menus.manage` Permission first (ADR 0011).
+Creates or changes a Menu item of the current Site: its target, Parent, labels, addresses and `new_tab`. The one way items are written, from the admin, seeders or imports alike (ADR 0025). An item whose values stay the same is returned as it is, nothing written, recorded or dispatched. It does not authorise: the caller checks the actor's `kami.menus.manage` Permission first (ADR 0011).
 
 - `public function handle(string $menu, array $values, ?Psyao\Kami\Menus\MenuItem $item = NULL, ?Illuminate\Contracts\Auth\Authenticatable $actor = NULL): Psyao\Kami\Menus\MenuItem`
 
@@ -711,7 +711,7 @@ Deletes a Redirect: its source answers 404 again, or the Entry's Path a later sa
 
 `final class`
 
-Creates or changes the Redirect at a source of the current Site: 301 or 302 to an Entry or an address, or 410 (ADR 0008). Saving a source already
+Creates or changes the Redirect at a source of the current Site: 301 or 302 to an Entry or an address, or 410 (ADR 0008). Saving a source already redirected changes that Redirect, so an import replays; one whose status and target stay the same is returned as it is, nothing written, recorded or dispatched. It does not authorise: the caller checks the actor's `kami.redirects.manage` Permission first (ADR 0011).
 
 - `public function handle(string $source, int $status, Psyao\Kami\Content\Entry|string|null $target = NULL, ?string $locale = NULL, ?Illuminate\Contracts\Auth\Authenticatable $actor = NULL): Psyao\Kami\Redirects\Redirect`
 

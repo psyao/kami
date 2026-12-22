@@ -167,6 +167,65 @@ it('leaves the caller\'s item as it was when a save is refused, and gives it the
         ->and($item->isDirty())->toBeFalse();
 });
 
+it('writes nothing when an item is saved again unchanged', function (Closure $values, ?Closure $again = null): void {
+    $values = $values();
+    menuItem(['url' => '/first', 'label' => ['fr' => 'Premier']]);
+    $created = menuItem($values);
+    $stored = $created->fresh()?->getAttributes();
+    $audited = auditEvents();
+    Event::fake([MenuItemSaved::class]);
+    $this->travel(1)->hour();
+    $again = $again instanceof Closure ? $again() : $values;
+
+    // The item as created, then as an importer reads it: MySQL's json keeps no key order.
+    foreach ([$created, MenuItem::query()->findOrFail($created->id)] as $item) {
+        expect(resolve(SaveMenuItem::class)->handle('primary', $again, $item))->toBe($item);
+    }
+
+    expect($created->fresh()?->getAttributes())->toBe($stored)
+        ->and(auditEvents())->toEqual($audited);
+    Event::assertNotDispatched(MenuItemSaved::class);
+})->with([
+    'an Entry, no label given then an empty one' => [fn () => ['entry' => menuPage('À propos')], fn () => ['entry' => Entry::query()->ofType(Page::class)->sole(), 'label' => ['fr' => '', 'en' => null], 'url' => null]],
+    'an Entry, its labels in another order' => [
+        fn () => ['entry' => menuPage('À propos'), 'label' => ['fr' => 'Qui sommes-nous', 'en' => 'About us']],
+        fn () => ['entry' => Entry::query()->ofType(Page::class)->sole(), 'label' => ['en' => 'About us', 'fr' => 'Qui sommes-nous']],
+    ],
+    'an Archive, its labels in another order' => [fn () => ['archive' => 'article', 'label' => ['fr' => 'Actualités', 'en' => 'News']], fn () => ['archive' => 'article', 'label' => ['en' => 'News', 'fr' => ' Actualités ']]],
+    'an address, its Locales in another order' => [
+        fn () => ['url' => ['fr' => '/contact', 'en' => '/en/contact'], 'label' => ['fr' => 'Contact', 'en' => 'Reach us'], 'new_tab' => true],
+        fn () => ['url' => ['en' => '/en/contact', 'fr' => '/contact'], 'label' => ['en' => 'Reach us', 'fr' => 'Contact'], 'new_tab' => true],
+    ],
+    'under a Parent' => [fn () => ['entry' => menuPage('Équipe'), 'parent' => menuItem(['archive' => 'article'])->id]],
+]);
+
+it('dates an item given one new value, with an Audit event and an event', function (array $values): void {
+    $item = menuItem(['url' => '/a', 'label' => ['fr' => 'A', 'en' => 'A']]);
+    Event::fake([MenuItemSaved::class]);
+    $this->travelTo('2030-01-01 10:00:00');
+
+    resolve(SaveMenuItem::class)->handle('primary', $values, $item);
+
+    expect($item->fresh()?->updated_at->toDateTimeString())->toBe('2030-01-01 10:00:00')
+        ->and(array_column(auditEvents(), 'event'))->toBe(['kami.menu-items.created', 'kami.menu-items.updated']);
+    Event::assertDispatchedTimes(MenuItemSaved::class, 1);
+})->with([
+    'a label in one Locale' => [['label' => ['en' => 'B']]],
+    'a label cleared' => [['label' => ['en' => null]]],
+    'an address' => [['url' => '/b']],
+    'new_tab' => [['new_tab' => true]],
+]);
+
+it('refuses an unchanged item whose Entry is now in the Trash', function (): void {
+    $page = menuPage('À propos');
+    $item = menuItem(['entry' => $page]);
+    resolve(TrashEntry::class)->handle($page);
+
+    expect(fn () => resolve(SaveMenuItem::class)->handle('primary', ['entry' => $page], $item))->toThrow(function (ValidationException $exception): void {
+        expect(array_keys($exception->errors()))->toBe(['entry']);
+    });
+});
+
 it('keeps an item left too deep by a lowered depth editable, without moving it', function (): void {
     $root = menuItem(['url' => '/a', 'label' => ['fr' => 'A']]);
     $child = menuItem(['url' => '/b', 'label' => ['fr' => 'B'], 'parent' => $root->id]);

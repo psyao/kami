@@ -10,6 +10,8 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
 
 ## Unreleased
 
+1. **A Redirect or a Menu item saved unchanged records nothing.** `SaveRedirect`, given the status and target the Redirect already has, and `SaveMenuItem`, given the values the item already holds, no longer touch the page cache, record `kami.redirects.updated` or `kami.menu-items.updated`, or dispatch `RedirectSaved` or `MenuItemSaved`; the admin's forms go through them. An importer can write both on every run ([Imports](docs/guide/imports.md#redirects-and-menus)). A site has nothing to do, unless a listener of its own counts on either event for a save that changed nothing.
+
 ## 0.10.5
 
 1. **A live address with a trailing slash answers a 301.** `/articles/hello-world/` answered 200, the same page at a second address; it now answers one 301 to `/articles/hello-world`, as an Archive, a Term Archive, a Feed and a Locale's home do ([Paths](docs/guide/routing-and-rendering.md#paths)). A site has nothing to do. One that keeps Laravel's trailing-slash rule in `public/.htaccess` can delete it: it costs a former address sent with a slash a second 301.

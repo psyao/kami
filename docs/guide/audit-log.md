@@ -18,11 +18,11 @@ Each core action writes its row inside its own transaction, so a rolled back act
 | `kami.preview-links.revoked` | A Preview link is revoked | `entry`, `locale`, `expires_at` |
 | `kami.media.deleted` | `DeleteMedia` | `name` |
 | `kami.menu-items.created` | [`SaveMenuItem`](menus.md#writing-items) creates an item | `menu` |
-| `kami.menu-items.updated` | `SaveMenuItem` changes an item | `menu` |
+| `kami.menu-items.updated` | `SaveMenuItem` changes an item; saved again unchanged, it records nothing | `menu` |
 | `kami.menu-items.moved` | [`MoveMenuItem`](menus.md#writing-items) gives an item another rank | `menu`, `position` |
 | `kami.menu-items.deleted` | [`DeleteMenuItem`](menus.md#writing-items), `DeleteEntry` included for the Entry's items | `menu` |
 | `kami.redirects.created` | [`SaveRedirect`](redirects.md#writing-a-redirect) creates a Redirect | `locale`, `source`, `status` |
-| `kami.redirects.updated` | `SaveRedirect` changes a Redirect, one Kami wrote included | `locale`, `source`, `status` |
+| `kami.redirects.updated` | `SaveRedirect` changes a Redirect, one Kami wrote included; saved again unchanged, it records nothing | `locale`, `source`, `status` |
 | `kami.redirects.deleted` | [`DeleteRedirect`](redirects.md#writing-a-redirect) | `locale`, `source`, `status` |
 | `kami.form-submissions.deleted` | `DeleteSubmissions`, once per Form, with no subject; never the Submission's content | `form`, `count` |
 | `kami.content.migrated` | Each `ContentMigrator` operation | `operation` and its arguments |

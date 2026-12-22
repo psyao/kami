@@ -138,6 +138,30 @@ $target = $import->find('velox.post', (string) $link->post_id);
 
 The items whose links now resolve hand over new values and are rewritten; all the others are skipped. On a replay every target exists already, so the first pass hands over what is stored and nothing is rewritten. An importer that left every link as the old URL on its first pass would rewrite each linked item twice on every run.
 
+## Redirects and Menus
+
+A Redirect and a Menu item get no Legacy id: write them with [`SaveRedirect`](redirects.md#writing-a-redirect) and [`SaveMenuItem`](menus.md#writing-items) on every run, once the Entries are in. Both write nothing, record nothing and dispatch nothing when nothing changes, so a replay stays silent. `SaveRedirect` finds the Redirect by its source. `SaveMenuItem` creates an item unless you pass the stored one, which your importer finds, here by its Entry:
+
+<!-- kami:example velox -->
+```php
+use Psyao\Kami\Menus\Actions\MoveMenuItem;
+use Psyao\Kami\Menus\Actions\SaveMenuItem;
+use Psyao\Kami\Menus\MenuItem;
+use Psyao\Kami\Redirects\Actions\SaveRedirect;
+
+$post = $import->find('velox.post', (string) $link->post_id);
+
+if ($post !== null) { // not imported, or in the Trash: neither may link to it
+    resolve(SaveRedirect::class)->handle("/?p={$link->post_id}", 301, $post);
+
+    $stored = MenuItem::query()->where('menu', 'primary')->where('entry_id', $post->id)->first();
+    $item = resolve(SaveMenuItem::class)->handle('primary', ['entry' => $post, 'label' => ['fr' => 'Bonjour', 'en' => 'Hello']], $stored);
+    resolve(MoveMenuItem::class)->handle($item, 1); // its rank in the source
+}
+```
+
+A Redirect or an item gone from the source stays until your importer deletes it, with `DeleteRedirect` or `DeleteMenuItem`. Neither counts in the report.
+
 ## One item at a time
 
 Each item is written in one transaction: the Entry, all its Translations and Fields, its dates and its key, or the Media item, its text, its dates and its key. When an item fails, `entry()` or `media()` throws a `RuntimeException` naming its source and Legacy id, and `submission()` one naming its Form, Locale and `created_at`, with the cause as its previous exception: an exception the values' closure throws is that cause. The item leaves nothing behind, not even the original a failed `media()` wrote; the items before it stay imported, and the run stops: any later call but `find()` throws a `LogicException`, and the run records a `kami.import.failed` Audit summary. Fix the cause and run the importer again.
