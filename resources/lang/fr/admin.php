@@ -406,7 +406,7 @@ return [
             'add_all' => 'Tout ajouter',
             // Filled in the browser, with `:count` and `:max` (`kami.js`).
             'add_all_messages' => [
-                'none' => 'Rien à ajouter : ce champ contient déjà tous les éléments affichés.',
+                'none' => 'Rien à ajouter : aucun des éléments affichés ne manque à ce champ.',
                 'too_many' => 'Rien n’a été ajouté : cela ferait :count éléments, et on peut en ajouter :max au plus à la fois. Ouvrez un dossier, cherchez ou filtrez pour en afficher moins.',
             ],
             'sort' => 'Trier par nom',

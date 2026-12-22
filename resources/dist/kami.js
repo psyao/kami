@@ -75,6 +75,9 @@ document.addEventListener('alpine:init', () => {
         returning: null,
 
         init() {
+            // "Undo" lasts until the list changes again, here or by an answer of the server.
+            this.$watch('state', () => String(this.ids) === this.undoable?.after || (this.undoable = null))
+
             this.$nextTick(() => {
                 const sortable = this.$refs.list?.sortable
 
@@ -199,13 +202,12 @@ document.addEventListener('alpine:init', () => {
             const removed = this.selection.length
 
             this.replace(this.ids.filter((id) => ! this.picked[id]))
-            this.picked = {}
-            this.lastPicked = null
+            this.deselect()
             this.message = this.fill('removed_selected', { removed, count: this.count })
             this.refocus(() => this.$refs.undo)
         },
 
-        // A whole new order or a shorter list, which one "Undo" takes back until the list changes again, here or by an answer of the server.
+        // A whole new order or a shorter list, which one "Undo" takes back.
         replace(ids) {
             const before = this.ids
 
@@ -216,10 +218,6 @@ document.addEventListener('alpine:init', () => {
 
             this.undoable = { before, after: String(ids) }
             this.state = ids
-        },
-
-        get canUndo() {
-            return this.undoable !== null && String(this.ids) === this.undoable.after
         },
 
         undo() {
@@ -298,8 +296,12 @@ document.addEventListener('alpine:init', () => {
             this.message = ''
             await this.$nextTick()
 
-            if (listed > max || ! listed) {
-                return this.refuse(listed ? 'too_many' : 'none', listed)
+            if (listed > max) {
+                return this.refuse('too_many', listed)
+            }
+
+            if (! listed && ! this.selectedRecords.size) {
+                return this.refuse('none')
             }
 
             this.busy = true

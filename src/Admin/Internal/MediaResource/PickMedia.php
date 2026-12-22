@@ -65,16 +65,12 @@ final class PickMedia
                 $columns['family'],
             ])
             ->filters([
-                // Set by the links of the header, with no input of its own to see. Its default is the folder open, so "Reset" clears the other filters only.
+                // Set by the buttons of the header, with no input of its own to see. Its default is the folder open, so "Reset" clears the other filters only.
                 Filter::make('folder')
                     ->form([Hidden::make('value')->default(self::openFolder(...))])
                     ->resetState(fn (HasTable $livewire): array => ['value' => self::openFolder($livewire)])
-                    ->query(fn (Builder $query, HasTable $livewire): Builder => match ($folder = self::openFolder($livewire)) {
-                        null => $query,
-                        ListMedia::NONE => $query->whereNull('folder_id'),
-                        // @phpstan-ignore argument.type (Filament types the table's rows as plain Models; this one's are Media)
-                        default => $query->where('folder_id', $folder),
-                    }),
+                    // @phpstan-ignore argument.type (Filament types the table's rows as plain Models; this one's are Media)
+                    ->query(fn (Builder $query, HasTable $livewire): Builder => ($folder = self::openFolder($livewire)) === null ? $query : $query->where('folder_id', $folder === ListMedia::NONE ? null : $folder)),
                 $filters['family']->hidden($imagesOnly),
                 $filters['alt_missing'],
             ])

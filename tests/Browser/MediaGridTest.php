@@ -223,16 +223,18 @@ it('opens folders in the modal and adds all that one shows, every page of it, wi
 
     assertGridOrder($page, 'cleo eve dan bob photo-1 photo-2 photo-3 photo-4 photo-5 photo-6 photo-7 photo-8');
 
-    // Everything in that folder is in the Field by now.
+    // Everything in that folder is in the Field by now: nothing to add, until an item is ticked elsewhere.
     idle($page->keys('internal:role=button[name="Add from the library: Gallery"s]', 'Enter')->assertPresent($folder('Events')))
         ->keys($folder('Events'), 'Enter')
         ->assertPresent($folder('Spring'));
     idle($page)->keys($folder('Spring'), 'Enter')->assertMissing($folder('Spring'));
     idle($page)->keys('internal:role=dialog >> internal:role=button[name="Add all"s]', 'Enter')
-        ->assertPresent('internal:role=alert >> text="Nothing to add: this field already holds every item listed here."');
+        ->assertPresent('internal:role=alert >> text="Nothing to add: no item listed here is missing from this field."');
     idle($page)->keys('internal:role=dialog >> internal:role=navigation[name="Breadcrumb"s] >> internal:role=button[name="Media"s]', 'Enter')
-        ->assertPresent($folder('No folder'))
-        ->assertNoJavaScriptErrors();
+        ->assertPresent($folder('No folder'));
+    idle($page)->keys('.fi-ta-record-checkbox[aria-label*="ada"]', 'Space')->keys($folder('Events'), 'Enter')->assertPresent($folder('Spring'));
+    idle($page)->keys('internal:role=dialog >> internal:role=button[name="Add all"s]', 'Enter')->assertSee('1 item added.');
+    assertGridOrder($page, 'cleo eve dan bob photo-1 photo-2 photo-3 photo-4 photo-5 photo-6 photo-7 photo-8 ada')->assertNoJavaScriptErrors();
 
     foreach ([visit("/admin/projects/{$entry->id}/edit", ['reducedMotion' => 'reduce'])->inDarkMode(), visit("/admin/projects/{$entry->id}/edit", ['reducedMotion' => 'reduce'])->on()->mobile()] as $page) {
         assertAxeClean(idle(assertGridOrder($page, 'cleo')->click('internal:role=checkbox[name="Select cleo"s]')->assertSee('Selected: 1')), admin: true)
@@ -278,6 +280,9 @@ it('sorts by name and removes a selection at once, each taken back by Undo, send
     // Any other change of the list ends it.
     $page->keys('internal:role=button[name="Sort by name"s]', 'Enter')->keys('internal:role=button[name="Move ada one place later"s]', 'Enter');
     assertGridOrder($page, 'eve ada Photo-1 photo-2 photo-10')->assertMissing('internal:role=button[name="Undo"s]');
+    // For good, even once the list is as the sort left it.
+    assertGridOrder($page->keys('internal:role=button[name="Move ada one place earlier"s]', 'Enter'), 'ada eve Photo-1 photo-2 photo-10')->assertMissing('internal:role=button[name="Undo"s]');
+    assertGridOrder($page->keys('internal:role=button[name="Move ada one place later"s]', 'Enter'), 'eve ada Photo-1 photo-2 photo-10');
 
     $page->keys('internal:role=checkbox[name="Select ada"s]', 'Space')->assertSee('Selected: 1');
     $page->script("document.querySelector('[aria-label=\"Select photo-2\"]').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))");
@@ -318,15 +323,18 @@ it('opens, reorders, prunes and saves a gallery of 718 pictures, loading each as
     expect($page->script($loaded))->toBeLessThan(300)
         ->and($page->script($lastLoaded))->toBeFalse();
 
-    // A move redraws the thumbnails it passes, not the whole list for each of them: 0.07 s here, 0.9 s before #732.
+    // A move copies the list a few times, never once per thumbnail, which took it 0.9 s in place of 0.07 s. Counted, as a time depends on the machine.
     expect($page->script(<<<'JS'
         async () => {
-            const start = performance.now();
+            const values = Object.values;
+            let copies = 0;
+            Object.values = (list) => { copies += list?.length === 718; return values(list) };
             document.querySelector('[aria-label="Move photo-1 one place later"]').click();
-            await new Promise((resolve) => setTimeout(resolve));
-            return performance.now() - start;
+            await new Promise((resolve) => setTimeout(resolve, 200));
+            Object.values = values;
+            return copies;
         }
-        JS))->toBeLessThan(500);
+        JS))->toBeGreaterThan(0)->toBeLessThan(20);
 
     $position = 'internal:role=textbox[name="Position of photo-718, of 718"s]';
     $page->fill($position, '1')->keys($position, 'Enter');
@@ -344,23 +352,24 @@ it('opens, reorders, prunes and saves a gallery of 718 pictures, loading each as
     expect(DB::table('kami_references')->where('source_entry_id', $entry->id)->orderBy('position')->pluck('target_media_id')->all())
         ->toBe([$ids[717], $ids[1], $ids[0], ...array_slice($ids, 2, 714)]);
 
-    foreach ([visit("/admin/projects/{$entry->id}/edit", ['reducedMotion' => 'reduce'])->inDarkMode(), visit("/admin/projects/{$entry->id}/edit", ['reducedMotion' => 'reduce'])->on()->mobile()] as $page) {
-        assertBecomes($page, "document.querySelectorAll('.kami-admin-media-grid img').length", 717);
-        // The bar at its tallest, "Undo" and a selection together: going back up, the focus never lands under it (WCAG 2.4.11).
-        $page->script("document.querySelector('.kami-admin-media-grid li:nth-child(100)').scrollIntoView()");
-        $page->click('.kami-admin-media-grid li:nth-child(102) .kami-admin-media-grid-check')->click('internal:role=button[name="Remove from this field"s]')
-            ->click('.kami-admin-media-grid li:nth-child(102) .kami-admin-media-grid-check')->assertPresent('internal:role=button[name="Undo"s]')->assertSee('Selected: 1');
-        expect($page->script(<<<'JS'
-            () => {
-                const bar = () => document.querySelector('.kami-admin-media-grid-bar').getBoundingClientRect();
-                const check = document.querySelector('.kami-admin-media-grid li:nth-child(50) .kami-admin-media-grid-check');
-                // On screen already, right under the bar's last line: the browser scrolls only for its margin.
-                check.scrollIntoView();
-                scrollBy({ top: check.getBoundingClientRect().bottom - bar().bottom + 1, behavior: 'instant' });
-                check.focus({ focusVisible: true });
-                return check.getBoundingClientRect().top - bar().bottom;
-            }
-            JS))->toBeGreaterThanOrEqual(0);
-        $page->assertNoJavaScriptErrors();
-    }
+    // The pictures are proven above: left out, they spare the test's one server hundreds of requests.
+    config(['kami.sites.default.url' => 'http://localhost']);
+    $page = visit("/admin/projects/{$entry->id}/edit", ['reducedMotion' => 'reduce'])->on()->mobile();
+    assertBecomes($page, "document.querySelectorAll('.kami-admin-media-grid img').length", 717);
+    // The bar at its tallest, "Undo" and a selection together: going back up, the focus never lands under it (WCAG 2.4.11).
+    $page->script("document.querySelector('.kami-admin-media-grid li:nth-child(100)').scrollIntoView()");
+    $page->click('.kami-admin-media-grid li:nth-child(102) .kami-admin-media-grid-check')->click('internal:role=button[name="Remove from this field"s]')
+        ->click('.kami-admin-media-grid li:nth-child(102) .kami-admin-media-grid-check')->assertPresent('internal:role=button[name="Undo"s]')->assertSee('Selected: 1');
+    expect($page->script(<<<'JS'
+        () => {
+            const bar = () => document.querySelector('.kami-admin-media-grid-bar').getBoundingClientRect();
+            const check = document.querySelector('.kami-admin-media-grid li:nth-child(50) .kami-admin-media-grid-check');
+            // On screen already, right under the bar's last line: the browser scrolls only for its margin.
+            check.scrollIntoView();
+            scrollBy({ top: check.getBoundingClientRect().bottom - bar().bottom + 1, behavior: 'instant' });
+            check.focus({ focusVisible: true });
+            return check.getBoundingClientRect().top - bar().bottom;
+        }
+        JS))->toBeGreaterThanOrEqual(0);
+    $page->assertNoJavaScriptErrors();
 });

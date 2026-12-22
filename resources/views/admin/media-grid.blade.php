@@ -33,7 +33,7 @@
                 <p class="kami-admin-media-grid-count" x-text="say('count')"></p>
                 @unless ($locked)
                     <x-filament::button color="gray" size="sm" x-ref="sort" x-show="count > 1" x-on:click="sort">{{ __('kami::admin.media.grid.sort') }}</x-filament::button>
-                    <x-filament::button color="gray" size="sm" x-ref="undo" x-cloak x-show="canUndo" x-on:click="undo">{{ __('kami::admin.media.grid.undo') }}</x-filament::button>
+                    <x-filament::button color="gray" size="sm" x-ref="undo" x-cloak x-show="undoable" x-on:click="undo">{{ __('kami::admin.media.grid.undo') }}</x-filament::button>
                     {{-- In the same bar: one of its own would push the thumbnails down at the first tick. --}}
                     <div class="kami-admin-media-grid-selection" x-cloak x-show="selection.length">
                         <p class="kami-admin-media-grid-count" role="status" x-text="fill('selected', { count: selection.length })"></p>

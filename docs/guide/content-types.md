@@ -517,7 +517,7 @@ A multiple Field, in an Entry's form or a [Block's](blocks.md), is a grid of its
 - **Order.** Drag a thumbnail, press an arrow to move an item one place, or type its position. Each change is announced to screen readers, and the keyboard focus follows the item.
 - **Sort by name** puts the whole grid in the order of the names, `photo-2` before `photo-10`, whatever the database.
 - **Remove** takes an item out of the Field and leaves it in the library. To remove several at once, tick them, with <kbd>Shift</kbd> for a whole range, then press **Remove from this field**.
-- **Undo** takes back the last sort or removal of a selection, until the list changes again.
+- **Undo** takes back the last sort or removal of a selection, one step only, until the list changes again.
 
 Moving, sorting and removing happen in the browser and send nothing: the Entry changes when its form is saved. That works the same on shared hosting and on a server, and the ids travel as JSON, so PHP's `max_input_vars` does not limit them. A gallery of hundreds of pictures opens in as many queries as one of two, and each thumbnail loads as it scrolls into view. After an import, no thumbnail exists yet and the first opening of such a gallery asks for hundreds of them: run `php artisan kami:media:warm --preset=admin-thumb` first ([Pre-generating Conversions](media.md#pre-generating-conversions)). A site declares nothing for the grid: the Field's code, storage and value are the same as before it.
 

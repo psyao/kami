@@ -556,6 +556,15 @@ describe('grid', function (): void {
         $table->searchTable('photo')->assertSee('This folder does not exist in this Site.')->assertSeeHtml('x-on:click="open(\'\')"');
     });
 
+    it('speaks French, the modal included', function (): void {
+        app()->setLocale('fr');
+        $photo = namedMedia('photo');
+        resolve(SaveMediaFolder::class)->handle(['name' => 'Events']);
+
+        galleryPage([$photo])->assertSee(['Trier par nom', 'Retirer de ce champ', 'Annuler'])->assertDontSee('kami::');
+        libraryTable([$photo])->assertSee(['Tout ajouter', 'Déjà ajouté', 'Sans dossier'])->assertDontSee('kami::');
+    });
+
     it('offers the library\'s filters, the type\'s only where documents can be picked', function (): void {
         $photo = namedMedia('photo');
         $described = resolve(SaveMedia::class)->handle(null, ['alt' => 'Une plage'], namedMedia('described'));
