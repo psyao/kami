@@ -10,6 +10,8 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
 
 ## Unreleased
 
+## 0.10.4
+
 1. **league/commonmark 2.11.1 or later.** Every league/commonmark from 2.6.0 to 2.11.0 carries the security advisory published on 22 December 2026 ([GHSA-3jp3-hwvj-8g9p](https://github.com/thephpleague/commonmark/security/advisories/GHSA-3jp3-hwvj-8g9p)): a small Markdown document of many tables exhausts PHP's memory. Kami's inline Markdown parses no table, but a site calling Laravel's `Str::markdown()` on text it does not control is exposed. Kami now requires `^2.11.1`. A site whose `composer.lock` holds an earlier one updates with `composer update psyao/kami -W`. A site already on 2.11.1 or later has nothing to do.
 
 ## 0.10.3
