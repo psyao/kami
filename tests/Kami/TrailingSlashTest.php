@@ -7,7 +7,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
+use Inertia\Support\SessionKey;
 use Psyao\Kami\Content\Actions\SaveEntry;
 use Psyao\Kami\Content\Actions\TrashEntry;
 use Psyao\Kami\Content\Entry;
@@ -144,9 +144,10 @@ it('redirects on a mount in the host\'s session too', function () {
 it('keeps the session\'s flash data for the page it redirects to', function (string $uri) {
     Route::middleware('web')->get('/save', function () {
         session()->flash('status', 'Saved');
-        Inertia::flash('toast', 'Sent');
+        // Where `Inertia::flash()` keeps its data: in 3.0.0, the lowest allowed, it lasts past the request on a redirect alone.
+        session()->flash(SessionKey::FLASH_DATA, ['toast' => 'Sent']);
     });
-    Route::middleware('web')->get('/status', fn (): array => [session('status'), Inertia::getFlashed()]);
+    Route::middleware('web')->get('/status', fn (): array => [session('status'), session(SessionKey::FLASH_DATA, [])]);
     Kami::routes(session: true, middleware: [HandleInertiaRequests::class]);
     slashedArticle();
     inertiaPage(middleware: false);
