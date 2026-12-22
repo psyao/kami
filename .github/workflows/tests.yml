@@ -45,6 +45,10 @@ jobs:
         with:
           dependencies: lowest
 
+      # ADR 0041: Composer skips a version under an advisory, so check each Dependency floor is the one resolved.
+      - name: Dependency floors
+        run: php tests/floors.php
+
       # The ini is loaded by the script, after Composer, which needs proc_open; serial, since Paratest needs it too.
       - name: Kami suite under the Infomaniak ini
         run: bash tests/infomaniak.sh --ci

@@ -10,6 +10,18 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
 
 ## Unreleased
 
+## 0.10.3
+
+1. **Filament 5.12.7 or later, and Filament's own French table strings.** Filament 5.12.7 is the first to ship every French line of its tables, so Kami drops the 29 lines it shipped in their place and now requires Filament `^5.12.7`. A French admin reads Filament's wording for them, such as "Réorganiser" for "Classer" in the reorder buttons, and a site's own `lang/vendor/filament-tables/fr/table.php` now wins for those lines too, where Kami's won before. A site whose `composer.lock` holds an earlier Filament updates with `composer update psyao/kami -W`. A site already on Filament 5.12.7 or later has nothing to do.
+
+## 0.10.2
+
+1. **Laravel 13.46, league/commonmark 2.10.9 and ueberdosis/tiptap-php 2.2.1 or later.** Every Laravel 13 before 13.46 and every league/commonmark before 2.10.9 carries security advisories published in November and December 2026, among them an open redirect, URL injection through `X-Forwarded-Prefix` and denials of service in validation and Markdown parsing; Filament 5.12.2 already required tiptap-php 2.2.1. Kami now requires them. A site whose `composer.lock` holds an earlier one updates with `composer update psyao/kami -W`. A site already on these versions has nothing to do.
+
+## 0.10.1
+
+1. **Filament 5.12.2 or later.** Every Filament 5.x before 5.12.1 carries the security advisories published in November 2026, among them a mounted action's authorization bypassed and script injection and private attachments in the rich editor; 5.12.1 breaks Kami's rich text Preview. Kami now requires Filament `^5.12.2`. A site whose `composer.lock` holds an earlier Filament updates with `composer update psyao/kami -W`, which lets Composer update Filament with it: `composer update psyao/kami` alone stops on the conflict. A site already on Filament 5.12.2 or later has nothing to do.
+
 ## 0.10.0
 
 1. **Nested Entries' Paths hold their ancestors' slugs.** A child Page answers at `/parent/child`, no longer at `/child`, and an Entry under a Draft or Scheduled ancestor answers 404, its `url()` returning `null`. The next `kami:install` rewrites the Paths of nested Entries; a former address once public answers 301 to the new one. Until then, a nested Entry answers 404: run `kami:install` in the same deploy, as usual. A nested Path longer than 500 characters, which only long slugs saved before 0.10 can reach, fails `kami:install`, naming the Entry, and `kami:doctor` warns about it, which fails `--strict` in production: shorten the Entry's slug or an ancestor's, then run `kami:install` again. A site with no nested Entries has nothing to do ([Paths](docs/guide/routing-and-rendering.md#paths)).

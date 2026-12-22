@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.10.3](https://github.com/psyao/kami/compare/v0.10.2...v0.10.3) (2026-12-21)
+
+
+### Features
+
+* add Form::checks(), Visitor checks validated and never stored ([#707](https://github.com/psyao/kami/issues/707)) ([e332ad0](https://github.com/psyao/kami/commit/e332ad0d63e97a62236e6bce96114e64b6861f36))
+
+
+### Bug Fixes
+
+* use Filament's own French table strings, raise the floor to 5.12.7 ([#704](https://github.com/psyao/kami/issues/704)) ([22d4855](https://github.com/psyao/kami/commit/22d4855ad22049be7fabc8b62499418aeb9aa962))
+
+## [0.10.2](https://github.com/psyao/kami/compare/v0.10.1...v0.10.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* raise three Dependency floors Composer skipped, and set the dependency update policy ([#699](https://github.com/psyao/kami/issues/699)) ([43b58d9](https://github.com/psyao/kami/commit/43b58d938752ccab068078135e520c834570f933))
+
+## [0.10.1](https://github.com/psyao/kami/compare/v0.10.0...v0.10.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* raise the Filament floor to 5.12.2 and follow the nightly dependency drift ([#696](https://github.com/psyao/kami/issues/696)) ([90f4722](https://github.com/psyao/kami/commit/90f4722f6e4a385af1defab49b52be624f73b3bd))
+
 ## [0.10.0](https://github.com/psyao/kami/compare/v0.9.1...v0.10.0) (2026-11-16)
 
 

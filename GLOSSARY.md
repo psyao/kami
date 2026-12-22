@@ -34,6 +34,10 @@ _Avoid_: Hook, filter, signal, observer
 The oldest Kami version a site must already run before it can update past a release that squashed Kami's migrations.
 _Avoid_: Minimum version, baseline
 
+**Dependency floor**:
+The oldest version of a dependency that the Kami package admits, and the one its lowest-dependencies tests run against. Distinct from the Upgrade floor, which is a Kami version.
+_Avoid_: Minimum version, floor (alone)
+
 ### Sites and languages
 
 **Site**:
@@ -306,6 +310,10 @@ _Avoid_: Message, entry (an Entry is content), response
 **Confirmation**:
 The text a Form shows a visitor once their Submission is accepted, the same whether the page reloads or not.
 _Avoid_: Success message, thank-you message
+
+**Visitor check**:
+A test a Submission must pass before it is stored, whose input is never kept: the origin, honeypot and throttle Kami applies to every Form, and any a Form adds of its own, such as a captcha.
+_Avoid_: Guard, verifier, anti-spam field
 
 ### Performance
 
