@@ -25,7 +25,7 @@ final class PickMedia
     {
         $columns = MediaResource::table($table)->getColumns();
         $field = MediaField::make('items');
-        $held = fn (Media $record): bool => in_array($record->id, Arr::wrap($table->getArguments()['held'] ?? null), true);
+        $held = fn (): array => Arr::wrap($table->getArguments()['held'] ?? null);
 
         $table
             ->query(fn (): Builder => ($table->getArguments()['images'] ?? false) ? $field->images()->linkable() : $field->linkable())
@@ -34,14 +34,15 @@ final class PickMedia
                 $columns['name']->searchable(query: fn (Builder $query, string $search): Builder => MediaResource::matching($query, $search)),
                 TextColumn::make('held')
                     ->label(__('kami::admin.media.grid.state'))
-                    ->state(fn (Media $record): ?string => $held($record) ? (string) __('kami::admin.media.grid.held') : null)
+                    ->state(fn (Media $record): ?string => in_array($record->id, $held(), true) ? (string) __('kami::admin.media.grid.held') : null)
                     ->badge()
                     ->color('gray'),
                 $columns['family'],
                 $columns['size'],
             ])
             ->filters([])
-            ->checkIfRecordIsSelectableUsing(fn (Media $record): bool => ! $held($record))
+            // A query, not a check per record, for which Filament loads the whole library to count those selectable.
+            ->selectableRecordsQuery(fn (Builder $query): Builder => $query->whereKeyNot($held()))
             ->defaultSort(fn (Builder $query): Builder => self::newestFirst($query));
     }
 

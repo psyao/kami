@@ -21,8 +21,6 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Psyao\Kami\Admin\Internal\EntryResource;
@@ -128,7 +126,7 @@ final class ListMedia extends ListRecords
                 ->authorize(fn (): bool => MediaResource::canCreate())
                 ->schema([MediaResource::filesInput()])
                 ->modalSubmitActionLabel(__('kami::admin.media.upload.submit'))
-                ->action(fn (array $data): array => MediaResource::upload(array_filter(Arr::wrap($data['files'] ?? null), fn (mixed $file): bool => $file instanceof UploadedFile), $this->openFolder())),
+                ->action(fn (array $data): array => MediaResource::upload($data['files'] ?? null, $this->openFolder())),
         ];
     }
 

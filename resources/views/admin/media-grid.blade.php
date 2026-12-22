@@ -29,7 +29,7 @@
 
         <div wire:ignore wire:key="{{ $key }}.grid.{{ $locked ? 'locked' : 'open' }}">
             <p role="status" class="fi-sr-only" x-text="message"></p>
-            <p class="kami-admin-media-grid-count" x-text="count()"></p>
+            <p class="kami-admin-media-grid-count" x-text="say('count')"></p>
 
             <ul x-ref="list" @unless ($locked) x-sortable x-on:end.stop="drop($event)" @endunless>
                 <template x-for="(id, index) in ids" x-bind:key="id">

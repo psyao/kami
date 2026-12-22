@@ -13,6 +13,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Defer\DeferredCallbackCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -288,6 +289,13 @@ describe('picker', function (): void {
             ->and($cover->getSearchResults('plage')[$photo->id])->toContain(MediaResource::thumbnail($photo)->url(), 'holiday-photo');
     });
 
+    it('labels a document with an icon, on a Field that takes documents', function (): void {
+        $brochure = storedMedia('media/brochure.pdf');
+        $label = MediaResource::picker(MediaField::make('file'))->getSearchResults('brochure')[$brochure->id];
+
+        expect($label)->toContain('<svg', 'brochure')->not->toContain('<img');
+    });
+
     it('labels an SVG with its own file', function (): void {
         $logo = resolve(SaveMedia::class)->handle(fixture('media/logo.svg'));
 
@@ -352,7 +360,7 @@ describe('grid', function (): void {
         return TestAction::make($name)->schemaComponent('items', 'form');
     }
 
-    /** Named, as every stored fixture is. */
+    /** A stored fixture under a name and an age of its own, to tell items apart and order them. */
     function namedMedia(string $name, int $minutesAgo = 0, string $fixture = 'media/pixel.png'): Media
     {
         $media = storedMedia($fixture);
@@ -422,6 +430,20 @@ describe('grid', function (): void {
         $table->searchTable('plage')->assertCanSeeTableRecords([$beach])->assertCanNotSeeTableRecords([$old, $brochure])
             ->searchTable('broch')->assertCanSeeTableRecords([$brochure])->assertCanNotSeeTableRecords([$old, $beach]);
         libraryTable(images: true)->assertCanNotSeeTableRecords([$brochure])->assertCanSeeTableRecords([$old, $beach]);
+    });
+
+    it('loads the items of one page only, however large the library', function (): void {
+        foreach (range(1, 12) as $n) {
+            $media = namedMedia("item-{$n}", $n);
+        }
+
+        $loaded = 0;
+        Event::listen('eloquent.retrieved: ' . Media::class, function () use (&$loaded): void {
+            $loaded++;
+        });
+        libraryTable([$media])->assertCountTableRecords(12);
+
+        expect($loaded)->toBe(10);
     });
 
     it('uploads several files and adds them, listing those refused with their reason', function (): void {

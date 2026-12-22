@@ -10,7 +10,6 @@ use Filament\Forms\Components\TableSelect;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Psyao\Kami\Admin\Internal\MediaResource\PickMedia;
 use Psyao\Kami\Content\Fields\Media as MediaField;
@@ -103,7 +102,7 @@ final class MediaGrid extends Field
             ->modalSubmitActionLabel(__('kami::admin.media.upload.submit'))
             ->action(fn (MediaGrid $component, array $data) => $component->append(array_map(
                 fn (Media $media): string => $media->id,
-                MediaResource::upload(array_filter(Arr::wrap($data['files'] ?? null), fn (mixed $file): bool => $file instanceof UploadedFile), imagesOnly: $component->field->acceptsImagesOnly()),
+                MediaResource::upload($data['files'] ?? null, imagesOnly: $component->field->acceptsImagesOnly()),
             )));
     }
 
@@ -112,7 +111,7 @@ final class MediaGrid extends Field
     {
         $label = $this->getLabel();
         $short = __("kami::admin.media.grid.{$key}");
-        $name = $short . ': ' . ($label instanceof Htmlable ? strip_tags($label->toHtml()) : $label);
+        $name = (string) __('kami::admin.media.grid.named', ['action' => $short, 'field' => $label instanceof Htmlable ? strip_tags($label->toHtml()) : $label]);
 
         return $action->label($short)->modalHeading($name)->color('gray')->extraAttributes(['aria-label' => $name]);
     }

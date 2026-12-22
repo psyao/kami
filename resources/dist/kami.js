@@ -1,5 +1,5 @@
-// Filament's tables, adjusted where their markup falls short of WCAG 2.2 AA.
-// ponytail: tied to Filament's table markup, with `tests/Browser/EntryListTest.php` and `tests/Browser/MenusTest.php` as its alarms: they fail once Filament changes the move buttons, the selection checkbox, a row's `wire:key` or the reorder focus. Each part goes once Filament covers it (#580).
+// Filament's tables, adjusted where their markup falls short of WCAG 2.2 AA, then the grid of a multiple Media Field.
+// ponytail: tied to Filament's table markup, with `tests/Browser/EntryListTest.php` and `tests/Browser/MenusTest.php` as its alarms: they fail once Filament changes the move buttons, the selection checkbox, a row's `wire:key` or the reorder focus. Each part goes once Filament covers it (#580). `tests/Browser/MediaGridTest.php` is the alarm of the grid, which reads the `x-sortable` directive, and of a table that arrives with a modal.
 document.addEventListener('livewire:init', () => {
     // Filament keeps the move buttons out of the Tab order (filamentphp/filament#20713): a keyboard user without a screen reader could not move a row (WCAG 2.1.1). `kami.css` shows them.
     const reachMoveButtons = (root) => root.querySelectorAll('[data-table-reorder-direction][tabindex]').forEach((button) => button.removeAttribute('tabindex'))
@@ -88,7 +88,7 @@ document.addEventListener('alpine:init', () => {
         },
 
         know(items) {
-            this.items = { ...this.items, ...items }
+            this.items = items
         },
 
         name(id) {
@@ -100,10 +100,6 @@ document.addEventListener('alpine:init', () => {
             const values = { name: this.name(id), position, count: this.ids.length }
 
             return messages[message].replace(/:(name|position|count)/g, (placeholder, key) => values[key])
-        },
-
-        count() {
-            return this.say('count')
         },
 
         move(id, to, control = null) {
@@ -141,10 +137,9 @@ document.addEventListener('alpine:init', () => {
             const ids = this.ids
             const index = ids.indexOf(id)
             const next = ids[index + 1] ?? ids[index - 1]
-            const name = this.name(id)
 
             this.state = ids.filter((other) => other !== id)
-            this.message = messages.removed.replace(/:(name|count)/g, (placeholder, key) => ({ name, count: this.ids.length })[key])
+            this.message = this.say('removed', id)
 
             if (next) {
                 this.focus(next, 'remove')

@@ -6,7 +6,7 @@ The package depends only on official `filament/*` packages. A site may add any p
 
 - its plugin id is `kami`, and its assets are registered under `psyao/kami`;
 - `KamiPlugin` sets nothing panel-wide (theme, font, avatar provider) and binds nothing in the container;
-- the Kami admin works with Filament's default stylesheet: it uses Filament components only, and its own CSS and one small script are precompiled in `resources/dist/`, registered with `$panel->assets()`. A site needs neither a custom theme nor Node for Kami's admin.
+- the Kami admin works with Filament's default stylesheet: it uses Filament components, but for the grid of a multiple Media Field (amended in #731, below), and its own CSS and one small script are precompiled in `resources/dist/`, registered with `$panel->assets()`. A site needs neither a custom theme nor Node for Kami's admin.
 
 ## Considered options
 

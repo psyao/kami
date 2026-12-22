@@ -394,6 +394,8 @@ return [
         ],
         'grid' => [
             'add' => 'Add from the library',
+            // The button's name to assistive technology, and its modal's title.
+            'named' => ':action: :field',
             'add_submit' => 'Add',
             'added' => '{1} :count item added.|[2,*] :count items added.',
             'upload' => 'Upload',

@@ -394,9 +394,11 @@ return [
         ],
         'grid' => [
             'add' => 'Ajouter depuis la bibliothèque',
+            // The button's name to assistive technology, and its modal's title.
+            'named' => ':action : :field',
             'add_submit' => 'Ajouter',
             'added' => '{1} :count élément ajouté.|[2,*] :count éléments ajoutés.',
-            'upload' => 'Envoyer des fichiers',
+            'upload' => 'Ajouter des fichiers',
             'images_only' => 'Images seulement.',
             'state' => 'Dans ce champ',
             'held' => 'Déjà ajouté',

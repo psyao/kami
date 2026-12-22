@@ -126,7 +126,24 @@ it('reorders by dragging, several times over, sending nothing before the save', 
     expect(Entry::query()->withUnpublished()->with('gallery')->findOrFail($entry->id)->gallery->pluck('name')->all())->toBe(['eve', 'cleo', 'ada', 'bob', 'dan']);
 });
 
-it('works in a Block\'s form, inserted then opened again', function (): void {
+it('says which item left the library before the save, once it is refused', function (): void {
+    $entry = resolve(SaveEntry::class)->handle(Project::class, ['title' => 'Kami', 'gallery' => [$this->media['ada']]]);
+
+    $page = signIn()->navigate("/admin/projects/{$entry->id}/edit")
+        ->click('internal:role=button[name="Add from the library: Gallery"s]')
+        ->click('.fi-ta-record-checkbox[aria-label*="eve"]')
+        ->press('internal:role=dialog >> internal:role=button[name="Add"s]');
+    assertGridOrder($page, 'ada eve');
+    DB::table('kami_media')->where('id', $this->media['eve'])->delete();
+
+    assertGridOrder($page->press('Save changes'), 'ada Item no longer in the library')
+        ->click('internal:role=button[name="Remove Item no longer in the library"s]')
+        ->press('Save changes')
+        ->assertSee('Saved')
+        ->assertNoJavaScriptErrors();
+});
+
+it('works in a Block\'s form, its library opened several times', function (): void {
     $entry = resolve(SaveEntry::class)->handle(Article::class, ['title' => 'Bonjour', 'author' => 'Ada']);
 
     $page = signIn()->navigate("/admin/articles/{$entry->id}/edit")
@@ -135,13 +152,22 @@ it('works in a Block\'s form, inserted then opened again', function (): void {
         ->click('internal:role=button[name="Add from the library: Slides"s]')
         ->click('.fi-ta-record-checkbox[aria-label*="ada"]')
         ->click('.fi-ta-record-checkbox[aria-label*="bob"]')
+        ->press('internal:role=dialog >> internal:role=button[name="Add"s]');
+    // Given up once, then used: each opening shows the table, its marks up to date.
+    assertGridOrder($page, 'bob ada')
+        ->click('internal:role=button[name="Add from the library: Slides"s]')
+        ->assertPresent('.fi-ta-record-checkbox[aria-label*="cleo"]')
+        ->assertMissing('.fi-ta-record-checkbox[aria-label*="bob"]')
+        ->press('internal:role=dialog[name="Add from the library: Slides"s] >> internal:role=button[name="Cancel"s]')
+        ->assertMissing('.fi-ta-record-checkbox')
+        ->click('internal:role=button[name="Add from the library: Slides"s]')
         ->click('.fi-ta-record-checkbox[aria-label*="cleo"]')
         ->press('internal:role=dialog >> internal:role=button[name="Add"s]');
-    assertAxeClean(idle(assertGridOrder($page, 'cleo bob ada')), admin: true)
-        ->click('internal:role=button[name="Move ada one place earlier"s]');
-    assertGridOrder($page, 'cleo ada bob');
+    assertAxeClean(idle(assertGridOrder($page, 'bob ada cleo')), admin: true)
+        ->click('internal:role=button[name="Move cleo one place earlier"s]');
+    assertGridOrder($page, 'bob cleo ada');
     $item = fn (int $position): string => ".kami-admin-media-grid li:nth-of-type({$position}) .kami-admin-media-grid-preview";
-    assertGridOrder($page->drag($item(1), $item(2)), 'ada cleo bob')
+    assertGridOrder($page->drag($item(1), $item(2)), 'cleo bob ada')
         ->press('Insert')
         ->assertMissing('.kami-admin-media-grid')
         ->press('Save changes')
@@ -149,5 +175,5 @@ it('works in a Block\'s form, inserted then opened again', function (): void {
         ->assertNoJavaScriptErrors();
 
     expect(json_decode((string) DB::table('kami_type_article')->where(['entry_id' => $entry->id, 'locale' => 'fr'])->value('body'), true)['content'][0]['attrs'])
-        ->toBe(['handle' => 'slideshow', 'data' => ['slides' => [$this->media['ada'], $this->media['cleo'], $this->media['bob']]]]);
+        ->toBe(['handle' => 'slideshow', 'data' => ['slides' => [$this->media['cleo'], $this->media['bob'], $this->media['ada']]]]);
 });

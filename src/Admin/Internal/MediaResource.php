@@ -45,7 +45,7 @@ use Psyao\Kami\Media\ImagePreset;
 use Psyao\Kami\Media\Internal\Conversion;
 use Psyao\Kami\Media\Internal\FolderTree;
 use Psyao\Kami\Media\Internal\ImagePresets;
-use Psyao\Kami\Media\Internal\SaveUpload;
+use Psyao\Kami\Media\Internal\SaveUploadedImage;
 use Psyao\Kami\Media\Media;
 use Psyao\Kami\Sites\Internal\Site;
 use Throwable;
@@ -327,17 +327,19 @@ final class MediaResource extends FilamentResource
     /**
      * Saves each file, and lists those refused with their reason: one refused does not cost the editor the others.
      *
-     * @param  array<UploadedFile>  $files
+     * @param  mixed  $files  What `filesInput()` holds.
      * @return list<Media> Those saved, in the order given.
      */
-    public static function upload(array $files, ?string $folder = null, bool $imagesOnly = false): array
+    public static function upload(mixed $files, ?string $folder = null, bool $imagesOnly = false): array
     {
         $saved = [];
         $refused = [];
 
-        foreach ($files as $file) {
+        foreach (array_filter(Arr::wrap($files), fn (mixed $file): bool => $file instanceof UploadedFile) as $file) {
             try {
-                $saved[] = resolve(SaveUpload::class)->handle($file, $folder, $imagesOnly, Filament::auth()->user());
+                $saved[] = $imagesOnly
+                    ? resolve(SaveUploadedImage::class)->handle($file, Filament::auth()->user())
+                    : resolve(SaveMedia::class)->handle($file, ['folder' => $folder], actor: Filament::auth()->user());
             } catch (ValidationException $exception) {
                 $refused[] = self::refusal($file, $exception->validator->errors()->first());
             } catch (Throwable $exception) {
