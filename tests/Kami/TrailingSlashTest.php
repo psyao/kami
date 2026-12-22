@@ -7,11 +7,14 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
+use Inertia\Support\SessionKey;
 use Psyao\Kami\Content\Actions\SaveEntry;
 use Psyao\Kami\Content\Actions\TrashEntry;
 use Psyao\Kami\Content\Entry;
 use Psyao\Kami\Facades\Kami;
 use Psyao\Kami\Redirects\Actions\SaveRedirect;
+use Psyao\Kami\Tests\Fixtures\Inertia\HandleInertiaRequests;
+use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 use Workbench\App\Content\Article;
 use Workbench\App\Content\Home;
@@ -30,11 +33,15 @@ afterEach(function () {
     File::deleteDirectory($this->storage);
 });
 
-/** Through the kernel, `terminate()` included: the test client trims the slash. */
-function answerTo(string $uri, string $method = 'GET'): Response
+/**
+ * Through the kernel, `terminate()` included: the test client trims the slash.
+ *
+ * @param  array<string, string>  $cookies
+ */
+function answerTo(string $uri, string $method = 'GET', array $cookies = []): Response
 {
     $kernel = app(HttpKernel::class);
-    $request = Request::create(str_starts_with($uri, '/') ? config('kami.sites.default.url') . $uri : $uri, $method);
+    $request = Request::create(str_starts_with($uri, '/') ? config('kami.sites.default.url') . $uri : $uri, $method, cookies: $cookies);
     $response = $kernel->handle($request);
     $kernel->terminate($request, $response);
 
@@ -133,6 +140,27 @@ it('redirects on a mount in the host\'s session too', function () {
 
     expect([$response->getStatusCode(), $response->headers->get('Location')])->toBe([301, config('kami.sites.default.url') . '/articles/hello-world']);
 });
+
+it('keeps the session\'s flash data for the page it redirects to', function (string $uri) {
+    Route::middleware('web')->get('/save', function () {
+        session()->flash('status', 'Saved');
+        // Where `Inertia::flash()` keeps its data: in 3.0.0, the lowest allowed, it lasts past the request on a redirect alone.
+        session()->flash(SessionKey::FLASH_DATA, ['toast' => 'Sent']);
+    });
+    Route::middleware('web')->get('/status', fn (): array => [session('status'), session(SessionKey::FLASH_DATA, [])]);
+    Kami::routes(session: true, middleware: [HandleInertiaRequests::class]);
+    slashedArticle();
+    inertiaPage(middleware: false);
+    $session = collect(answerTo('/save')->headers->getCookies())->firstWhere(fn (Cookie $cookie): bool => $cookie->getName() === config('session.cookie'));
+    $cookies = [$session->getName() => $session->getValue()];
+
+    expect(answerTo($uri, cookies: $cookies)->getStatusCode())->toBe(301)
+        ->and(answerTo('/status', cookies: $cookies)->getContent())->toBe('["Saved",{"toast":"Sent"}]')
+        ->and(answerTo('/status', cookies: $cookies)->getContent())->toBe('[null,[]]');
+})->with([
+    'a page that leaves it' => '/articles/hello-world/',
+    'an Inertia page, which pulls it' => '/inertia_page/hello-world/',
+]);
 
 it('never stores a slashed address in the page cache', function () {
     slashedArticle();

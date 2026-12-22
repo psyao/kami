@@ -10,6 +10,8 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
 
 ## Unreleased
 
+1. **The 301 of a trailing slash keeps the session's flash data.** On a mount in your application's session, `Kami::routes(session: true)`, `redirect('/articles/hello-world/')->with('status', 'Saved')` lost its message since 0.10.5: it now reaches the page behind the 301. A site has nothing to do.
+
 ## 0.10.6
 
 1. **A Redirect or a Menu item saved unchanged records nothing.** `SaveRedirect`, given the status and target the Redirect already has, and `SaveMenuItem`, given the values the item already holds, no longer touch the page cache, record `kami.redirects.updated` or `kami.menu-items.updated`, or dispatch `RedirectSaved` or `MenuItemSaved`; the admin's forms go through them. An importer can write both on every run ([Imports](docs/guide/imports.md#redirects-and-menus)). A site has nothing to do, unless a listener of its own counts on either event for a save that changed nothing.
