@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -33,6 +34,7 @@ use Psyao\Kami\Content\Internal\ContentTypes;
 use Psyao\Kami\Media\Actions\SaveMedia;
 use Psyao\Kami\Media\Actions\SaveMediaFolder;
 use Psyao\Kami\Media\Media;
+use Psyao\Kami\Media\MediaFolder;
 use Workbench\App\Content\Article;
 use Workbench\App\Content\Page;
 use Workbench\App\Content\Project;
@@ -524,6 +526,97 @@ describe('grid', function (): void {
         libraryTable([$media])->assertCountTableRecords(12);
 
         expect($loaded)->toBe(10);
+    });
+
+    it('browses folders: an open one lists its own items, with the way back up and its subfolders', function (): void {
+        $folder = fn (string $name, ?MediaFolder $parent = null): MediaFolder => resolve(SaveMediaFolder::class)->handle(['name' => $name, 'parent' => $parent?->id]);
+        $events = $folder('<b>Events</b>');
+        $spring = $folder('Spring', $events);
+        [$loose, $poster, $tulip] = [namedMedia('loose'), namedMedia('poster'), namedMedia('tulip')];
+        DB::table('kami_media')->where('id', $poster->id)->update(['folder_id' => $events->id]);
+        DB::table('kami_media')->where('id', $tulip->id)->update(['folder_id' => $spring->id]);
+
+        $table = libraryTable()->assertCanSeeTableRecords([$loose, $poster, $tulip])->assertSee(['<b>Events</b>', 'No folder'])->assertDontSeeHtml(['<b>Events</b>', "open('{$spring->id}')"])
+            ->set('tableFilters.folder.value', $events->id)->assertCanSeeTableRecords([$poster])->assertCanNotSeeTableRecords([$loose, $tulip])->assertSeeHtml("open('{$spring->id}')")
+            ->set('tableFilters.folder.value', $spring->id)->assertCanSeeTableRecords([$tulip])->assertCanNotSeeTableRecords([$loose, $poster])->assertSeeHtml("open('{$events->id}')");
+
+        // Resetting the filters, or removing them all, leaves the folder open.
+        $table->filterTable('alt_missing')->call('resetTableFiltersForm')->assertCanSeeTableRecords([$tulip])->assertCanNotSeeTableRecords([$loose, $poster])
+            ->call('removeTableFilters')->assertCanNotSeeTableRecords([$loose, $poster])
+            ->set('tableFilters.folder.value', 'none')->assertCanSeeTableRecords([$loose])->assertCanNotSeeTableRecords([$poster, $tulip])
+            ->set('tableFilters.folder.value', '')->assertCanSeeTableRecords([$loose, $poster, $tulip]);
+    });
+
+    it('offers the library\'s filters, the type\'s only where documents can be picked', function (): void {
+        $photo = namedMedia('photo');
+        $described = resolve(SaveMedia::class)->handle(null, ['alt' => 'Une plage'], namedMedia('described'));
+        $brochure = namedMedia('brochure', fixture: 'media/brochure.pdf');
+
+        libraryTable()->filterTable('alt_missing')->assertCanSeeTableRecords([$photo])->assertCanNotSeeTableRecords([$described, $brochure])
+            ->removeTableFilters()->filterTable('family', 'document')->assertCanSeeTableRecords([$brochure])->assertCanNotSeeTableRecords([$photo, $described]);
+        libraryTable(images: true)->assertTableFilterHidden('family')->assertTableFilterVisible('alt_missing');
+    });
+
+    it('shows each item\'s folder, size and upload date, telling two alike apart, in as many queries for ten as for one', function (): void {
+        $this->travelTo('2026-12-03 10:00:00');
+        resolve(SaveMediaFolder::class)->handle(['name' => 'Events']);
+        namedMedia('photo');
+        $queries = function (): int {
+            DB::enableQueryLog();
+            DB::flushQueryLog();
+            libraryTable()->assertSee('No folder · 93.0 B · Dec 3, 2026');
+
+            return count(DB::getQueryLog());
+        };
+        $one = $queries();
+
+        foreach (range(1, 9) as $n) {
+            namedMedia('photo', $n);
+        }
+
+        expect($queries())->toBe($one);
+        libraryTable()->assertSee(['10:59:00 AM', '10:58:00 AM']);
+    });
+
+    it('gives Add all what the open folder and the filters show, every page of it, without the items held nor a model loaded', function (): void {
+        $events = resolve(SaveMediaFolder::class)->handle(['name' => 'Events']);
+        $filed = array_map(fn (int $n): Media => namedMedia("photo-{$n}", $n), range(1, 12));
+        $outside = namedMedia('photo-13');
+        $brochure = namedMedia('brochure', fixture: 'media/brochure.pdf');
+        DB::table('kami_media')->whereNot('id', $outside->id)->update(['folder_id' => $events->id]);
+
+        $table = libraryTable([$filed[0]])->set('tableFilters.folder.value', $events->id)->filterTable('family', 'image');
+        $loaded = 0;
+        Event::listen('eloquent.retrieved: ' . Media::class, function () use (&$loaded): void {
+            $loaded++;
+        });
+
+        expect($table->instance()->getAllSelectableTableRecordKeys())->toEqualCanonicalizing(array_column(array_slice($filed, 1), 'id'))
+            ->and($loaded)->toBe(0);
+    });
+
+    it('adds none of more than 1,000 items at once', function (): void {
+        $page = galleryPage()->callAction(gridAction('add'), ['selection' => [namedMedia('photo')->id, ...array_map(strval(...), range(1, 1000))]])->assertHasActionErrors(['selection']);
+
+        expect($page->get('data.items'))->toBe([]);
+    });
+
+    it('opens the form in as many queries for hundreds of items as for two', function (): void {
+        $row = (array) DB::table('kami_media')->where('id', namedMedia('photo')->id)->first();
+        $rows = array_map(fn (int $n): array => [...$row, 'id' => (string) Str::ulid(), 'name' => "photo-{$n}"], range(1, 718));
+        array_map(DB::table('kami_media')->insert(...), array_chunk($rows, 50));
+        $queries = function (int $count) use ($rows): int {
+            $entry = resolve(SaveEntry::class)->handle(Gallery::class, ['title' => 'Kami', 'slug' => "of-{$count}", 'items' => array_column(array_slice($rows, 0, $count), 'id')], locale: 'fr');
+            DB::enableQueryLog();
+            DB::flushQueryLog();
+            expect(entriesPage(EditEntry::class, 'administrator', ['record' => $entry->id], 'project')->get('data.items'))->toHaveCount($count);
+
+            return count(DB::getQueryLog());
+        };
+
+        // The first page of a process boots more than the next.
+        $queries(1);
+        expect($queries(718))->toBe($queries(2));
     });
 
     it('uploads several files and adds them, listing those refused with their reason', function (): void {

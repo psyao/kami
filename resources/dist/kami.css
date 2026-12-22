@@ -154,6 +154,7 @@
 
     & li {
         display: flex;
+        position: relative;
         flex-direction: column;
         gap: 0.375rem;
         min-width: 0;
@@ -170,8 +171,45 @@
     gap: 0.5rem;
 }
 
-.kami-admin-media-grid-count {
+/* Kept in view, under the panel's top bar, while ticking among hundreds of thumbnails. */
+.kami-admin-media-grid-bar {
+    position: sticky;
+    top: calc(var(--topbar-height, 4rem) + 0.5rem);
+    z-index: 10;
     margin-block-end: 0.5rem;
+    padding: 0.375rem 0.5rem;
+    border: 1px solid var(--color-gray-200);
+    border-radius: 0.5rem;
+    background-color: var(--color-white, #fff);
+
+    .fi-modal & {
+        top: 0;
+    }
+
+    /* As tall without its buttons, on a Field of one item or none. */
+    &,
+    & .kami-admin-media-grid-selection {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+        min-height: 2.75rem;
+    }
+
+    & .kami-admin-media-grid-selection {
+        min-height: 0;
+    }
+}
+
+.kami-admin-media-grid-check {
+    position: absolute;
+    inset-block-start: 0.5rem;
+    inset-inline-start: 0.5rem;
+    width: 1.5rem;
+    height: 1.5rem;
+}
+
+.kami-admin-media-grid-count {
     color: var(--color-gray-600);
     font-size: 0.875rem;
 }
@@ -242,7 +280,56 @@
     }
 }
 
+/* Clear of the panel's top bar and the grid's when the focus scrolls to it (WCAG 2.4.11). */
+.kami-admin-media-grid-check,
+.kami-admin-media-grid-controls > * {
+    scroll-margin-block-start: 9rem;
+}
+
+/* The library in the grid's modal: its folders, then "Add all", over Filament's search and filters. */
+.kami-admin-media-picker {
+    display: grid;
+    gap: 0.75rem;
+    padding: 1rem;
+}
+
+.kami-admin-media-picker-folders {
+    display: grid;
+    gap: 0.75rem;
+
+    & button.fi-breadcrumbs-item-label {
+        min-height: 1.5rem;
+        text-decoration: underline;
+    }
+
+    & [aria-current]:focus-visible {
+        outline: 2px solid var(--color-primary-600);
+        outline-offset: 2px;
+    }
+}
+
+.kami-admin-media-picker-all {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+}
+
 .dark {
+    & .kami-admin-media-grid-bar {
+        border-color: rgb(255 255 255 / 0.1);
+        background-color: var(--color-gray-900);
+    }
+
+    & .kami-admin-media-picker {
+        color: var(--color-gray-200);
+    }
+
+    & .kami-admin-media-picker-folders [aria-current]:focus-visible {
+        outline-color: var(--color-primary-500);
+    }
+
     & .kami-admin-media-grid li {
         border-color: rgb(255 255 255 / 0.1);
         background-color: rgb(255 255 255 / 0.05);

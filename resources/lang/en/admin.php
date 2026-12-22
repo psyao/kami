@@ -403,6 +403,16 @@ return [
             'images_only' => 'Images only.',
             'state' => 'In this field',
             'held' => 'Already added',
+            'add_all' => 'Add all',
+            // Filled in the browser, with `:count` and `:max` (`kami.js`).
+            'add_all_messages' => [
+                'none' => 'Nothing to add: this field already holds every item listed here.',
+                'too_many' => 'Nothing was added: that makes :count items, and at most :max can be added at once. Open a folder, search or filter to list fewer.',
+            ],
+            'sort' => 'Sort by name',
+            'undo' => 'Undo',
+            'remove_selected' => 'Remove from this field',
+            'deselect' => 'Deselect all',
             // Filled in the browser, with `:name`, `:position` and `:count` (`kami.js`).
             'messages' => [
                 'count' => 'Items: :count',
@@ -412,6 +422,11 @@ return [
                 'remove' => 'Remove :name',
                 'moved' => ':name moved to position :position of :count.',
                 'removed' => ':name removed from this field. Items: :count.',
+                'select' => 'Select :name',
+                'selected' => 'Selected: :count',
+                'sorted' => 'Sorted by name. Items: :count.',
+                'removed_selected' => 'Removed from this field: :removed. Items: :count.',
+                'undone' => 'Undone. Items: :count.',
                 'unknown' => 'Item no longer in the library',
             ],
         ],

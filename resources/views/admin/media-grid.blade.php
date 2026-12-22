@@ -29,11 +29,33 @@
 
         <div wire:ignore wire:key="{{ $key }}.grid.{{ $locked ? 'locked' : 'open' }}">
             <p role="status" class="fi-sr-only" x-text="message"></p>
-            <p class="kami-admin-media-grid-count" x-text="say('count')"></p>
+            <div class="kami-admin-media-grid-bar">
+                <p class="kami-admin-media-grid-count" x-text="say('count')"></p>
+                @unless ($locked)
+                    <x-filament::button color="gray" size="sm" x-ref="sort" x-show="count > 1" x-on:click="sort">{{ __('kami::admin.media.grid.sort') }}</x-filament::button>
+                    <x-filament::button color="gray" size="sm" x-ref="undo" x-cloak x-show="canUndo" x-on:click="undo">{{ __('kami::admin.media.grid.undo') }}</x-filament::button>
+                    {{-- In the same bar: one of its own would push the thumbnails down at the first tick. --}}
+                    <div class="kami-admin-media-grid-selection" x-cloak x-show="selection.length">
+                        <p class="kami-admin-media-grid-count" role="status" x-text="fill('selected', { count: selection.length })"></p>
+                        <x-filament::button color="danger" size="sm" x-on:click="removePicked">{{ __('kami::admin.media.grid.remove_selected') }}</x-filament::button>
+                        <x-filament::button color="gray" size="sm" x-on:click="deselect">{{ __('kami::admin.media.grid.deselect') }}</x-filament::button>
+                    </div>
+                @endunless
+            </div>
 
             <ul x-ref="list" @unless ($locked) x-sortable x-on:end.stop="drop($event)" @endunless>
                 <template x-for="(id, index) in ids" x-bind:key="id">
                     <li x-bind:x-sortable-item="id">
+                        @unless ($locked)
+                            <input
+                                type="checkbox"
+                                autocomplete="off"
+                                class="fi-checkbox-input kami-admin-media-grid-check"
+                                x-bind:aria-label="say('select', id)"
+                                x-bind:checked="picked[id]"
+                                x-on:click="pick(id, $el.checked, $event.shiftKey)"
+                            >
+                        @endunless
                         <div class="kami-admin-media-grid-preview" @unless ($locked) x-sortable-handle @endunless>
                             {{-- Decorative: the name under it says what the item is (WCAG 1.1.1). --}}
                             <template x-if="items[id]?.url">
@@ -59,7 +81,7 @@
                                     x-on:keydown.enter.prevent="place(id, $el)"
                                     x-on:blur="place(id, $el, $event.relatedTarget)"
                                 >
-                                <button type="button" data-control="after" x-bind:aria-label="say('after', id)" x-bind:disabled="index === ids.length - 1" x-on:click="move(id, index + 1, 'after')">
+                                <button type="button" data-control="after" x-bind:aria-label="say('after', id)" x-bind:disabled="index === count - 1" x-on:click="move(id, index + 1, 'after')">
                                     <x-filament::icon :icon="Heroicon::ArrowRight" />
                                 </button>
                                 <button type="button" data-control="remove" x-bind:aria-label="say('remove', id)" x-on:click="remove(id)">

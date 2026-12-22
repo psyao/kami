@@ -6,7 +6,9 @@ document.addEventListener('livewire:init', () => {
 
     // Filament names a selection checkbox after the record's key, a ULID for an Entry or a Media item (WCAG 2.4.6): its own translated label, with the row's title or name in the key's place.
     const nameCheckboxes = (root) => root.querySelectorAll('.fi-ta-record-checkbox').forEach((checkbox) => {
-        const cell = (column) => checkbox.closest('tr')?.querySelector(`[wire\\:key$=".column.${column}"] .fi-ta-text`)?.textContent.trim()
+        // The description too, on its own line: in a Media Field's modal it tells apart two items of one name.
+        const cell = (column) => [...checkbox.closest('tr')?.querySelectorAll(`[wire\\:key$=".column.${column}"] :is(.fi-ta-text-item, .fi-ta-text-description)`) ?? []]
+            .map((line) => line.textContent.trim()).join(', ')
         const title = cell('title') || cell('name')
         const label = checkbox.getAttribute('aria-label')
 
@@ -66,6 +68,9 @@ document.addEventListener('alpine:init', () => {
     Alpine.data('kamiMediaGrid', ({ state, messages }) => ({
         state,
         items: {},
+        picked: {},
+        lastPicked: null,
+        undoable: null,
         message: '',
         returning: null,
 
@@ -87,8 +92,17 @@ document.addEventListener('alpine:init', () => {
             return Object.values(this.state ?? [])
         },
 
+        // Read by every thumbnail: `ids` would copy the whole list for each, a second per move on hundreds of them.
+        get count() {
+            return this.state?.length ?? 0
+        },
+
+        // What the server knows of the ids it was sent. A name it no longer sends is kept for "Undo", unless the item is still here: it has left the library.
         know(items) {
-            this.items = items
+            const known = { ...this.items, ...items }
+
+            this.ids.forEach((id) => id in items || delete known[id])
+            this.items = known
         },
 
         name(id) {
@@ -97,9 +111,11 @@ document.addEventListener('alpine:init', () => {
 
         // A function, as a name may hold `$&`, which a replacement string would read.
         say(message, id, position = 0) {
-            const values = { name: this.name(id), position, count: this.ids.length }
+            return this.fill(message, { name: this.name(id), position, count: this.count })
+        },
 
-            return messages[message].replace(/:(name|position|count)/g, (placeholder, key) => values[key])
+        fill(message, values) {
+            return messages[message].replace(/:(name|position|count|removed)/g, (placeholder, key) => values[key])
         },
 
         move(id, to, control = null) {
@@ -148,6 +164,71 @@ document.addEventListener('alpine:init', () => {
             }
         },
 
+        // `photo-2` before `photo-10`, in the admin's language: the database engines each order names their own way.
+        sort() {
+            const { compare } = new Intl.Collator(document.documentElement.lang || undefined, { numeric: true })
+            const ids = this.ids
+
+            this.replace(ids.toSorted((a, b) => compare(this.name(a), this.name(b))))
+            this.message = this.say('sorted')
+        },
+
+        // With Shift, every item from the last one ticked to this one.
+        pick(id, checked, range) {
+            const ids = this.ids
+            const from = ids.indexOf(this.lastPicked)
+            const to = ids.indexOf(id)
+
+            ;(range && from >= 0 ? ids.slice(Math.min(from, to), Math.max(from, to) + 1) : [id])
+                .forEach((one) => checked ? this.picked[one] = true : delete this.picked[one])
+            this.lastPicked = id
+        },
+
+        // Those still in the Field: an item ticked may have been removed on its own since.
+        get selection() {
+            return Object.keys(this.picked).length ? this.ids.filter((id) => this.picked[id]) : []
+        },
+
+        deselect() {
+            this.picked = {}
+            this.lastPicked = null
+            this.refocus(() => this.sortable())
+        },
+
+        removePicked() {
+            const removed = this.selection.length
+
+            this.replace(this.ids.filter((id) => ! this.picked[id]))
+            this.picked = {}
+            this.lastPicked = null
+            this.message = this.fill('removed_selected', { removed, count: this.count })
+            this.refocus(() => this.$refs.undo)
+        },
+
+        // A whole new order or a shorter list, which one "Undo" takes back until the list changes again, here or by an answer of the server.
+        replace(ids) {
+            const before = this.ids
+
+            this.undoable = String(ids) === String(before) ? null : { before, after: String(ids) }
+            this.state = ids
+        },
+
+        get canUndo() {
+            return this.undoable !== null && String(this.ids) === this.undoable.after
+        },
+
+        undo() {
+            this.state = this.undoable.before
+            this.undoable = null
+            this.message = this.say('undone')
+            this.refocus(() => this.sortable())
+        },
+
+        // "Sort by name", or the one item's checkbox where there is nothing to sort.
+        sortable() {
+            return this.count > 1 ? this.$refs.sort : this.$refs.list.querySelector('[type="checkbox"]')
+        },
+
         // Back to the control used, or to the item's other direction where it reached an end.
         focus(id, control) {
             // Read now: a removed item's button is out of the page by then, where `$refs` finds nothing.
@@ -175,6 +256,63 @@ document.addEventListener('alpine:init', () => {
                 to.insertBefore(item, others[oldDraggableIndex] ?? null)
                 this.move(item.getAttribute('x-sortable-item'), newDraggableIndex)
             })
+        },
+    }))
+
+    // The folders above the library in that grid's modal: opened in the table's own state, as a link would leave the form.
+    Alpine.data('kamiMediaFolders', () => ({
+        opening: false,
+
+        open(folder) {
+            this.opening = true
+            this.$wire.set('tableFilters.folder.value', folder)
+        },
+
+        // The button pressed has gone with the folder left: the open one's name takes the focus as it arrives, which also says it (WCAG 2.4.3).
+        opened(name) {
+            this.opening && this.$nextTick(() => name.focus())
+            this.opening = false
+        },
+    }))
+
+    // "Add all" there: ticks what the folder, the search and the filters show, beside what is ticked already, then sends the modal's form. Inside Filament's table component, whose selection it reads and fills.
+    Alpine.data('kamiAddAll', ({ max, messages }) => ({
+        message: '',
+        busy: false,
+
+        refuse(message, count = 0) {
+            const number = (value) => value.toLocaleString(document.documentElement.lang || undefined)
+
+            this.message = messages[message].replace(':count', number(count)).replace(':max', number(max))
+        },
+
+        async addAll() {
+            // Those the Field does not hold, counted by the server: past the limit, no id is asked for.
+            const listed = Number(this.$refs.allSelectableRecordsCount.value)
+
+            this.message = ''
+            await this.$nextTick()
+
+            if (listed > max || ! listed) {
+                return this.refuse(listed ? 'too_many' : 'none', listed)
+            }
+
+            this.busy = true
+
+            try {
+                const ids = await this.$wire.getAllSelectableTableRecordKeys()
+                const count = new Set([...this.selectedRecords, ...ids]).size
+
+                if (count > max) {
+                    return this.refuse('too_many', count)
+                }
+
+                this.selectRecords(ids)
+                await this.$nextTick()
+                this.$root.closest('form').requestSubmit()
+            } finally {
+                this.busy = false
+            }
         },
     }))
 })

@@ -63,6 +63,25 @@ final class FolderTree
         return $trails;
     }
 
+    /**
+     * The folders directly inside this one, or those at the top level.
+     *
+     * @param  array<string, array<string, string>>  $trails  What `trails()` gives.
+     * @return array<string, string> Names by id.
+     */
+    public static function inside(array $trails, ?string $folder): array
+    {
+        $inside = [];
+
+        foreach ($trails as $id => $trail) {
+            if (array_key_last(array_slice($trail, 0, -1, true)) === $folder) {
+                $inside[$id] = $trail[$id];
+            }
+        }
+
+        return $inside;
+    }
+
     /** @return array<string, string> Each folder's path, "Events / Spring", by id: how a list names a folder. */
     public static function paths(string $site): array
     {
