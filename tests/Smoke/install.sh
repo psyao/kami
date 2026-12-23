@@ -10,6 +10,8 @@ composer create-project psyao/kami-starter . "$STARTER_VERSION" "${repository[@]
 # The checkout replaces the Kami the starter kit requires: dev-main on `next` and its branches, a release on `main`.
 composer config repositories.kami '{"type":"path","url":"/kami","options":{"versions":{"psyao/kami":"dev-main"}}}'
 composer require psyao/kami:dev-main --no-update
+# Kami's own composer.json ignores it too, but only a root one counts: #747 removes both.
+composer config --json policy.advisories.ignore-id '{"PKSA-fzw3-cjhk-3239": "psyao/kami#747"}'
 
 cp .env.example .env
 sed -i \
