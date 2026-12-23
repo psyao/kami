@@ -22,6 +22,7 @@ From M1, `composer.json` scripts and `lefthook.yml` are the reference. What they
 - Coverage needs a driver Herd's PHP lacks: `composer test:coverage` locally, 90 % of the core checked in CI.
 - Never skip the hooks (`--no-verify`): they are the only check before a push.
 - A gate (tests, analysis, push) keeps its exit status redirected, never piped: `<gate> > "$file" 2>&1; rc=$?`, then read the file. `.claude/hooks/no-piped-gates.sh` refuses the pipe, and nothing of the refused command runs.
+- The shell is zsh: `$files` stays one word. Pass a list as an array, `"${files[@]}"`, or as `${=files}`; a run that got one word ran no test.
 - `composer serve` runs the Workbench Site with its synthetic seeder.
 
 ## Languages
@@ -46,12 +47,10 @@ A core that covers the basics natively (SEO, redirects, simple forms, multilingu
 ## Method
 
 - Process follows Matt Pocock's skills (see Agent skills below). User-invoked skills (`/wayfinder`, `/grill-with-docs`, `/to-spec`, `/to-tickets`, `/mattpocock-skills:implement`, `/setup-matt-pocock-skills`): name the command for Steve to run. Name every skill in full (`/mattpocock-skills:retro`): gstack installs a `/retro` of its own.
-- The design path and current phase are in `docs/prompt-claude-code.md`.
 - Starting or running a ticket's session: `docs/agents/ticket-session.md`.
 - Cutting a milestone into tickets, or closing one: `docs/agents/milestone-ritual.md`.
 - Project state lives in the repo and the tracker (research notes, map, ADRs, glossary, roadmap), so any session can resume after a long pause.
 - Ask blocking questions one at a time, each with a default recommendation. Stop after every deliverable that needs validation.
-- Be concrete: class, table and Artisan command names.
 - Velox is evidence, not a default: cite it as evidence (question, evidence, alternatives); a decision that departs from it on a structural point says so in one sentence with the reason.
 - For implementation work, load the `ponytail:ponytail` skill and keep it active. Before opening a ticket's pull request, run `/ponytail:ponytail-review` on the branch diff and apply what holds; the milestone ritual runs `/ponytail:ponytail-debt` and `/ponytail:ponytail-audit` on `main`.
 

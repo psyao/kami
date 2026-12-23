@@ -12,18 +12,19 @@ What a reviewer of a Kami diff weighs beyond `CLAUDE.md`, the ADRs and `docs/age
 
 - **One Site until V1.** Site scoping of queries, routes and counts waits for #205; its absence is not a finding unless the ticket asks for it.
 - **The sibling's shape.** A new action, command or test mirrors the existing one beside it (`SaveEntry` and `SaveMedia`, `DeleteEntry` and `DeleteMedia`, `ContentTypes` validation). Matching it is not duplication to remove; departing from it needs a reason in the diff.
-- **`ponytail:` marks a shortcut.** It names a ceiling and the ticket, milestone or V1 that lifts it. A design Steve decided is not a shortcut and carries no marker; a marker naming a closed ticket is a finding.
+- **`ponytail:` marks a shortcut.** It names a ceiling and the ticket, milestone or V1 that lifts it. A marker whose ceiling is an error 500 or lost data is always a finding, so Steve decides it: #726 left one to V1 in its hand-over alone, and it held M12's release (#754). A design Steve decided is not a shortcut and carries no marker; a marker naming a closed ticket is a finding.
 - **Two runtimes.** A subsystem states its behaviour on shared hosting and on a server; a guide or ADR describing only one is a finding.
 
 ## State, failure and concurrency
 
-Each defect the rituals of M7, M8 and M11 found had passed its ticket's review on one of these (#441, #408, #523, #718).
+Each defect the rituals of M7, M8, M11 and M12 found had passed its ticket's review on one of these (#441, #408, #523, #718, #754).
 
 - **History is stored.** A fact about the past ("was ever public", "once sent") lives in a column or a file, never derived from current state a later write can change. List the writes that change its inputs (reschedule, unpublish, rename) and look for a test of that sequence.
 - **A write can fail.** On shared hosting a storage, cache or file write meets a read-only directory or a full quota. The diff says what the next request sees: no cache, never a new key or a new version per request.
 - **A mark moves last.** A cursor, a "last run" file or a "sent" flag moves only once the work it records has succeeded: a read that throws after it moved loses its window.
 - **Input has any shape.** A route open to visitors gets each field as an array, missing, or oversized. `string()`, casts and `{{ old() }}` on request input are read against `field[]=x`, which answers 4xx, never 500.
 - **Two requests at once.** Costly work or a shared-file write started from a request is serialised (`Cache::lock()` as in `Conversion`, or `flock()` on a file under `storage/` as in `Sitemap`), and the diff says what the waiting request serves.
+- **A row checked, then relied on.** Another request can delete or fill it between the check and the write. The write answers with the refusal the check would have given, never the foreign key's `QueryException`, and a test stages the race with `onceAfterQuery()` (`tests/Pest.php`) (#754).
 - **A locking miss, then an insert.** Inside a transaction on InnoDB, a `lockForUpdate()` read or a delete that matches no row takes a gap lock, so two requests inserting at the same key deadlock (1213). Read plainly before the write, or retry the outermost transaction (`DB::transaction($callback, 2)`), never a nested one, where Laravel throws `DeadlockException` (#675, #677).
 - **A path around the kernel.** Code that runs before Laravel boots, or outside a middleware group, lists the middleware it skips (maintenance mode, authentication, security headers) and handles each.
 - **An extra response spends the session.** A redirect or other answer Kami puts before the page a visitor asked for uses up the flash data meant for that page. It is tested with a session that holds some, and with a page that pulls it while rendering, as Inertia does (#718).
