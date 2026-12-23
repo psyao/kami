@@ -418,6 +418,13 @@ describe('picker', function (): void {
         expect(Storage::disk('public')->exists(MediaResource::thumbnail($media)->path()))->toBeTrue();
     });
 
+    it('says that an animated image uploaded from the picker will be shown still', function (): void {
+        illustratedProject()
+            ->callAction(pickerUpload('cover'), ['file' => uploadedFixture('animated.gif')])
+            ->assertHasNoErrors()
+            ->assertNotified('1 animated image will be shown still');
+    });
+
     it('shows a refused upload as an error on the file', function (): void {
         illustratedProject()
             ->callAction(pickerUpload('cover'), ['file' => UploadedFile::fake()->createWithContent('script.jpg', (string) file_get_contents(fixture('media/script.jpg')))])

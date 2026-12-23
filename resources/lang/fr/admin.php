@@ -399,6 +399,8 @@ return [
             'saved' => '{1} :count fichier ajouté.|[2,*] :count fichiers ajoutés.',
             'refused' => '{1} :count fichier refusé|[2,*] :count fichiers refusés',
             'failed' => 'Ce fichier n’a pas pu être enregistré : réessayez, ou prévenez l’administrateur du site.',
+            'still' => '{1} :count image animée sera affichée fixe|[2,*] :count images animées seront affichées fixes',
+            'still_details' => 'Les visiteurs n’en verront que la première image.',
         ],
         'picker' => [
             'upload' => 'Ajouter un fichier : :field',
@@ -447,6 +449,7 @@ return [
             'unsupported' => 'Les fichiers de type :type ne sont pas encore pris en charge.',
             'undecodable' => 'Cette image est illisible : le fichier est endommagé ou n’est pas une image.',
             'pixels' => 'Cette image dépasse :megapixels mégapixels : réduisez-la avant de l’envoyer.',
+            'frames' => 'Cette image animée compte :frames images, soit :total mégapixels en tout, au-delà de la limite de :megapixels : réduisez ses dimensions ou son nombre d’images.',
             'not_image' => 'Ce champ n’accepte que des images.',
             'not_cropped' => 'Seule une image matricielle, comme un JPEG ou un PNG, a un point focal.',
             'family' => [

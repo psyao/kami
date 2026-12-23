@@ -115,12 +115,13 @@ class DatabaseSeeder extends Seeder
         $redirect->handle('/?p=2', 301, $about, actor: $admin);
         $redirect->handle('/?attachment_id', 410, actor: $admin);
 
-        // The Media library: a photo described in both Locales, its Focal point off centre, an image missing its alt text, a decorative one, an SVG served as its own file, a document, which needs none.
+        // The Media library: a photo described in both Locales, its Focal point off centre, an image missing its alt text, a decorative one, an animated GIF, shown still, an SVG served as its own file, a document, which needs none.
         $fixtures = dirname(__DIR__, 3) . '/tests/Fixtures/media';
         $photo = $media->handle("{$fixtures}/Holiday Photo.JPG", ['alt' => 'Une photo de vacances', 'caption' => 'Vacances au bord du lac', 'credit' => 'Ada', 'focal' => ['x' => 0.3, 'y' => 0.4]], locale: 'fr', actor: $admin);
         $media->handle(null, ['alt' => 'A holiday photo', 'caption' => 'Holidays by the lake'], $photo, 'en', $admin);
         $rotated = $media->handle("{$fixtures}/rotated-gps.jpg", ['decorative' => true], actor: $admin);
         $pixel = $media->handle("{$fixtures}/pixel.png", actor: $admin);
+        $media->handle("{$fixtures}/animated.gif", ['alt' => 'Un rectangle rouge'], locale: 'fr', actor: $admin);
         $media->handle("{$fixtures}/logo.svg", ['alt' => 'Un cercle blanc sur fond vert'], locale: 'fr', actor: $admin);
         $brochure = $media->handle("{$fixtures}/brochure.pdf", actor: $admin);
         // Filed in nested Media Folders, one of them empty; the SVG and the PNG stay in none.

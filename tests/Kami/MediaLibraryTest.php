@@ -121,6 +121,25 @@ it('saves each file of a multiple upload and reports a refused one with its reas
     expect(Storage::disk('public')->exists($thumbnail->path()))->toBeTrue();
 });
 
+it('says which uploaded images are animated and will be shown still', function (string $locale, string $title, string $sentence) {
+    app()->setLocale($locale);
+
+    mediaLibrary()
+        ->callAction('upload', ['files' => [uploadedFixture('animated.gif', '<b>.gif'), uploadedFixture('still.gif'), uploadedFixture('animated.webp'), uploadedFixture('brochure.pdf')]])
+        ->assertNotified(Notification::make()->warning()->persistent()->title($title)
+            ->body("{$sentence}<ul><li><strong>&lt;b&gt;.gif</strong></li><li><strong>animated.webp</strong></li></ul>"));
+
+    expect(Media::query()->count())->toBe(4);
+})->with([
+    'en' => ['en', '2 animated images will be shown still', 'Visitors will only see the first frame.'],
+    'fr' => ['fr', '2 images animées seront affichées fixes', 'Les visiteurs n’en verront que la première image.'],
+]);
+
+it('says nothing of animation when no image uploaded is animated', function () {
+    mediaLibrary()->callAction('upload', ['files' => [uploadedFixture('still.gif'), uploadedFixture('pixel.png')]])
+        ->assertNotNotified('1 animated image will be shown still');
+});
+
 it('says in a sentence that a type is refused, a single family accepted', function (string $locale, string $title, string $sentence) {
     app()->setLocale($locale);
     config(['kami.media.mimes' => ['image' => ['image/png']]]);
