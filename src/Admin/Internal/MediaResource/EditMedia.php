@@ -154,6 +154,10 @@ final class EditMedia extends EditRecord
 
                 MediaResource::thumbnailsAfterResponse([$media]);
                 Notification::make()->success()->title(__('kami::admin.media.replace.done'))->send();
+
+                if ($file instanceof UploadedFile) {
+                    MediaResource::warnStill([[$file, $media]]);
+                }
             });
     }
 

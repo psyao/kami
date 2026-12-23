@@ -45,6 +45,7 @@ use Psyao\Kami\Content\SiteSettings;
 use Psyao\Kami\Media\Actions\SaveMedia;
 use Psyao\Kami\Media\ImagePreset;
 use Psyao\Kami\Media\Internal\Conversion;
+use Psyao\Kami\Media\Internal\FirstFrame;
 use Psyao\Kami\Media\Internal\FolderTree;
 use Psyao\Kami\Media\Internal\ImagePresets;
 use Psyao\Kami\Media\Internal\SaveUploadedImage;
@@ -298,6 +299,10 @@ final class MediaResource extends FilamentResource
 
                 self::thumbnailsAfterResponse([$media]);
 
+                if ($file instanceof UploadedFile) {
+                    self::warnStill([[$file, $media]]);
+                }
+
                 return $media->id;
             });
     }
@@ -353,14 +358,14 @@ final class MediaResource extends FilamentResource
      */
     public static function upload(mixed $files, ?string $folder = null, bool $imagesOnly = false): array
     {
-        $saved = [];
+        $uploads = [];
         $refused = [];
 
         foreach (array_filter(Arr::wrap($files), fn (mixed $file): bool => $file instanceof UploadedFile) as $file) {
             try {
-                $saved[] = $imagesOnly
+                $uploads[] = [$file, $imagesOnly
                     ? resolve(SaveUploadedImage::class)->handle($file, Filament::auth()->user())
-                    : resolve(SaveMedia::class)->handle($file, ['folder' => $folder], actor: Filament::auth()->user());
+                    : resolve(SaveMedia::class)->handle($file, ['folder' => $folder], actor: Filament::auth()->user())];
             } catch (ValidationException $exception) {
                 $refused[] = self::refusal($file, $exception->validator->errors()->first());
             } catch (Throwable $exception) {
@@ -370,11 +375,14 @@ final class MediaResource extends FilamentResource
             }
         }
 
+        $saved = array_column($uploads, 1);
         self::thumbnailsAfterResponse($saved);
 
         if ($saved !== []) {
             Notification::make()->success()->title(trans_choice('kami::admin.media.upload.saved', count($saved)))->send();
         }
+
+        self::warnStill($uploads);
 
         // Kept until dismissed, so the editor reads every reason at their own pace (WCAG 2.2.1).
         if ($refused !== []) {
@@ -385,6 +393,23 @@ final class MediaResource extends FilamentResource
         }
 
         return $saved;
+    }
+
+    /**
+     * Tells the editor which files just saved are animated: visitors see their first frame alone (ADR 0017). Kept until dismissed, as refusals are.
+     *
+     * @param  list<array{UploadedFile, Media}>  $uploads
+     */
+    public static function warnStill(array $uploads): void
+    {
+        $animated = array_filter($uploads, fn (array $upload): bool => Conversion::isConvertible($upload[1]) && in_array($upload[1]->mime, FirstFrame::MIMES, true) && FirstFrame::of((string) $upload[0]->get())->frames > 1);
+
+        if ($animated !== []) {
+            Notification::make()->warning()->persistent()
+                ->title(trans_choice('kami::admin.media.upload.still', count($animated)))
+                ->body(e(__('kami::admin.media.upload.still_details')) . '<ul><li>' . implode('</li><li>', array_map(fn (array $upload): string => '<strong>' . e($upload[0]->getClientOriginalName()) . '</strong>', $animated)) . '</li></ul>')
+                ->send();
+        }
     }
 
     private static function refusal(UploadedFile $file, string $reason): string

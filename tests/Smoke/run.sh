@@ -253,6 +253,28 @@ else
     failed=1
 fi
 
+# Animated images (psyao/kami#327), on the host's ImageMagick 6.9.11: read as one frame, a trimmed WebP on its whole picture, and a GIF hiding
+# frames in the first one's data refused.
+animations=$(site_php '
+    $driver = new Illuminate\Image\Drivers\ImagickDriver;
+    $first = Psyao\Kami\Media\Internal\FirstFrame::class;
+    $gif = file_get_contents("/kami/tests/Fixtures/media/animated.gif");
+    $hidden = substr_replace($gif, "\xDF", strpos($gif, "!\xF9", strpos($gif, ",")) - 1, 1);
+    foreach ([$gif, file_get_contents("/kami/tests/Fixtures/media/animated.webp"), file_get_contents("/kami/tests/Fixtures/media/animated-trimmed.webp"), $hidden] as $bytes) {
+        try {
+            echo implode("x", $first::alone(fn () => $driver->dimensions($first::of($bytes)->bytes()))), " ";
+        } catch (Throwable) {
+            echo "refused ";
+        }
+    }
+' 2>&1 || true)
+if [ "$animations" = '60x40 60x40 200x200 refused ' ]; then
+    echo "Animated images: first frame alone, hidden frames refused"
+else
+    echo "Animated images: $animations"
+    failed=1
+fi
+
 # The Video facade (psyao/kami#626): a static file kami:install copied, served by Apache with nosniff from its .htaccess, as a
 # script a module tag accepts.
 expect_file /vendor/kami/video.js 'Video facade served by Apache' "$nosniff"

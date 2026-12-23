@@ -399,6 +399,8 @@ return [
             'saved' => '{1} :count file uploaded.|[2,*] :count files uploaded.',
             'refused' => '{1} :count file refused|[2,*] :count files refused',
             'failed' => "This file could not be saved: try again, or tell the site's administrator.",
+            'still' => '{1} :count animated image will be shown still|[2,*] :count animated images will be shown still',
+            'still_details' => 'Visitors will only see the first frame.',
         ],
         'picker' => [
             'upload' => 'Upload a file for :field',
@@ -447,6 +449,7 @@ return [
             'unsupported' => 'Files of type :type are not supported yet.',
             'undecodable' => 'This image cannot be read: the file is damaged or not an image.',
             'pixels' => 'This image is larger than :megapixels megapixels: reduce it before uploading.',
+            'frames' => 'This animated image has :frames frames, :total megapixels in all, over the limit of :megapixels: reduce its size or its number of frames.',
             'not_image' => 'This field takes images only.',
             'not_cropped' => 'Only a raster image, such as a JPEG or a PNG, has a focal point.',
             'family' => [

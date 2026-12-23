@@ -99,6 +99,13 @@ it('replaces the file within its family, generating the thumbnail after the resp
     expect(Storage::disk('public')->exists(MediaResource::thumbnail($replaced)->path()))->toBeTrue();
 });
 
+it('says that an animated replacement will be shown still', function () {
+    mediaPage(resolve(SaveMedia::class)->handle(fixture('media/pixel.png')))
+        ->callAction('replace', ['file' => uploadedFixture('animated.gif')])
+        ->assertNotified(Notification::make()->warning()->persistent()->title('1 animated image will be shown still')
+            ->body('Visitors will only see the first frame.<ul><li><strong>animated.gif</strong></li></ul>'));
+});
+
 it('shows the item\'s folder by its path and changes it, taking it out too, in any Locale', function () {
     $folders = resolve(SaveMediaFolder::class);
     $events = $folders->handle(['name' => 'Events']);

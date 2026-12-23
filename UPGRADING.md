@@ -17,6 +17,15 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
 5. **`<x-kami::image>` renders faster.** It prints the same markup and the same URLs for less than half the time: a page of 718 pictures took 791 ms and takes 387 ms, measured locally without OPcache. A gallery of hundreds of pictures on one page has a budget of its own, and the guide says how to stay within it ([Large galleries](docs/guide/media.md#large-galleries)). A site has nothing to do.
 6. **Two replacements of one Media item at once leave no original behind.** Each used to delete the file it had read, so the original the other had just written stayed on `kami.media.originals_disk`, where nothing deletes it; a deletion during a replacement did the same ([Replacing a file](docs/guide/media.md#replacing-a-file)). `SaveMedia` given a Media item deleted meanwhile still throws `ModelNotFoundException`, and no longer leaves its file. Originals left by an earlier version are not cleaned up. `SaveMedia` now writes what `$values` holds on the item as stored, so an attribute set by hand on the model passed to it is no longer saved with the rest; the guide never offered it, and a site that did passes it in `$values`.
 7. **Upload forms in the admin.** Every preview is 96 px high, an SVG's included, and where only an image is accepted, any other file is refused in a sentence. A site has nothing to do.
+8. **Breaking: every frame of an animated image counts, and it is always shown still.** `kami.media.max_pixels` applies to width × height × number of frames for a GIF, a WebP and an AVIF, so an animation accepted until now may be refused, by the admin, `SaveMedia` and `Import::media()` alike: reduce it, or raise the limit on a server. Its Conversions are made from its first frame alone, where Imagick used to keep the animation in WebP and AVIF and GD did not ([Animated images](docs/guide/media.md#animated-images)). Media already stored stay, whatever their frames. An SVG keeps its animation.
+
+   Their Conversions already on disk keep their URLs, so an animated one is served until deleted, and `kami:media:prune` keeps it. A site whose library holds animated images deletes the Conversions of its GIF, WebP and AVIF Media once, after the update; each is generated again on its first request, or by `kami:media:warm`:
+
+   ```bash
+   php artisan tinker --execute='foreach (Psyao\Kami\Media\Media::query()->whereIn("mime", ["image/gif", "image/webp", "image/avif"])->lazyById() as $media) { Illuminate\Support\Facades\Storage::disk(config("kami.media.public_disk"))->deleteDirectory("media/{$media->id}"); }'
+   ```
+
+   A browser or a CDN that kept an animated Conversion may show it for up to a year, as they are cached as `immutable`: purge `/media/` on the CDN, if any.
 
 ## 0.10.7
 

@@ -18,12 +18,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Image;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Number;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use LogicException;
 use Psyao\Kami\Media\Events\MediaSaved;
 use Psyao\Kami\Media\Internal\Conversion;
+use Psyao\Kami\Media\Internal\FirstFrame;
 use Psyao\Kami\Media\Internal\FolderTree;
 use Psyao\Kami\Media\Internal\LockedMedia;
 use Psyao\Kami\Media\Internal\MediaTranslation;
@@ -226,7 +228,7 @@ final class SaveMedia
         [$width, $height] = match (true) {
             $family !== 'image' => [null, null],
             $mime === 'image/svg+xml' => $this->svgDimensions($path),
-            default => $this->rasterDimensions($path),
+            default => $this->rasterDimensions($path, $mime),
         };
 
         $media = new Media;
@@ -247,13 +249,13 @@ final class SaveMedia
     }
 
     /**
-     * The header's size first, so an image over the limit is refused before it is decoded; then a full decode by the image driver.
+     * The header's size first, times its number of frames, so an image over the limit is refused before it is decoded; then its first frame decoded in full by the image driver.
      *
      * @return array{int, int}
      *
      * @throws ValidationException
      */
-    private function rasterDimensions(string $path): array
+    private function rasterDimensions(string $path, string $mime): array
     {
         $size = @getimagesize($path);
 
@@ -261,8 +263,19 @@ final class SaveMedia
             throw $this->refused('undecodable');
         }
 
+        // Read whole before the limit applies, to name the frames when it refuses.
+        $first = in_array($mime, FirstFrame::MIMES, true) ? FirstFrame::of((string) file_get_contents($path)) : null;
+        $frames = $first->frames ?? 1;
+        $pixels = max($size[0], $first->width ?? 0) * max($size[1], $first->height ?? 0) * $frames;
         $limit = Config::integer('kami.media.max_pixels');
-        if ($limit < $size[0] * $size[1]) {
+
+        if ($limit < $pixels && $frames > 1) {
+            $megapixels = fn (int | float $pixels): string => (string) Number::format($pixels / 1_000_000, maxPrecision: 3, locale: app()->getLocale());
+
+            throw $this->refused('frames', ['frames' => $frames, 'total' => $megapixels($pixels), 'megapixels' => $megapixels($limit)]);
+        }
+
+        if ($limit < $pixels) {
             throw $this->refused('pixels', ['megapixels' => round($limit / 1_000_000, 3)]);
         }
 
@@ -272,7 +285,9 @@ final class SaveMedia
         }
 
         try {
-            return $driver->dimensions((string) file_get_contents($path));
+            return $first instanceof FirstFrame
+                ? FirstFrame::alone(fn (): array => $driver->dimensions($first->bytes()))
+                : $driver->dimensions((string) file_get_contents($path));
         } catch (Throwable) {
             throw $this->refused('undecodable');
         }

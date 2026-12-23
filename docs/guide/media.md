@@ -28,13 +28,26 @@ A refused file throws Laravel's `ValidationException` on `file`, naming the reas
 | A type outside the [allowlist](#configuration) | `kami.media.mimes` does not list it |
 | Video and audio | not supported yet, whatever family the configuration lists them under |
 | An image that does not decode | the file is damaged, or is not the image it claims to be |
-| An image over the pixel limit | it would cost too much to resize on the host: 40 megapixels by default |
+| An image over the pixel limit, width × height × number of frames | it would cost too much to resize on the host: 40 megapixels by default. An animated one's refusal names its frames ([Animated images](#animated-images)) |
 
 An SVG is never decoded as a picture: its dimensions come from its `width` and `height` in pixels, or from its `viewBox`, and are `null` when it states neither.
 
 The original is kept on `kami.media.originals_disk`, private by default, with its metadata (EXIF, GPS) intact. Visitors are never served the original.
 
 `SaveMedia` writes the original last, once its row is saved. Called inside a transaction of your own, it deletes that original again if the transaction rolls back, for a new item and for a replacement alike, so a failed write leaves no file behind on `kami.media.originals_disk`. Nothing sweeps that disk for orphan originals, so one stays there when PHP is killed between writing it and the commit, or between the commit and deleting the former one, or when the disk refuses that deletion.
+
+### Animated images
+
+An animated GIF, WebP or AVIF is accepted, and always shown still: every [Conversion](#conversions) is made from its first frame, whichever of GD or Imagick makes it, so no picture moves that a visitor cannot stop. The original is stored unchanged.
+
+- **Every frame counts** towards [`kami.media.max_pixels`](#configuration): 30 frames of 800 × 600 are 14.4 megapixels. The frames are counted from the file's structure, before anything is decoded. A refusal names their number and the megapixels they make.
+- **Only the first frame is decoded**, at upload and for each Conversion. An animation costs the memory of one picture on shared hosting as on a server, one stored before its frames were counted included.
+- **The editor is told** when an upload is animated, in the library, from a [Media Field](content-types.md#media) and by **Replace file**: a message kept until dismissed names each file. `SaveMedia` and an import say nothing.
+- **An AVIF's still** is its primary image, normally its first frame.
+- **An AVIF written in fragments**, which common tools do not do, counts as one frame, and the editor is not told.
+- **An animated PNG** is shown still too, at the cost of one picture: its other frames are neither read nor counted, and the editor is not told.
+
+**An SVG keeps its animation.** It is served [as its own file](#documents-and-svg), so what its SMIL or CSS animates plays on the page. For visitors sensitive to motion, use a still one, or have its CSS stop under `prefers-reduced-motion`.
 
 ## Alt text, caption and credit
 
@@ -189,7 +202,7 @@ It refuses while any Entry uses the item through a [Media Field](content-types.m
 
 The admin's **Media** page lists the whole library, whatever the folder, newest first, with a thumbnail of each raster image, or an SVG's own file, its name, type, size and alt text state: **Described**, **Missing** (an image, not decorative, with no alt text in the default Locale), **Decorative**, or **Not needed** for a document. A filter narrows it to images or documents. Opening it takes `kami.media.view` ([Users and roles](users-and-roles.md#permissions)).
 
-**Upload** takes up to 20 files at once, dropped onto the form or picked from the computer, under `kami.media.create`. Each one goes through `SaveMedia`: the files it accepts are saved, and those it refuses are listed with their reason in a message kept until dismissed, without costing the others. Every image's preview takes the same height, 96 px, whatever its size or type. Twenty files per upload keeps the request within shared hosting's time limit, as each image is decoded in full to read its dimensions.
+**Upload** takes up to 20 files at once, dropped onto the form or picked from the computer, under `kami.media.create`. Each one goes through `SaveMedia`: the files it accepts are saved, and those it refuses are listed with their reason in a message kept until dismissed, without costing the others. Another message names those that are [animated](#animated-images), shown still. Every image's preview takes the same height, 96 px, whatever its size or type. Twenty files per upload keeps the request within shared hosting's time limit, as each image is decoded in full to read its dimensions.
 
 Each file may weigh up to the lowest of PHP's `upload_max_filesize` and `post_max_size` and Livewire's rule for temporary uploads, `livewire.temporary_file_upload.rules`, whose default is 12 MB. The form states that limit, and refuses a larger file before it is sent. To let PHP's limit alone decide, publish Livewire's configuration and drop `max` from the rule:
 
@@ -240,7 +253,7 @@ Saving an image in the default Locale requires its alt text, unless it is marked
 
 **Back to the centre** puts it in the middle in one action. A screen reader hears the position as it changes, "30% from the left, 40% from the top". Nothing is written before **Save changes**, and a point the editor did not change is left as it is stored. After a change, the new `admin-thumb` is generated once the response is sent, on shared hosting as on a server, and the library shows it. The picture itself is the `kami-block` Conversion 640 pixels wide, generated the first time the page opens.
 
-**Replace file** takes a new file of the same family through `SaveMedia` ([Replacing a file](#replacing-a-file)). The form states the upload limit, and a file of another family is refused with its reason, before it is uploaded when the item is an image. The new `admin-thumb` is generated once the response is sent. The page then shows the Focal point as kept, or back at the centre.
+**Replace file** takes a new file of the same family through `SaveMedia` ([Replacing a file](#replacing-a-file)). The form states the upload limit, and a file of another family is refused with its reason, before it is uploaded when the item is an image. An [animated](#animated-images) one is accepted with a message saying it is shown still. The new `admin-thumb` is generated once the response is sent. The page then shows the Focal point as kept, or back at the centre.
 
 **Used by** lists the first 50 Entries using the item, then how many more, each linked to its edit page. One in the Trash is marked and named without a link, as is one the editor may not edit, whose edit page would answer 403. Those of types the editor may not view, a type no longer declared included, are counted last, with no title. **Delete**, under `kami.media.delete`, goes through `DeleteMedia` ([Deleting a Media item](#deleting-a-media-item)): an item in use is refused on a message naming its Entries, and counting those the editor may not view.
 
@@ -336,6 +349,7 @@ A multiple [Media Field](content-types.md#media) loads its items in the same num
 
 Visitors never receive an original. They receive Conversions: an image re-encoded at one width, in one format, through an Image Preset. A Conversion is generated on the first request for it, written to `kami.media.public_disk` under `media/`, and served as a static file from then on ([ADR 0017](../adr/0017-conversions-generated-on-first-request.md)). `kami:install` links `public/media` to that directory, so Apache serves every later request without PHP ([Hosting](hosting.md#conversions)). Every Conversion is:
 
+- **still**: the first frame alone of an [animated image](#animated-images);
 - **oriented** as the camera's EXIF says, then stripped of all metadata: no EXIF, no GPS, no camera;
 - **cropped**, when the preset has a ratio, to that ratio around the image's [Focal point](#focal-point), the centre by default;
 - **never upscaled**: a width above the original's gives the original's;
@@ -476,7 +490,7 @@ The `media` key of `config/kami.php`. A key of `media` the site leaves out keeps
 - `public_disk` is the local disk Conversions are written to, under `media/`.
 - `originals_disk` takes any disk of `config/filesystems.php`, local or remote, such as an S3-compatible bucket. Keep it private: originals keep their metadata. A local disk the web server can serve is refused ([Conversions](hosting.md#conversions)).
 - `mimes` lists the types accepted per family, as `fileinfo` reports them. Add a type to a family to accept it, for instance `'text/plain'` under `document`. The `video` and `audio` families stay closed.
-- `max_pixels` caps an image's width × height. A server with more memory than shared hosting can raise it.
+- `max_pixels` caps an image's width × height, times its number of frames when it is [animated](#animated-images). A server with more memory than shared hosting can raise it.
 - `avif` set to `false` stops offering AVIF ([Formats](#formats)).
 
 ## Reacting to Media

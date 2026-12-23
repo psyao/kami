@@ -418,6 +418,14 @@ describe('picker', function (): void {
         expect(Storage::disk('public')->exists(MediaResource::thumbnail($media)->path()))->toBeTrue();
     });
 
+    it('says that an animated image uploaded from the picker will be shown still', function (): void {
+        illustratedProject()
+            ->callAction(pickerUpload('cover'), ['file' => uploadedFixture('animated.gif')])
+            ->assertHasNoErrors()
+            ->assertNotified(Notification::make()->warning()->persistent()->title('1 animated image will be shown still')
+                ->body('Visitors will only see the first frame.<ul><li><strong>animated.gif</strong></li></ul>'));
+    });
+
     it('shows a refused upload as an error on the file', function (): void {
         illustratedProject()
             ->callAction(pickerUpload('cover'), ['file' => UploadedFile::fake()->createWithContent('script.jpg', (string) file_get_contents(fixture('media/script.jpg')))])
@@ -660,6 +668,13 @@ describe('grid', function (): void {
                 ->body('<ul><li><strong>script.jpg</strong>: Files of type text/x-php are not accepted.</li></ul>'));
 
         expect($page->get('data.items'))->toBe([$held->id, ...array_map(fn (string $name): string => Media::query()->where('name', $name)->sole()->id, ['brochure', 'pixel'])]);
+    });
+
+    it('says that an animated image uploaded from the grid will be shown still', function (): void {
+        galleryPage()->callAction(gridAction('upload'), ['files' => [uploadedFixture('animated.gif'), uploadedFixture('pixel.png')]])
+            ->assertHasNoErrors()
+            ->assertNotified(Notification::make()->warning()->persistent()->title('1 animated image will be shown still')
+                ->body('Visitors will only see the first frame.<ul><li><strong>animated.gif</strong></li></ul>'));
     });
 
     it('refuses a document under images(), leaving nothing of it in the library', function (): void {
