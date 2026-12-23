@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -248,6 +250,67 @@ it('refuses to file a Media item in a folder of another Site or that does not ex
         ->and(Media::query()->count())->toBe(0)
         ->and(Storage::disk('local')->allFiles())->toBe([]);
 })->with(['another Site' => [fn () => foreignMediaFolder()], 'unknown' => [fn () => '01jd0000000000000000000000']]);
+
+/** What another request does right after the action has read the folders. */
+function afterFoldersRead(Closure $meanwhile): void
+{
+    $done = false;
+
+    DB::listen(function (QueryExecuted $query) use ($meanwhile, &$done): void {
+        if (! $done && preg_match('/^select .*kami_media_folders/', $query->sql) === 1) {
+            $done = true;
+            $meanwhile();
+        }
+    });
+}
+
+it('refuses a folder deleted since the action found it, changing nothing', function (Closure $write): void {
+    $folder = mediaFolder('Spring');
+    $media = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'));
+    $files = Storage::disk('local')->allFiles();
+    Event::fake([MediaSaved::class]);
+    afterFoldersRead(fn () => DB::table('kami_media_folders')->where('id', $folder->id)->delete());
+
+    expect(mediaRefusal(fn () => $write($folder->id, $media)))->toBe(['folder' => [__('kami::admin.media.folders.elsewhere')]])
+        ->and(Media::query()->pluck('folder_id', 'id')->all())->toBe([$media->id => null])
+        ->and(Storage::disk('local')->allFiles())->toBe($files);
+    Event::assertNothingDispatched();
+})->with([
+    'a move' => [fn (string $folder, Media $media) => resolve(MoveMedia::class)->handle([$media->id], $folder)],
+    'a new Media item' => [fn (string $folder) => resolve(SaveMedia::class)->handle(fixture('media/pixel.png'), ['folder' => $folder])],
+    'a stored Media item' => [fn (string $folder, Media $media) => resolve(SaveMedia::class)->handle(null, ['folder' => $folder], $media)],
+]);
+
+it('refuses to delete a folder filled since the action found it empty, with no event', function (Closure $fill): void {
+    $folder = mediaFolder('Spring');
+    $media = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'));
+    $moved = mediaFolder('Moved');
+    Event::fake([MediaFolderDeleted::class]);
+    // Its last check before the deletion is on the folders inside it.
+    afterFoldersRead(fn () => $fill($folder->id, $media->id, $moved->id));
+
+    expect(mediaRefusal(fn () => resolve(DeleteMediaFolder::class)->handle($folder)))->toBe(['folder' => [__('kami::admin.media.folders.not_empty')]])
+        ->and($folder->fresh())->not->toBeNull();
+    Event::assertNothingDispatched();
+})->with([
+    'with a Media item' => [fn (string $folder, string $media) => DB::table('kami_media')->where('id', $media)->update(['folder_id' => $folder])],
+    'with a folder' => [fn (string $folder, string $media, string $moved) => DB::table('kami_media_folders')->where('id', $moved)->update(['parent_id' => $folder])],
+]);
+
+it('gives any other database error as it is', function (Closure $write): void {
+    $folder = mediaFolder('Spring');
+    $media = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'));
+    DB::beforeExecuting(function (string $query): void {
+        preg_match('/^(update|delete from) .kami_media/', $query) === 1 && throw new QueryException('testing', $query, [], new PDOException('disk full'));
+    });
+
+    expect(fn () => $write($folder, $media))->toThrow(QueryException::class, 'disk full');
+})->with([
+    'a move' => [fn (MediaFolder $folder, Media $media) => resolve(MoveMedia::class)->handle([$media->id], $folder->id)],
+    'a save' => [fn (MediaFolder $folder, Media $media) => resolve(SaveMedia::class)->handle(null, ['folder' => $folder->id], $media)],
+    'a folder renamed' => [fn (MediaFolder $folder) => resolve(SaveMediaFolder::class)->handle(['name' => 'Autumn'], $folder)],
+    'a deletion' => [fn (MediaFolder $folder) => resolve(DeleteMediaFolder::class)->handle($folder)],
+]);
 
 it('refuses a folder that is no id', function (): void {
     expect(array_keys(mediaRefusal(fn () => resolve(SaveMedia::class)->handle(fixture('media/pixel.png'), ['folder' => ['x']]))))->toBe(['folder']);

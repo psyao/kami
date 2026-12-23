@@ -6,6 +6,7 @@ namespace Psyao\Kami\Media\Actions;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -80,6 +81,8 @@ final class SaveMediaFolder
         } catch (UniqueConstraintViolationException) {
             // The database's own check, with no read before it: of two concurrent saves of a name, the later meets it too.
             throw ValidationException::withMessages(['name' => __('kami::admin.media.folders.taken')]);
+        } catch (QueryException $exception) {
+            FolderTree::refuse($exception, $values['parent'] ?? null, 'parent');
         }
 
         $created = $saved->wasRecentlyCreated;

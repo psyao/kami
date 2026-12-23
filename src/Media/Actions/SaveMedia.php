@@ -10,6 +10,7 @@ use finfo;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Image\Driver;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\File;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
@@ -106,7 +107,7 @@ final class SaveMedia
 
         $created = ! $media instanceof Media;
 
-        $saved = DB::transaction(function () use ($locale, $values, $media, $new, $file, $created): Media {
+        $write = function () use ($locale, $values, $media, $new, $file, $created): Media {
             // As stored now, never as the caller read it: another save may have replaced the file since, and its original would be left on the disk.
             $stored = $media instanceof Media ? LockedMedia::find($media->id) ?? throw new ModelNotFoundException()->setModel(Media::class, $media->id) : $new;
             // The file a replacement leaves behind; none when the new one holds the same bytes.
@@ -174,7 +175,13 @@ final class SaveMedia
 
             // What the caller and every listener get, with its Translations. Locking too: inside a longer transaction, a plain read on InnoDB would give the row as that transaction first saw it.
             return Media::query()->lockForUpdate()->findOrFail($stored->id);
-        });
+        };
+
+        try {
+            $saved = DB::transaction($write);
+        } catch (QueryException $exception) {
+            FolderTree::refuse($exception, $values['folder'] ?? null, 'folder');
+        }
 
         // The caller's own model takes the change once saved, so a refusal leaves it as it was.
         $media?->setRawAttributes($saved->getAttributes(), true);
