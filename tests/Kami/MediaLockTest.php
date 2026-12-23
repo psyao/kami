@@ -79,13 +79,26 @@ it('locks the row before it reads which file to delete, and reads what another r
 
     $write($media);
 
-    expect($reads)->toBe([false])
+    expect($reads)->not->toBeEmpty()->not->toContain(true)
         ->and(Storage::disk('local')->allFiles())->toHaveCount($left)->not->toContain('media/another.png')
         ->and(Storage::disk('local')->allFiles())->toBe(Media::query()->pluck('file')->all());
 })->with([
     'a replacement' => [fn (Media $media) => resolve(SaveMedia::class)->handle(fixture('media/rotated-gps.jpg'), media: $media), 1],
     'a deletion' => [fn (Media $media) => resolve(DeleteMedia::class)->handle($media), 0],
 ]);
+
+it('returns the Media item another request changed after the transaction around it began', function (): void {
+    $media = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'));
+
+    $saved = DB::transaction(function () use ($media): Media {
+        Media::query()->count();
+        DB::connection('other')->table('kami_media')->where('id', $media->id)->update(['file' => 'media/another.png', 'checksum' => str_repeat('0', 64)]);
+
+        return resolve(SaveMedia::class)->handle(null, ['alt' => 'A pixel'], $media);
+    });
+
+    expect($saved)->file->toBe('media/another.png')->alt()->toBe('A pixel');
+})->skip(fn (): bool => DB::getDriverName() === 'sqlite', 'SQLite refuses the write of a transaction that read before another wrote.');
 
 it('reads the file another request committed after the transaction around it began', function (): void {
     $media = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'));

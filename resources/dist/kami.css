@@ -18,7 +18,7 @@
 }
 
 /* Why an upload is refused, which FilePond draws half transparent: a contrast of 2.3 to 1 on its red, where WCAG 2.2 AA asks 4.5 (SC 1.4.3).
-   ponytail: patches FilePond's own opacity, with `tests/Browser/MediaLibraryTest.php` as its alarm; it goes once Filament draws it opaque, as it does the file's size (#339). */
+   ponytail: patches FilePond's own opacity, with `tests/Browser/MediaLibraryTest.php` as its alarm; it goes once Filament draws it opaque, as it does the file's size (#580). */
 .fi-fo-file-upload .filepond--item[data-filepond-item-state*="invalid"] .filepond--file-status-sub {
     opacity: 1;
 }

@@ -76,13 +76,14 @@ it('deletes an unused Media item for good: its row, Translations, original and e
     Event::assertDispatched(MediaDeleted::class, fn (MediaDeleted $event): bool => $event->mediaId === $media->id && $event->site === $media->site);
 });
 
-it('deletes the original a replacement wrote since the Media item was read', function (): void {
+it('deletes the original a replacement wrote since the Media item was read, and records the name it gave', function (): void {
     $stale = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'));
     resolve(SaveMedia::class)->handle(fixture('media/rotated-gps.jpg'), media: Media::query()->findOrFail($stale->id));
 
     resolve(DeleteMedia::class)->handle($stale);
 
-    expect(Storage::disk('local')->allFiles())->toBe([]);
+    expect(Storage::disk('local')->allFiles())->toBe([])
+        ->and(json_decode((string) DB::table('kami_audit_events')->where('event', 'kami.media.deleted')->value('context'), true))->toBe(['name' => 'rotated-gps']);
 });
 
 it('keeps the files when the transaction around the deletion rolls back', function (): void {

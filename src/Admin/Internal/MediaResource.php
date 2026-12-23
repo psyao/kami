@@ -316,9 +316,9 @@ final class MediaResource extends FilamentResource
     /**
      * An upload's input, handed to `SaveMedia` as it is: it stores the original on its own disk.
      *
-     * @param  string|null  $imagesOnly  Why anything but an image is refused, in a sentence, for an input that takes images only.
+     * @param  string|null  $refusal  For an input that takes images only: why anything else is refused, in a sentence.
      */
-    public static function fileInput(string $name, ?string $imagesOnly = null): FileUpload
+    public static function fileInput(string $name, ?string $refusal = null): FileUpload
     {
         $limit = self::uploadLimit();
 
@@ -332,7 +332,7 @@ final class MediaResource extends FilamentResource
             ->required();
 
         // `kami.js` gives FilePond the sentence: its own reads "Expects or image/*" for a single type.
-        return $imagesOnly === null ? $input : $input->image()->validationMessages(['mimetypes' => $imagesOnly])->extraAttributes(['data-kami-refused' => $imagesOnly]);
+        return $refusal === null ? $input : $input->image()->validationMessages(['mimetypes' => $refusal])->extraAttributes(['data-kami-refused' => $refusal]);
     }
 
     /** The files of one upload, for `upload()`. */

@@ -34,7 +34,7 @@ An SVG is never decoded as a picture: its dimensions come from its `width` and `
 
 The original is kept on `kami.media.originals_disk`, private by default, with its metadata (EXIF, GPS) intact. Visitors are never served the original.
 
-`SaveMedia` writes the original last, once its row is saved. Called inside a transaction of your own, it deletes that original again if the transaction rolls back, for a new item and for a replacement alike, so a failed write leaves no file behind on `kami.media.originals_disk`. Nothing sweeps that disk for orphan originals, so one stays there when PHP is killed between writing it and the commit, or when the disk refuses to delete a former one.
+`SaveMedia` writes the original last, once its row is saved. Called inside a transaction of your own, it deletes that original again if the transaction rolls back, for a new item and for a replacement alike, so a failed write leaves no file behind on `kami.media.originals_disk`. Nothing sweeps that disk for orphan originals, so one stays there when PHP is killed between writing it and the commit, or between the commit and deleting the former one, or when the disk refuses that deletion.
 
 ## Alt text, caption and credit
 

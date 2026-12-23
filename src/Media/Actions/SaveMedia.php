@@ -104,7 +104,7 @@ final class SaveMedia
 
         $created = ! $media instanceof Media;
 
-        $stored = DB::transaction(function () use ($locale, $values, $media, $new, $file, $created): Media {
+        $saved = DB::transaction(function () use ($locale, $values, $media, $new, $file, $created): Media {
             // As stored now, never as the caller read it: another save may have replaced the file since, and its original would be left on the disk.
             $stored = $media instanceof Media ? LockedMedia::find($media->id) ?? throw new ModelNotFoundException()->setModel(Media::class, $media->id) : $new;
             // The file a replacement leaves behind; none when the new one holds the same bytes.
@@ -170,13 +170,13 @@ final class SaveMedia
                 });
             }
 
-            return $stored;
+            // What the caller and every listener get, with its Translations. Locking too: inside a longer transaction, a plain read on InnoDB would give the row as that transaction first saw it.
+            return Media::query()->lockForUpdate()->findOrFail($stored->id);
         });
 
         // The caller's own model takes the change once saved, so a refusal leaves it as it was.
-        $media?->setRawAttributes($stored->getAttributes(), true);
+        $media?->setRawAttributes($saved->getAttributes(), true);
 
-        $saved = Media::query()->findOrFail($stored->id);
         // After commit, so a listener never sees a write rolled back; a caller's own transaction defers it to its commit (ADR 0029).
         event(new MediaSaved($saved, $locale, $created, $actor));
 

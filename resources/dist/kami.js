@@ -398,8 +398,8 @@ document.addEventListener('alpine:init', () => {
     }))
 })
 
-// An upload that takes images only (`MediaResource::fileInput()`) says so in a sentence: Filament passes no text of its own to FilePond, whose "Expects {allButLastType} or {lastType}" misreads a single type.
-// ponytail: tied to FilePond's `init` event, with `tests/Browser/MediaLibraryTest.php` as its alarm; it goes once Filament lets a field set that label (#339).
+// An upload that takes images only (`MediaResource::fileInput()`) says so in a sentence: Filament lets no field word this refusal, and FilePond's own, "Expects {allButLastType} or {lastType}", misreads a single type.
+// ponytail: tied to FilePond's `init` event, with `tests/Browser/MediaLibraryTest.php` as its alarm; it goes once Filament lets a field set that label (#580).
 document.addEventListener('FilePond:init', ({ target, detail }) => {
     const sentence = target.closest('[data-kami-refused]')?.dataset.kamiRefused
 
