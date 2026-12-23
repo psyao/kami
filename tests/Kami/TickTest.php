@@ -284,14 +284,11 @@ it('takes no job when its tasks left less than a second', function (): void {
         ->and(DB::table('jobs')->count())->toBe(1);
 });
 
-// The limit is the process's own and cannot be raised again, so one test holds both cases, the command line's first.
-it('forbids a core file to the process of a web Tick, and leaves the command line\'s limit alone', function (): void {
-    $limit = fn (): int | string => posix_getrlimit()['hard core'];
-    $before = $limit();
-
+// `tests/Fixtures/posix_setrlimit.php` notes the call; the smoke reads the limit itself, under PHP-FPM.
+it('forbids a core file to the process of a Tick on the web, and leaves the command line\'s limit alone', function (string $trigger): void {
     Tick::run('cli', 2);
-    expect($limit())->toBe($before);
+    expect(app()->bound('test.limit'))->toBeFalse();
 
-    Tick::run('web', 2);
-    expect($limit())->toBe(0);
-})->skip(! function_exists('posix_setrlimit'), 'posix is not loaded.');
+    Tick::run($trigger, 2);
+    expect(app('test.limit'))->toBe([POSIX_RLIMIT_CORE, 0, 0]);
+})->with(['web', 'visit'])->skip(! function_exists('posix_setrlimit'), 'posix is not loaded.');

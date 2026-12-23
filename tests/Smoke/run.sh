@@ -293,11 +293,11 @@ site_php 'Illuminate\Support\Facades\DB::table("kami_task_runs")->where("descrip
 site_php 'file_put_contents("/tmp/job.php", "<?php return function () { file_put_contents(storage_path(\"app/smoke-job\"), PHP_SAPI . \" core=\" . posix_getrlimit()[\"hard core\"]); };"); dispatch(require "/tmp/job.php");' >/dev/null 2>&1 || true
 tick=$(tick_body "$token")
 sitemap_run=$(site_php 'echo Illuminate\Support\Facades\DB::table("kami_task_runs")->where("description", "kami:sitemap")->where("last_run_at", ">", now()->subMinute())->value("last_status");' 2>&1 || true)
-job_sapi=$(docker compose exec -T php sh -c 'cat /var/www/site/storage/app/smoke-job 2>/dev/null' || true)
-if [ "$tick" = OK ] && [ "$sitemap_run" = succeeded ] && [ "$job_sapi" = "fpm-fcgi core=0" ]; then
+job_ran=$(docker compose exec -T php sh -c 'cat /var/www/site/storage/app/smoke-job 2>/dev/null' || true)
+if [ "$tick" = OK ] && [ "$sitemap_run" = succeeded ] && [ "$job_ran" = "fpm-fcgi core=0" ]; then
     echo "GET /kami/tick/{token}: OK, kami:sitemap and a queued job ran in-process"
 else
-    echo "GET /kami/tick/{token}: \"$tick\", kami:sitemap: \"$sitemap_run\", queued job run by: \"$job_sapi\""
+    echo "GET /kami/tick/{token}: \"$tick\", kami:sitemap: \"$sitemap_run\", queued job: \"$job_ran\""
     failed=1
 fi
 

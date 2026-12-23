@@ -39,6 +39,9 @@ use Psyao\Kami\Tests\TestCase;
 use Symfony\Component\Finder\SplFileInfo;
 use Workbench\App\Models\User;
 
+// Before anything calls it: PHP remembers which function an unqualified call found first.
+require_once __DIR__ . '/Fixtures/posix_setrlimit.php';
+
 // One directory per suite: `Install/` boots without the Workbench.
 // Livewire keeps static state between tests of a process: a component booted by one test leaves `disableBackButtonCache` set,
 // and the next test's first response, a Conversion's for one, goes out with Livewire's `no-store` instead of its own Cache-Control.

@@ -213,7 +213,8 @@ final class Tick
         // `--sleep=0`: on an empty queue, the worker would otherwise wait three seconds before stopping. `--memory=0`: its 128 MB, meant for a daemon
         // that leaks, would stop it after one job in a process that already holds more; the budget ends it, and `memory_limit` bounds it.
         // `--json`: otherwise the command asks `stty` for the terminal's width through `shell_exec()`, a child process on the web.
-        // ponytail: with `pcntl` loaded, the worker leaves its signal handlers installed; a CLI Tick ends right after, and `run()` sees to the web's, so they are not restored; V1 if a CLI Tick must stop on a signal after its drain.
+        // ponytail: with `pcntl` loaded, the worker leaves its signal handlers installed; they are not restored, as a CLI Tick ends right after. On the web, `run()` only forbids the core file
+        // they lead to, until Kami requires PHP 8.7 (#758). V1 if a CLI Tick must stop on a signal after its drain.
         Artisan::call('queue:work', ['connection' => $connection, '--stop-when-empty' => true, '--max-time' => (int) $secondsLeft, '--sleep' => 0, '--memory' => 0, '--json' => true]);
     }
 

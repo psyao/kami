@@ -66,6 +66,8 @@ QUEUE_CONNECTION=database
 - **Time.** The Tick starts no job once its time is spent, as for tasks: up to 10 seconds after a visit. A job already running finishes, so keep each one short: on the web, PHP's `max_execution_time` stops a job mid-way, and Laravel takes it up again after the connection's `retry_after` (90 seconds) as a new attempt, which fails it once its `$tries` are used.
 - **Failures** go where a worker sends them, as Laravel's [queue documentation](https://laravel.com/docs/13.x/queues#dealing-with-failed-jobs) describes.
 
+With PHP's `pcntl`, the queue's worker leaves a PHP-FPM process that ends on a signal once idle, which some hosts answer with a core file, a copy of its memory. A Tick on the web therefore forbids core files to its own process, where PHP has `posix`: a real crash of that process leaves none either. Your own worker and `kami:tick` keep their limit.
+
 Keep tasks and jobs short. Work that takes minutes, such as importing thousands of rows, dispatches one job per chunk, each resuming where the last stopped, so that every Tick moves it forward and a Tick that stops mid-way loses nothing.
 
 A server can run Laravel's own worker beside the Tick, under systemd or Supervisor, as Laravel's [queue documentation](https://laravel.com/docs/13.x/queues#supervisor-configuration) shows: jobs then run as soon as they are dispatched, and the Tick finds the queue empty.
