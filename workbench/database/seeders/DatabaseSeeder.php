@@ -115,9 +115,9 @@ class DatabaseSeeder extends Seeder
         $redirect->handle('/?p=2', 301, $about, actor: $admin);
         $redirect->handle('/?attachment_id', 410, actor: $admin);
 
-        // The Media library: a photo described in both Locales, an image missing its alt text, a decorative one, an SVG served as its own file, a document, which needs none.
+        // The Media library: a photo described in both Locales, its Focal point off centre, an image missing its alt text, a decorative one, an SVG served as its own file, a document, which needs none.
         $fixtures = dirname(__DIR__, 3) . '/tests/Fixtures/media';
-        $photo = $media->handle("{$fixtures}/Holiday Photo.JPG", ['alt' => 'Une photo de vacances', 'caption' => 'Vacances au bord du lac', 'credit' => 'Ada'], locale: 'fr', actor: $admin);
+        $photo = $media->handle("{$fixtures}/Holiday Photo.JPG", ['alt' => 'Une photo de vacances', 'caption' => 'Vacances au bord du lac', 'credit' => 'Ada', 'focal' => ['x' => 0.3, 'y' => 0.4]], locale: 'fr', actor: $admin);
         $media->handle(null, ['alt' => 'A holiday photo', 'caption' => 'Holidays by the lake'], $photo, 'en', $admin);
         $rotated = $media->handle("{$fixtures}/rotated-gps.jpg", ['decorative' => true], actor: $admin);
         $pixel = $media->handle("{$fixtures}/pixel.png", actor: $admin);

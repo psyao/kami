@@ -89,7 +89,7 @@ The new file goes through the same checks as an upload, and must be of the same 
 
 ## Focal point
 
-The Focal point is the part of an image that must stay in view when an [Image Preset](#image-presets) crops it, such as a face near an edge. An image has one, shared by every Locale and every preset; without it, crops are taken around the centre. `SaveMedia` writes it through its `focal` value:
+The Focal point is the part of an image that must stay in view when an [Image Preset](#image-presets) crops it, such as a face near an edge. An image has one, shared by every Locale and every preset; without it, crops are taken around the centre. An editor sets it on the image's edit page ([Editing in the admin](#editing-in-the-admin)), and `SaveMedia` writes it from code through its `focal` value:
 
 <!-- kami:example media -->
 ```php
@@ -228,11 +228,19 @@ No address changes when a Media item or a folder moves.
 
 ### Editing in the admin
 
-Opening a row edits the Media item, under `kami.media.update`. The page edits the alt text and caption of one Locale, with the same Locale switcher as an Entry's edit page: the default Locale at `/admin/media/{id}/edit`, another at `/admin/media/{id}/edit/fr`. Each Locale shows its own values only, never the default Locale's fallback. The credit, **Decorative** and the [folder](#media-folders) are shared by every Locale.
+Opening a row edits the Media item, under `kami.media.update`. The page edits the alt text and caption of one Locale, with the same Locale switcher as an Entry's edit page: the default Locale at `/admin/media/{id}/edit`, another at `/admin/media/{id}/edit/fr`. Each Locale shows its own values only, never the default Locale's fallback. The credit, **Decorative**, the [Focal point](#focal-point) and the [folder](#media-folders) are shared by every Locale.
 
 Saving an image in the default Locale requires its alt text, unless it is marked decorative: describing images is part of the job. Other Locales, documents and uploads never require it.
 
-**Replace file** takes a new file of the same family through `SaveMedia` ([Replacing a file](#replacing-a-file)). The form states the upload limit, and a file of another family is refused with its reason. The new `admin-thumb` is generated once the response is sent.
+**Focal point**, on a raster image only, shows the whole image with a marker on the [Focal point](#focal-point). Three ways set it, each complete on its own:
+
+- a click on the image;
+- the arrow keys on the marker, 1% of the image at a time, 10% with Shift;
+- its two positions typed, in percent from the left and from the top.
+
+**Back to the centre** puts it in the middle in one action. A screen reader hears the position as it changes, "30% from the left, 40% from the top". Nothing is written before **Save changes**, and a point the editor did not change is left as it is stored. After a change, the new `admin-thumb` is generated once the response is sent, on shared hosting as on a server, and the library shows it. The picture itself is the `kami-block` Conversion 640 pixels wide, generated the first time the page opens.
+
+**Replace file** takes a new file of the same family through `SaveMedia` ([Replacing a file](#replacing-a-file)). The form states the upload limit, and a file of another family is refused with its reason. The new `admin-thumb` is generated once the response is sent. The page then shows the Focal point as kept, or back at the centre.
 
 **Used by** lists the first 50 Entries using the item, then how many more, each linked to its edit page. One in the Trash is marked and named without a link, as is one the editor may not edit, whose edit page would answer 403. Those of types the editor may not view, a type no longer declared included, are counted last, with no title. **Delete**, under `kami.media.delete`, goes through `DeleteMedia` ([Deleting a Media item](#deleting-a-media-item)): an item in use is refused on a message naming its Entries, and counting those the editor may not view.
 

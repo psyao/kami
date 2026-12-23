@@ -215,6 +215,18 @@ function idle(mixed $page): mixed
     return $page;
 }
 
+/** The page once this expression gives this value, tried for 2 seconds: Alpine redraws, then returns the focus, just after the click or the key. */
+function assertBecomes(mixed $page, string $expression, mixed $expected): mixed
+{
+    for ($tries = 0; $tries < 40 && $page->script($expression) !== $expected; $tries++) {
+        usleep(50_000);
+    }
+
+    expect($page->script($expression))->toBe($expected);
+
+    return $page;
+}
+
 /** Through the sign-in page: the password, then the authenticator's code. Filament accepts no code older than or as old as the last one it accepted: a second code in the same test takes the next `$step`. */
 function passSignIn(mixed $page, string $email, string $secret = MFA_SECRET, int $step = 0): mixed
 {

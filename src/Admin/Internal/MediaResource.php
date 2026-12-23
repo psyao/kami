@@ -12,6 +12,7 @@ use Filament\Forms\Components\Select as SelectInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Forms\Components\ViewField;
 use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
@@ -120,7 +121,7 @@ final class MediaResource extends FilamentResource
     }
 
     /**
-     * Alt text and caption in the Locale edited, with its `lang` (WCAG 3.1.2); credit, `decorative` and the Media Folder shared. Alt text is required
+     * Alt text and caption in the Locale edited, with its `lang` (WCAG 3.1.2); credit, `decorative`, the Focal point and the Media Folder shared. Alt text is required
      * only here, on an image's default Locale, unless it is decorative: an upload or an import may leave it missing (ADR 0017).
      */
     public static function form(Schema $schema): Schema
@@ -138,6 +139,15 @@ final class MediaResource extends FilamentResource
                 ->state(fn (Media $record): ?string => self::preview($record))
                 ->visible(fn (Media $record): bool => self::preview($record) !== null)
                 ->imageSize(160),
+            // The whole image, never cropped, at the smallest width of a preset without a ratio.
+            ViewField::make('focal')
+                ->label(__('kami::admin.media.fields.focal'))
+                ->helperText(__('kami::admin.media.fields.focal_help'))
+                ->view('kami::admin.focal-point', fn (Media $record): array => [
+                    'url' => $record->url(ImagePresets::BLOCK, 640),
+                    'ratio' => round(max(1, (int) $record->width) / max(1, (int) $record->height), 4),
+                ])
+                ->visible(fn (Media $record): bool => Conversion::isConvertible($record)),
             TextInput::make('alt')
                 ->label(__('kami::admin.media.fields.alt'))
                 ->helperText(__('kami::admin.media.fields.alt_help'))

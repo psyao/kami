@@ -287,6 +287,56 @@
     }
 }
 
+/* An image's Focal point: the whole image, as large as the page allows up to 24 rem high, in its own proportions. */
+.kami-admin-focal {
+    display: grid;
+    gap: 0.75rem;
+}
+
+.kami-admin-focal-image {
+    position: relative;
+    width: min(100%, 24rem * var(--kami-ratio));
+    aspect-ratio: var(--kami-ratio);
+    cursor: crosshair;
+
+    & img {
+        display: block;
+        width: 100%;
+        height: 100%;
+    }
+}
+
+/* Seen on any picture: a white ring between two dark ones. */
+.kami-admin-focal-marker {
+    position: absolute;
+    width: 1.75rem;
+    height: 1.75rem;
+    border: 3px solid #fff;
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000;
+    transform: translate(-50%, -50%);
+
+    /* On its own white band, as the primary colour may be the picture's. */
+    &:focus {
+        outline: 3px solid var(--color-primary-600);
+        outline-offset: 4px;
+        box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000, 0 0 0 9px #fff;
+    }
+}
+
+.kami-admin-focal-values {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 0.75rem;
+    font-size: 0.875rem;
+
+    & label {
+        display: block;
+        margin-block-end: 0.25rem;
+    }
+}
+
 /* The library in the grid's modal: its folders, then "Add all", over Filament's search and filters. */
 .kami-admin-media-picker {
     display: grid;

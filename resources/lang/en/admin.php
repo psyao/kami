@@ -362,6 +362,8 @@ return [
         ],
         'fields' => [
             'preview' => 'Preview',
+            'focal' => 'Focal point',
+            'focal_help' => 'The part of the image that stays visible when a page crops it. Click it on the image, or move the marker with the arrow keys: 1% at a time, 10% with Shift.',
             'folder' => 'Folder',
             'alt' => 'Alt text',
             'alt_help' => 'What the image shows, for people who cannot see it. Required in the default language, unless the image is decorative.',
@@ -369,6 +371,16 @@ return [
             'decorative_help' => 'The image adds nothing to the page: screen readers skip it.',
             'caption' => 'Caption',
             'credit' => 'Credit',
+        ],
+        'focal' => [
+            'x' => 'From the left, in %',
+            'y' => 'From the top, in %',
+            'reset' => 'Back to the centre',
+            // Filled in the browser, with `:x` and `:y` (`kami.js`).
+            'messages' => [
+                'position' => ':x% from the left, :y% from the top',
+                'centre' => 'Centre',
+            ],
         ],
         'filters' => [
             'alt_missing' => 'Alt text missing',
