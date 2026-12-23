@@ -13,6 +13,8 @@ Kami added to a Laravel application that already does other things. Kami takes n
 composer require psyao/kami
 ```
 
+If Composer refuses `openspout/openspout`, see [When Composer refuses openspout](installation.md#when-composer-refuses-openspout).
+
 ## Add Kami to your panel
 
 Kami ships no panel of its own. Add its plugin, and its local avatar provider, to your panel provider as [Installation](installation.md#installing-and-deploying) shows. An application without a panel creates one first:

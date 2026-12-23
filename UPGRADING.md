@@ -27,6 +27,7 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
 
    A browser or a CDN that kept an animated Conversion may show it for up to a year, as they are cached as `immutable`: purge `/media/` on the CDN, if any.
 9. **The Audit log names every event and subject.** Menu item, Redirect and failed import events show a label in English and French instead of their raw name, and a Menu item or a Redirect shows its label or its source instead of its id, to a User who may manage them ([Reading the log](docs/guide/audit-log.md#reading-the-log)). The events recorded do not change, and a site has nothing to do.
+10. **Composer may refuse to update.** A security advisory on `openspout/openspout`, which Filament 5 requires, stops `composer update`, whatever the version of Kami, until Filament accepts a fixed one. It concerns sites that open ODS or XLSX files with openspout: Kami opens none. A site that opens none either ignores this one advisory in its `composer.json`, then updates ([When Composer refuses openspout](docs/guide/installation.md#when-composer-refuses-openspout)).
 
 ## 0.10.7
 
