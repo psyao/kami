@@ -20,7 +20,7 @@ use Psyao\Kami\Media\Internal\MediaTranslation;
 use Psyao\Kami\Sites\Internal\Site;
 
 /**
- * An image or a document of the Site's library (ADR 0017), written through `SaveMedia`. Its alt text and caption are per Locale; the file, the credit and `decorative` are shared (ADR 0013).
+ * An image or a document of the Site's library (ADR 0017), written through `SaveMedia`. Its alt text and caption are per Locale; the file, the credit, `decorative` and the Focal point are shared (ADR 0013).
  *
  * @property-read string $id
  * @property-read string $site
@@ -33,6 +33,8 @@ use Psyao\Kami\Sites\Internal\Site;
  * @property-read int|null $height In pixels; null for a document, and for an SVG that states no size.
  * @property-read string $checksum The original's SHA-256.
  * @property-read string|null $credit
+ * @property-read float|null $focal_x The Focal point's distance from the left edge, 0 to 1, on the image as shown; null, with `focal_y`, for the centre.
+ * @property-read float|null $focal_y Its distance from the top edge, 0 to 1.
  * @property-read bool $decorative Read through `isDecorative()`.
  * @property-read string $file Its path on `kami.media.originals_disk`.
  * @property-read Carbon|null $created_at
@@ -164,6 +166,6 @@ final class Media extends Model
 
     protected function casts(): array
     {
-        return ['size' => 'integer', 'width' => 'integer', 'height' => 'integer', 'decorative' => 'boolean'];
+        return ['size' => 'integer', 'width' => 'integer', 'height' => 'integer', 'decorative' => 'boolean', 'focal_x' => 'float', 'focal_y' => 'float'];
     }
 }

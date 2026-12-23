@@ -135,7 +135,7 @@ public function socialImage(Entry $entry): ?Media
 }
 ```
 
-`og:image` is the image's `kami-social` Conversion: cut at 40:21 around the centre, 1200 × 630, in JPEG for a JPEG and in PNG for anything else, never AVIF or WebP ([Image Presets](media.md#image-presets)). A smaller image is never upscaled: `og:image:width` and `og:image:height` give the size of the file served. `og:image:alt` is the image's alt text in the page's Locale, else the default Locale's; a decorative image, or one with no alt text, has none.
+`og:image` is the image's `kami-social` Conversion: cut at 40:21 around the image's [Focal point](media.md#focal-point), the centre by default, 1200 × 630, in JPEG for a JPEG and in PNG for anything else, never AVIF or WebP ([Image Presets](media.md#image-presets)). A smaller image is never upscaled: `og:image:width` and `og:image:height` give the size of the file served. `og:image:alt` is the image's alt text in the page's Locale, else the default Locale's; a decorative image, or one with no alt text, has none.
 
 `seo_image` is written through `SaveEntry`, as a Media item's id, on a type with a URL, and refused on any other. It is a Reference, so the Media item it names cannot be deleted while the Entry uses it, as for a Media Field. The handle `seo_image` is reserved: no Field may take it.
 

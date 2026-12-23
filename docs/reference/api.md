@@ -632,7 +632,7 @@ Deletes an empty Media Folder. It refuses one holding Media or folders, so no pi
 
 `final class`
 
-Stores a file in the Site's Media library, replaces a Media item's file within its family, or writes its alt text, caption, credit, `decorative` and Media Folder: the one way Media is written, from the admin, seeders or imports alike. It does not authorise: the caller checks the actor's Permissions first (ADR 0011).
+Stores a file in the Site's Media library, replaces a Media item's file within its family, or writes its alt text, caption, credit, `decorative`, Media Folder and Focal point: the one way Media is written, from the admin, seeders or imports alike. It does not authorise: the caller checks the actor's Permissions first (ADR 0011).
 
 - `public function handle(Illuminate\Http\UploadedFile|string|null $file, array $values = [], ?Psyao\Kami\Media\Media $media = NULL, ?string $locale = NULL, ?Illuminate\Contracts\Auth\Authenticatable $actor = NULL): Psyao\Kami\Media\Media`
 
@@ -655,7 +655,7 @@ A named way of showing images, listed in `config/kami.php` under `media.presets`
 - `final public private(set) ?string $sizes = NULL`: The default `sizes` attribute of the image's `srcset`.
 - `final public private(set) array $widths = []`
 - `public static function make(string $handle): Psyao\Kami\Media\ImagePreset`
-- `public function ratio(int|float $width, int|float $height): Psyao\Kami\Media\ImagePreset`: Crops every Conversion to this ratio, around the centre: `ratio(4, 3)`, `ratio(1.91, 1)`.
+- `public function ratio(int|float $width, int|float $height): Psyao\Kami\Media\ImagePreset`: Crops every Conversion to this ratio, around the image's Focal point, the centre by default: `ratio(4, 3)`, `ratio(1.91, 1)`.
 - `public function sizes(string $sizes): Psyao\Kami\Media\ImagePreset`
 - `public function widths(array $widths): Psyao\Kami\Media\ImagePreset`
 
@@ -663,7 +663,7 @@ A named way of showing images, listed in `config/kami.php` under `media.presets`
 
 `final class extends Illuminate\Database\Eloquent\Model`
 
-An image or a document of the Site's library (ADR 0017), written through `SaveMedia`. Its alt text and caption are per Locale; the file, the credit and `decorative` are shared (ADR 0013).
+An image or a document of the Site's library (ADR 0017), written through `SaveMedia`. Its alt text and caption are per Locale; the file, the credit, `decorative` and the Focal point are shared (ADR 0013).
 
 - `public function alt(): ?string`: In the current Locale, or the default Locale's when blank there; null when both are.
 - `public function caption(): ?string`: In the current Locale, or the default Locale's when blank there; null when both are.

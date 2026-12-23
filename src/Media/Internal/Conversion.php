@@ -14,6 +14,7 @@ use Illuminate\Support\Str;
 use Psyao\Kami\Media\ImagePreset;
 use Psyao\Kami\Media\Media;
 use Psyao\Kami\Sites\Internal\Site;
+use RoundingMode;
 use RuntimeException;
 
 /**
@@ -123,7 +124,10 @@ final readonly class Conversion
     /** Changes with the original and with what shapes its pixels, so a cached Conversion is never stale; a width or format is in the URL already. */
     public function version(): string
     {
-        return self::versionOf($this->media, implode(':', $this->preset->ratio ?? []));
+        // A crop off centre only, so every other URL stays what it was before the Focal point.
+        $focal = $this->preset->ratio === null || $this->media->focal_x === null ? '' : sprintf('@%.3F,%.3F', $this->media->focal_x, $this->media->focal_y);
+
+        return self::versionOf($this->media, implode(':', $this->preset->ratio ?? []) . $focal);
     }
 
     /** A document's or an SVG's own file, served unchanged under its slugged name: `media/{id}/{v}/{name}.{ext}`. */
@@ -232,7 +236,7 @@ final readonly class Conversion
     }
 
     /**
-     * Oriented, cropped around the centre, never upscaled, stripped of its metadata, then moved into place whole: a visitor never reads half a file.
+     * Oriented, cropped around the Focal point, never upscaled, stripped of its metadata, then moved into place whole: a visitor never reads half a file.
      * A failure throws before anything is written, so the next request retries.
      */
     private function generate(Filesystem $disk, string $path): void
@@ -251,7 +255,7 @@ final readonly class Conversion
         [$cropWidth, $cropHeight] = self::cropped($this->preset, $this->media);
 
         if ([$cropWidth, $cropHeight] !== [$width, $height]) {
-            $image = $image->crop($cropWidth, $cropHeight, intdiv($width - $cropWidth, 2), intdiv($height - $cropHeight, 2));
+            $image = $image->crop($cropWidth, $cropHeight, $this->offset($width, $cropWidth, $this->media->focal_x), $this->offset($height, $cropHeight, $this->media->focal_y));
         }
 
         // Outside `media/`, so Apache never serves it half written, and on the same disk, so the move is a rename.
@@ -269,6 +273,15 @@ final readonly class Conversion
         }
 
         $disk->move($temporary, $path);
+    }
+
+    /**
+     * Where a crop starts along one side, its middle as close to the Focal point as the edges allow. Half a pixel rounds down, as the
+     * crops made around the centre before the Focal point did: they keep their URLs, so their pixels must not move.
+     */
+    private function offset(int $side, int $cropped, ?float $focal): int
+    {
+        return (int) max(0, min($side - $cropped, round(($focal ?? 0.5) * $side - $cropped / 2, 0, RoundingMode::HalfTowardsZero)));
     }
 
     /**

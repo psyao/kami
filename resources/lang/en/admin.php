@@ -436,6 +436,7 @@ return [
             'undecodable' => 'This image cannot be read: the file is damaged or not an image.',
             'pixels' => 'This image is larger than :megapixels megapixels: reduce it before uploading.',
             'not_image' => 'This field takes images only.',
+            'not_cropped' => 'Only a raster image, such as a JPEG or a PNG, has a focal point.',
             'family' => [
                 'image' => 'Only another image can replace this one.',
                 'document' => 'Only another document can replace this one.',

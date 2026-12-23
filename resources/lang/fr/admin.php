@@ -436,6 +436,7 @@ return [
             'undecodable' => 'Cette image est illisible : le fichier est endommagé ou n’est pas une image.',
             'pixels' => 'Cette image dépasse :megapixels mégapixels : réduisez-la avant de l’envoyer.',
             'not_image' => 'Ce champ n’accepte que des images.',
+            'not_cropped' => 'Seule une image matricielle, comme un JPEG ou un PNG, a un point focal.',
             'family' => [
                 'image' => 'Seule une autre image peut remplacer celle-ci.',
                 'document' => 'Seul un autre document peut remplacer celui-ci.',
