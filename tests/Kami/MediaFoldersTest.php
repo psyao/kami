@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -251,25 +250,12 @@ it('refuses to file a Media item in a folder of another Site or that does not ex
         ->and(Storage::disk('local')->allFiles())->toBe([]);
 })->with(['another Site' => [fn () => foreignMediaFolder()], 'unknown' => [fn () => '01jd0000000000000000000000']]);
 
-/** What another request does right after the action has read the folders. */
-function afterFoldersRead(Closure $meanwhile): void
-{
-    $done = false;
-
-    DB::listen(function (QueryExecuted $query) use ($meanwhile, &$done): void {
-        if (! $done && preg_match('/^select .*kami_media_folders/', $query->sql) === 1) {
-            $done = true;
-            $meanwhile();
-        }
-    });
-}
-
 it('refuses a folder deleted since the action found it, changing nothing', function (Closure $write): void {
     $folder = mediaFolder('Spring');
     $media = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'));
     $files = Storage::disk('local')->allFiles();
     Event::fake([MediaSaved::class]);
-    afterFoldersRead(fn () => DB::table('kami_media_folders')->where('id', $folder->id)->delete());
+    onceAfterQuery('/^select .*kami_media_folders/', fn () => DB::table('kami_media_folders')->where('id', $folder->id)->delete());
 
     expect(mediaRefusal(fn () => $write($folder->id, $media)))->toBe(['folder' => [__('kami::admin.media.folders.elsewhere')]])
         ->and(Media::query()->pluck('folder_id', 'id')->all())->toBe([$media->id => null])
@@ -287,7 +273,7 @@ it('refuses to delete a folder filled since the action found it empty, with no e
     $moved = mediaFolder('Moved');
     Event::fake([MediaFolderDeleted::class]);
     // Its last check before the deletion is on the folders inside it.
-    afterFoldersRead(fn () => $fill($folder->id, $media->id, $moved->id));
+    onceAfterQuery('/^select .*kami_media_folders/', fn () => $fill($folder->id, $media->id, $moved->id));
 
     expect(mediaRefusal(fn () => resolve(DeleteMediaFolder::class)->handle($folder)))->toBe(['folder' => [__('kami::admin.media.folders.not_empty')]])
         ->and($folder->fresh())->not->toBeNull();

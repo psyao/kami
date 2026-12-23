@@ -7,6 +7,7 @@ use Filament\Facades\Filament;
 use Filament\Notifications\NotificationMailbox;
 use Illuminate\Console\Scheduling\CallbackEvent;
 use Illuminate\Contracts\Image\Driver;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Image\Drivers\GdDriver;
 use Illuminate\Image\Drivers\ImagickDriver;
@@ -405,6 +406,19 @@ function publicClasses(): Collection
 function uploadedFixture(string $fixture, ?string $name = null): UploadedFile
 {
     return UploadedFile::fake()->createWithContent($name ?? basename($fixture), (string) file_get_contents(fixture("media/{$fixture}")));
+}
+
+/** Does what another request would, once, right after the first query that matches. */
+function onceAfterQuery(string $pattern, Closure $meanwhile): void
+{
+    $done = false;
+
+    DB::listen(function (QueryExecuted $query) use ($pattern, $meanwhile, &$done): void {
+        if (! $done && preg_match($pattern, $query->sql) === 1) {
+            $done = true;
+            $meanwhile();
+        }
+    });
 }
 
 /** A User for an audit test, without the `kami.users.created` row of their own creation, which no such test reads. */

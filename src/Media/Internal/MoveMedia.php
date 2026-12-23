@@ -41,6 +41,7 @@ final class MoveMedia
             ->update(['folder_id' => $folder]);
 
         try {
+            // For its savepoint: inside a caller's transaction, PostgreSQL answers nothing after a failed query until it is rolled back.
             $moved = DB::transaction($update);
         } catch (QueryException $exception) {
             FolderTree::refuse($exception, $folder, 'folder');

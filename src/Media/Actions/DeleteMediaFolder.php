@@ -30,6 +30,7 @@ final class DeleteMediaFolder
         }
 
         try {
+            // For its savepoint: inside a caller's transaction, PostgreSQL answers nothing after a failed query until it is rolled back.
             $deleted = DB::transaction(fn (): mixed => MediaFolder::query()->whereKey($folder->id)->delete());
         } catch (QueryException $exception) {
             // Filled since. Locking reads: inside a longer transaction, a plain one on InnoDB would still find it empty.

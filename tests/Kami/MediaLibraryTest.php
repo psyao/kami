@@ -8,7 +8,6 @@ use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
-use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Defer\DeferredCallbackCollection;
@@ -400,17 +399,7 @@ describe('folders', function () {
     ]);
 
     it('shows the refusal when another request changes the folder during the write', function () {
-        $during = function (string $read, Closure $meanwhile): void {
-            $done = false;
-            DB::listen(function (QueryExecuted $query) use ($read, $meanwhile, &$done): void {
-                if (! $done && preg_match($read, $query->sql) === 1) {
-                    $done = true;
-                    $meanwhile();
-                }
-            });
-        };
-
-        $during('/^select .id. from .kami_media_folders/', fn () => $this->brand->newQuery()->whereKey($this->brand->id)->delete());
+        onceAfterQuery('/^select .id. from .kami_media_folders/', fn () => $this->brand->newQuery()->whereKey($this->brand->id)->delete());
         mediaLibrary()
             ->selectTableRecords([$this->loose->id])
             ->mountAction(TestAction::make('move')->table()->bulk())
@@ -421,7 +410,7 @@ describe('folders', function () {
 
         $empty = libraryFolder('Empty');
         $page = mediaLibrary(folder: $empty->id);
-        $during('/^select exists.*kami_media_folders/', fn () => DB::table('kami_media')->where('id', $this->loose->id)->update(['folder_id' => $empty->id]));
+        onceAfterQuery('/^select exists.*kami_media_folders/', fn () => DB::table('kami_media')->where('id', $this->loose->id)->update(['folder_id' => $empty->id]));
         $page->callAction('deleteFolder')
             ->assertNotified('This folder still holds Media or folders: move or delete them first.')
             ->assertNoRedirect();

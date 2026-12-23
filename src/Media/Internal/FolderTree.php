@@ -10,7 +10,7 @@ use Illuminate\Validation\ValidationException;
 use Psyao\Kami\Media\MediaFolder;
 
 /**
- * The reads of a Site's tree of Media Folders the actions, the admin and `kami:media:warm` share.
+ * The reads of a Site's tree of Media Folders the actions, the admin and `kami:media:warm` share, and the refusal of a folder gone since it was read.
  *
  * @internal
  */

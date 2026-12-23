@@ -123,18 +123,15 @@ it('reads the file another request committed after the transaction around it beg
 })->skip(fn (): bool => DB::getDriverName() === 'sqlite', 'SQLite refuses the write of a transaction that read before another wrote.');
 
 it('refuses what another request made impossible since the action read the folders, in a transaction around it too', function (Closure $meanwhile, Closure $write, string $refusal, bool $nested): void {
+    if ($nested && DB::getDriverName() === 'sqlite') {
+        $this->markTestSkipped('SQLite refuses the write of a transaction that read before another wrote.');
+    }
+
     $folder = resolve(SaveMediaFolder::class)->handle(['name' => 'Spring']);
     $moved = resolve(SaveMediaFolder::class)->handle(['name' => 'Moved']);
     $media = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'));
-    $done = false;
-
-    DB::listen(function (QueryExecuted $query) use ($meanwhile, $folder, $media, &$done): void {
-        // Its last read before the write: the folder's id alone, or, for a deletion, the folders inside it.
-        if (! $done && preg_match('/^select (.id. from .kami_media_folders.|exists.*kami_media_folders)/', $query->sql) === 1) {
-            $done = true;
-            $meanwhile(DB::connection('other'), $folder, $media);
-        }
-    });
+    // Its last read before the write: the folder's id alone, or, for a deletion, the folders inside it.
+    onceAfterQuery('/^select (.id. from .kami_media_folders.|exists.*kami_media_folders)/', fn () => $meanwhile(DB::connection('other'), $folder, $media));
 
     $refused = fn () => expect(fn () => $write($folder, $media, $moved))->toThrow(ValidationException::class, __("kami::admin.media.folders.{$refusal}"));
 
@@ -144,8 +141,7 @@ it('refuses what another request made impossible since the action read the folde
         $refused();
     }) : $refused();
 
-    expect($done)->toBeTrue()
-        ->and($moved->fresh()?->parent_id)->toBeNull()
+    expect($moved->fresh()?->parent_id)->toBeNull()
         ->and(MediaFolder::query()->whereKey($folder->id)->exists())->toBe($refusal === 'not_empty');
 })->with([
     'a move of Media' => [fn (Connection $other, MediaFolder $folder) => $other->table('kami_media_folders')->delete($folder->id), fn (MediaFolder $folder, Media $media) => resolve(MoveMedia::class)->handle([$media->id], $folder->id), 'elsewhere'],
@@ -153,4 +149,4 @@ it('refuses what another request made impossible since the action read the folde
     'a new folder' => [fn (Connection $other, MediaFolder $folder) => $other->table('kami_media_folders')->delete($folder->id), fn (MediaFolder $folder) => resolve(SaveMediaFolder::class)->handle(['name' => 'Inside', 'parent' => $folder->id]), 'elsewhere'],
     'a move of a folder' => [fn (Connection $other, MediaFolder $folder) => $other->table('kami_media_folders')->delete($folder->id), fn (MediaFolder $folder, Media $media, MediaFolder $moved) => resolve(SaveMediaFolder::class)->handle(['parent' => $folder->id], $moved), 'elsewhere'],
     'a deletion' => [fn (Connection $other, MediaFolder $folder, Media $media) => $other->table('kami_media')->where('id', $media->id)->update(['folder_id' => $folder->id]), fn (MediaFolder $folder) => resolve(DeleteMediaFolder::class)->handle($folder), 'not_empty'],
-])->with(['alone' => [false], 'nested' => [true]])->skip(fn (): bool => DB::getDriverName() === 'sqlite', 'SQLite refuses the write of a transaction that read before another wrote.');
+])->with(['alone' => [false], 'nested' => [true]]);

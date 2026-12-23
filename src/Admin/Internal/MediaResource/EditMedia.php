@@ -13,6 +13,7 @@ use Filament\Resources\Pages\EditRecord;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use LogicException;
@@ -97,7 +98,13 @@ final class EditMedia extends EditRecord
             unset($data['focal']);
         }
 
-        $saved = resolve(SaveMedia::class)->handle(null, $data, media: $this->getRecord(), locale: $this->locale, actor: Filament::auth()->user());
+        try {
+            $saved = resolve(SaveMedia::class)->handle(null, $data, media: $this->getRecord(), locale: $this->locale, actor: Filament::auth()->user());
+        } catch (ValidationException $exception) {
+            // Each on its own input, which reads its errors under the form's state path.
+            throw ValidationException::withMessages(Arr::prependKeysWith($exception->errors(), 'data.'));
+        }
+
         $this->refreshFormData(['folder', 'focal']);
 
         if (array_key_exists('focal', $data)) {
