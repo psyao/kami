@@ -35,6 +35,14 @@
                 @endforeach
             </ul>
         @endif
+        @if ($entry->gallery->isNotEmpty())
+            <ul class="gallery">
+                @foreach ($entry->gallery->filter->isImage() as $picture)
+                    {{-- The image's alt text names the link; one without any leaves it to the link. --}}
+                    <li><a href="{{ $picture->url() }}"@if ($picture->isDecorative() || $picture->alt() === null) aria-label="Image {{ $loop->iteration }}"@endif><x-kami::image :media="$picture" preset="card" sizes="(min-width: 60rem) 20rem, 50vw" /></a></li>
+                @endforeach
+            </ul>
+        @endif
     </main>
 </body>
 </html>

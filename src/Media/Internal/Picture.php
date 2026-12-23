@@ -56,25 +56,27 @@ final readonly class Picture
         $widths = $presets->widths($declared, $media);
         // Each declared width a file is generated at, never upscaled: one above the widest gives the widest. None fits: the smallest alone.
         $shown = array_filter(array_combine($widths, $widths), fn (int $width): bool => $width <= $widest) ?: [min($widths) => $widest];
-        $srcset = fn (string $format): string => implode(', ', array_map(
-            fn (int $generated, int $shownAt): string => $media->url($preset, $generated, $format) . " {$shownAt}w",
-            array_keys($shown),
+        $formats = $presets->formats($declared, $media);
+        $urls = Conversion::urls($media, $declared, array_keys($shown), $formats);
+        $srcsets = array_map(fn (array $byWidth): string => implode(', ', array_map(
+            fn (string $url, int $shownAt): string => "{$url} {$shownAt}w",
+            $byWidth,
             $shown,
-        ));
+        )), $urls);
+        // The fallback format comes last, and goes on the `<img>`.
         $fallback = Conversion::fallbackFormat($media);
         $sources = [];
 
-        // The fallback format comes last, and goes on the `<img>`.
-        foreach (array_slice($presets->formats($declared, $media), 0, -1) as $format) {
-            $sources["image/{$format}"] = $srcset($format);
+        foreach (array_slice($formats, 0, -1) as $format) {
+            $sources["image/{$format}"] = $srcsets[$format];
         }
 
         $width = max($shown);
 
         return new self(
             $sources,
-            $media->url($preset, array_key_last($shown), $fallback),
-            $srcset($fallback),
+            $urls[$fallback][array_key_last($shown)],
+            $srcsets[$fallback],
             $sizes ?? $declared->sizes,
             $width,
             max(1, (int) round($width * $tallest / $widest)),

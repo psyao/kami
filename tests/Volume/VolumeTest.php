@@ -84,24 +84,12 @@ function measureWithinLimits(string $what, Closure $run): mixed
     return $result;
 }
 
-/** The query count of the page of 718 pictures, through a view of the test's own: the Workbench's shows no gallery. */
+/** The query count of the page of 718 pictures. */
 function galleryQueries(): int
 {
-    $finder = View::getFinder();
-    $paths = $finder->getPaths();
-    $finder->setPaths([dirname(__DIR__) . '/Fixtures/volume', ...$paths]);
-    $finder->flush();
     DB::flushQueryLog();
     DB::enableQueryLog();
-
-    try {
-        $page = measureWithinLimits('GET /project/gallery, 718 pictures', fn () => test()->get('/project/gallery')->assertOk()->getContent());
-    } finally {
-        // The first test of the run goes on in this application, with the Workbench's own view.
-        $finder->setPaths($paths);
-        $finder->flush();
-    }
-
+    $page = measureWithinLimits('GET /project/gallery, 718 pictures', fn () => test()->get('/project/gallery')->assertOk()->getContent());
     $count = count(DB::getQueryLog());
     DB::disableQueryLog();
     expect(substr_count($page, '<img'))->toBe(718);

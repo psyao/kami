@@ -124,10 +124,15 @@ final readonly class Conversion
     /** Changes with the original and with what shapes its pixels, so a cached Conversion is never stale; a width or format is in the URL already. */
     public function version(): string
     {
-        // A crop off centre only, so every other URL stays what it was before the Focal point.
-        $focal = $this->preset->ratio === null || $this->media->focal_x === null ? '' : sprintf('@%.3F,%.3F', $this->media->focal_x, $this->media->focal_y);
+        return self::versionIn($this->media, $this->preset);
+    }
 
-        return self::versionOf($this->media, implode(':', $this->preset->ratio ?? []) . $focal);
+    private static function versionIn(Media $media, ImagePreset $preset): string
+    {
+        // A crop off centre only, so every other URL stays what it was before the Focal point.
+        $focal = $preset->ratio === null || $media->focal_x === null ? '' : sprintf('@%.3F,%.3F', $media->focal_x, $media->focal_y);
+
+        return self::versionOf($media, implode(':', $preset->ratio ?? []) . $focal);
     }
 
     /** A document's or an SVG's own file, served unchanged under its slugged name: `media/{id}/{v}/{name}.{ext}`. */
@@ -206,7 +211,35 @@ final readonly class Conversion
     /** On `kami.media.public_disk`, which `kami:install` links `public/media` to: Apache serves the file once written. */
     public function path(): string
     {
-        return "media/{$this->media->id}/{$this->version()}/{$this->preset->handle}-{$this->width}.{$this->format}";
+        return self::prefix($this->media, $this->preset) . "{$this->width}.{$this->format}";
+    }
+
+    /**
+     * What `url()` gives for each of a raster Media item's Conversions in a preset, the Site and the version read once for them all:
+     * a page of 718 pictures prints some 9,000 (ADR 0021).
+     *
+     * @param  list<int>  $widths  Declared for the item, as the formats are: neither is checked again.
+     * @param  list<string>  $formats
+     * @return array<string, array<int, string>>
+     */
+    public static function urls(Media $media, ImagePreset $preset, array $widths, array $formats): array
+    {
+        $prefix = rtrim(Site::current()->url, '/') . '/' . self::prefix($media, $preset);
+        $urls = [];
+
+        foreach ($formats as $format) {
+            foreach ($widths as $width) {
+                $urls[$format][$width] = "{$prefix}{$width}.{$format}";
+            }
+        }
+
+        return $urls;
+    }
+
+    /** What every Conversion of the Media item in the preset starts with, up to its width. */
+    private static function prefix(Media $media, ImagePreset $preset): string
+    {
+        return "media/{$media->id}/" . self::versionIn($media, $preset) . "/{$preset->handle}-";
     }
 
     public function url(): string

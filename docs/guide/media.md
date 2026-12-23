@@ -301,6 +301,37 @@ It runs no query when the Media item and its Translations are loaded, as a [Medi
 
 An SVG is never rasterised: its `<picture>` holds a plain `<img>` of [its own file](#documents-and-svg), with no `<source>` or `srcset`, `width` and `height` when the SVG states its size, and the same alt text rules. The preset must still be declared; it shapes nothing.
 
+### Large galleries
+
+A gallery of hundreds of pictures stays on one page: Kami never pages it, and each picture loads as the visitor reaches it. Such a page has a budget of its own, for 718 pictures: 15 queries, 90 KB of HTML gzip, 30 ms from the [page cache](page-cache.md) and 1 s uncached on shared hosting; a server with OPcache has margin. Every other page keeps to 30 KB and 200 ms.
+
+The gallery's markup, and a lightbox, are your site's. For a Field declared `Media::make('photos')->multiple()->images()`, which refuses documents:
+
+```blade
+<ul>
+    @foreach ($entry->photos as $photo)
+        <li><a href="{{ $photo->url() }}"><x-kami::image :media="$photo" preset="thumbnail" /></a></li>
+    @endforeach
+</ul>
+```
+
+`url()` without a preset gives a photo's `original` Conversion, the whole picture, and an SVG's own file; with one, it throws on an SVG. A linked picture's alt text names its link: one that is decorative or missing its alt text needs an `aria-label` on the `<a>`.
+
+A multiple [Media Field](content-types.md#media) loads its items in the same number of queries whether it holds 3 or 718. The weight is yours to choose. Measured on 718 linked pictures, in KB gzip, each with a phrase of alt text such as "The bride and groom dance in the garden":
+
+| Preset | HTML |
+| --- | --- |
+| 2 widths | 44 |
+| 3 widths | 54 |
+| 4 widths | 64 |
+| 4 widths, with a ratio | 69 |
+
+- **Declare the widths a thumbnail needs**, two or three, in a preset of its own: each width adds about 10 KB, once per [format](#formats).
+- **A ratio costs about 5 KB** when the link shows the whole picture, as the two addresses then carry different [versions](#urls).
+- **Alt texts weigh what they say.** Seven random words per picture, the worst case, add about 20 KB to a phrase. Keep them: they are what a screen reader has of the gallery.
+
+[`kami:bench`](deployment.md#measuring-page-speed) measures the page, and warns above 200 ms uncached, the ordinary budget: read a gallery's figure against 1 s.
+
 ## Conversions
 
 Visitors never receive an original. They receive Conversions: an image re-encoded at one width, in one format, through an Image Preset. A Conversion is generated on the first request for it, written to `kami.media.public_disk` under `media/`, and served as a static file from then on ([ADR 0017](../adr/0017-conversions-generated-on-first-request.md)). `kami:install` links `public/media` to that directory, so Apache serves every later request without PHP ([Hosting](hosting.md#conversions)). Every Conversion is:
