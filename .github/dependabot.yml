@@ -16,6 +16,11 @@ updates:
 
   - package-ecosystem: npm
     directory: /
+    # Playwright 1.66's server stops at once under pest-plugin-browser 5.3, and the group's other updates wait with it (#702). Security updates still come.
+    # Remove once pestphp/pest-plugin-browser#350 is released, here and in the starter kit, then raise both by hand.
+    ignore:
+      - dependency-name: playwright
+        update-types: ['version-update:semver-minor', 'version-update:semver-patch']
     schedule:
       interval: monthly
     cooldown:

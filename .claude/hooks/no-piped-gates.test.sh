@@ -18,6 +18,12 @@ done <<'CASES'
 2	cd x && git push origin b | tail
 2	composer test:coverage | tail
 2	env X=1 phpstan analyse | tail
+2	git push origin --delete b --no-verify
+2	cd x && git commit -q --no-verify -m "fix: y"
+2	git -C x push --no-verify
+2	LEFTHOOK=0 git push
+0	git commit -m "docs: never use --no-verify"
+0	git push -u origin b > f 2>&1; grep -- --no-verify f
 0	vendor/bin/pest --filter="TrashAndRestoreTest|PreviewLinksTest" > f 2>&1; rc=$?
 0	vendor/bin/pest --filter='A|B' > f 2>&1
 0	vendor/bin/pest > f 2>&1 || true
