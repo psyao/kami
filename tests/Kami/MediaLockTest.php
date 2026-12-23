@@ -2,15 +2,21 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Connection;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Psyao\Kami\Media\Actions\DeleteMedia;
+use Psyao\Kami\Media\Actions\DeleteMediaFolder;
 use Psyao\Kami\Media\Actions\SaveMedia;
+use Psyao\Kami\Media\Actions\SaveMediaFolder;
+use Psyao\Kami\Media\Internal\MoveMedia;
 use Psyao\Kami\Media\Media;
+use Psyao\Kami\Media\MediaFolder;
 
 // Not RefreshDatabase: a second connection sees nothing of its transaction.
 uses(DatabaseMigrations::class);
@@ -115,3 +121,32 @@ it('reads the file another request committed after the transaction around it beg
 
     expect(Storage::disk('local')->allFiles())->toBe([Media::query()->sole()->file]);
 })->skip(fn (): bool => DB::getDriverName() === 'sqlite', 'SQLite refuses the write of a transaction that read before another wrote.');
+
+it('refuses what another request made impossible since the action read the folders, in a transaction around it too', function (Closure $meanwhile, Closure $write, string $refusal, bool $nested): void {
+    if ($nested && DB::getDriverName() === 'sqlite') {
+        $this->markTestSkipped('SQLite refuses the write of a transaction that read before another wrote.');
+    }
+
+    $folder = resolve(SaveMediaFolder::class)->handle(['name' => 'Spring']);
+    $moved = resolve(SaveMediaFolder::class)->handle(['name' => 'Moved']);
+    $media = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'));
+    // Its last read before the write: the folder's id alone, or, for a deletion, the folders inside it.
+    onceAfterQuery('/^select (.id. from .kami_media_folders.|exists.*kami_media_folders)/', fn () => $meanwhile(DB::connection('other'), $folder, $media));
+
+    $refused = fn () => expect(fn () => $write($folder, $media, $moved))->toThrow(ValidationException::class, __("kami::admin.media.folders.{$refusal}"));
+
+    $nested ? DB::transaction(function () use ($refused): void {
+        // Its first read: InnoDB answers every later plain one as of now.
+        Media::query()->count();
+        $refused();
+    }) : $refused();
+
+    expect($moved->fresh()?->parent_id)->toBeNull()
+        ->and(MediaFolder::query()->whereKey($folder->id)->exists())->toBe($refusal === 'not_empty');
+})->with([
+    'a move of Media' => [fn (Connection $other, MediaFolder $folder) => $other->table('kami_media_folders')->delete($folder->id), fn (MediaFolder $folder, Media $media) => resolve(MoveMedia::class)->handle([$media->id], $folder->id), 'elsewhere'],
+    'a save of Media' => [fn (Connection $other, MediaFolder $folder) => $other->table('kami_media_folders')->delete($folder->id), fn (MediaFolder $folder, Media $media) => resolve(SaveMedia::class)->handle(null, ['folder' => $folder->id], $media), 'elsewhere'],
+    'a new folder' => [fn (Connection $other, MediaFolder $folder) => $other->table('kami_media_folders')->delete($folder->id), fn (MediaFolder $folder) => resolve(SaveMediaFolder::class)->handle(['name' => 'Inside', 'parent' => $folder->id]), 'elsewhere'],
+    'a move of a folder' => [fn (Connection $other, MediaFolder $folder) => $other->table('kami_media_folders')->delete($folder->id), fn (MediaFolder $folder, Media $media, MediaFolder $moved) => resolve(SaveMediaFolder::class)->handle(['parent' => $folder->id], $moved), 'elsewhere'],
+    'a deletion' => [fn (Connection $other, MediaFolder $folder, Media $media) => $other->table('kami_media')->where('id', $media->id)->update(['folder_id' => $folder->id]), fn (MediaFolder $folder) => resolve(DeleteMediaFolder::class)->handle($folder), 'not_empty'],
+])->with(['alone' => [false], 'nested' => [true]]);

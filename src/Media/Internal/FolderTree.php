@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Psyao\Kami\Media\Internal;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Psyao\Kami\Media\MediaFolder;
 
 /**
- * The reads of a Site's tree of Media Folders the actions, the admin and `kami:media:warm` share.
+ * The reads of a Site's tree of Media Folders the actions, the admin and `kami:media:warm` share, and the refusal of a folder gone since it was read.
  *
  * @internal
  */
@@ -18,6 +20,25 @@ final class FolderTree
     public static function id(string $id, string $site): ?string
     {
         return MediaFolder::query()->where('site', $site)->find($id, ['id'])?->id;
+    }
+
+    /**
+     * For a write the database refused: a folder deleted since `id()` found it is refused as an unknown one, and any other error goes on. To call once the write's transaction has rolled back, as PostgreSQL answers nothing before.
+     *
+     * @param  mixed  $folder  The folder's id, as `id()` took it; blank for none.
+     * @param  string  $key  The value that named the folder.
+     *
+     * @throws QueryException
+     * @throws ValidationException
+     */
+    public static function refuse(QueryException $exception, mixed $folder, string $key): never
+    {
+        // Locking: inside a longer transaction, a plain read on InnoDB would still find it.
+        if (! is_string($folder) || $folder === '' || MediaFolder::query()->whereKey($folder)->sharedLock()->value('id') !== null) {
+            throw $exception;
+        }
+
+        throw ValidationException::withMessages([$key => __('kami::admin.media.folders.elsewhere')]);
     }
 
     /**

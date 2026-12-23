@@ -127,6 +127,19 @@ it('shows the item\'s folder by its path and changes it, taking it out too, in a
     $page()->fillForm(['folder' => '01jd0000000000000000000000'])->call('save')->assertHasFormErrors(['folder']);
 });
 
+it('shows on its field a folder deleted by another request during the save, storing nothing', function () {
+    $spring = resolve(SaveMediaFolder::class)->handle(['name' => 'Spring']);
+    $media = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'), ['alt' => 'A pixel']);
+    $page = mediaPage($media)->fillForm(['folder' => $spring->id, 'credit' => 'Ada']);
+    onceAfterQuery('/^select .id. from .kami_media_folders/', fn () => DB::table('kami_media_folders')->where('id', $spring->id)->delete());
+
+    $page->call('save')
+        ->assertHasFormErrors(['folder'])
+        ->assertSee('This folder does not exist in this Site.')
+        ->assertNotNotified();
+    expect($media->fresh())->folder_id->toBeNull()->credit->toBeNull();
+});
+
 it('leaves the folder alone when the editor did not change it, moved meanwhile or not', function () {
     [$events, $brand] = array_map(fn (string $name): MediaFolder => resolve(SaveMediaFolder::class)->handle(['name' => $name]), ['Events', 'Brand']);
     $media = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'), ['folder' => $events->id]);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Psyao\Kami\Media\Internal;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Psyao\Kami\Media\Media;
@@ -35,9 +36,16 @@ final class MoveMedia
             $folder = FolderTree::id($folder, $site) ?? throw ValidationException::withMessages(['folder' => __('kami::admin.media.folders.elsewhere')]);
         }
 
-        $moved = Media::query()->where('site', $site)->whereKey($ids)
+        $update = fn (): int => Media::query()->where('site', $site)->whereKey($ids)
             ->where(fn (Builder $query) => $folder === null ? $query->whereNotNull('folder_id') : $query->whereNull('folder_id')->orWhere('folder_id', '!=', $folder))
             ->update(['folder_id' => $folder]);
+
+        try {
+            // For its savepoint: inside a caller's transaction, PostgreSQL answers nothing after a failed query until it is rolled back.
+            $moved = DB::transaction($update);
+        } catch (QueryException $exception) {
+            FolderTree::refuse($exception, $folder, 'folder');
+        }
 
         if ($moved > 0) {
             DB::afterCommit(PageCache::invalidate(...));

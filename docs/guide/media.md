@@ -155,7 +155,7 @@ A key left out keeps its stored value, and any other key is refused. A folder wh
 
 Names are compared exactly, once trimmed: `Été` and `ete` are two folders. The database itself holds the rule, so two requests creating the same folder at once leave one, and the other is refused.
 
-`DeleteMediaFolder` deletes an empty folder. One that holds Media or folders is refused on `folder`: move or delete them first.
+`DeleteMediaFolder` deletes an empty folder. One that holds Media or folders is refused on `folder`: move or delete them first. When two requests meet, one deleting a folder and one putting something in it, the later is refused: the deletion as for a folder that is not empty, the other as for a folder that is not in the Site.
 
 <!-- kami:example media -->
 ```php
