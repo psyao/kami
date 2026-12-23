@@ -10,6 +10,8 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
 
 ## Unreleased
 
+## 0.11.1
+
 1. **Kami's Rector rules no longer make members private.** This concerns only a site that imports `vendor/psyao/kami/rector-set.php` in its `rector.php`. In a `final` class, the rules made private what Filament and Livewire read without declaring it, then deleted some of it as unused: saving a page with an `afterSave()` hook failed, and a Livewire component lost its validation rules. The rules no longer do so, but do not undo it. In your `final` Filament pages, make every private `before…()` and `after…()` hook `protected` again. In your `final` Livewire components, do the same for `rules`, `messages` and `validationAttributes`, methods or properties, and look in your Git history for a `$rules`, `$messages`, `$validationAttributes` or `$queryString` that Rector removed.
 
 ## 0.11.0
