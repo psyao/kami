@@ -43,18 +43,6 @@ function galleryMedia(int $count, array $values = [], ?array $names = null): arr
     return array_column($rows, 'id');
 }
 
-/** The page once this expression gives this value: Alpine redraws the grid, then returns the focus, just after the click or the key. */
-function assertBecomes(mixed $page, string $expression, mixed $expected): mixed
-{
-    for ($tries = 0; $tries < 40 && $page->script($expression) !== $expected; $tries++) {
-        usleep(50_000);
-    }
-
-    expect($page->script($expression))->toBe($expected);
-
-    return $page;
-}
-
 /** The names the grid shows, in order. */
 function assertGridOrder(mixed $page, string $names): mixed
 {

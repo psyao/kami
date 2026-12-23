@@ -238,7 +238,7 @@ Saving an image in the default Locale requires its alt text, unless it is marked
 - the arrow keys on the marker, 1% of the image at a time, 10% with Shift;
 - its two positions typed, in percent from the left and from the top.
 
-**Back to the centre** undoes the choice. A screen reader hears the position as it changes, "30% from the left, 40% from the top". Nothing is written before **Save changes**, and a point the editor did not change is left as it is stored. After a change, the new `admin-thumb` is generated once the response is sent, on shared hosting as on a server, and the library shows it. The picture itself is the `kami-block` Conversion 640 pixels wide, generated the first time the page opens.
+**Back to the centre** puts it in the middle in one action. A screen reader hears the position as it changes, "30% from the left, 40% from the top". Nothing is written before **Save changes**, and a point the editor did not change is left as it is stored. After a change, the new `admin-thumb` is generated once the response is sent, on shared hosting as on a server, and the library shows it. The picture itself is the `kami-block` Conversion 640 pixels wide, generated the first time the page opens.
 
 **Replace file** takes a new file of the same family through `SaveMedia` ([Replacing a file](#replacing-a-file)). The form states the upload limit, and a file of another family is refused with its reason. The new `admin-thumb` is generated once the response is sent. The page then shows the Focal point as kept, or back at the centre.
 

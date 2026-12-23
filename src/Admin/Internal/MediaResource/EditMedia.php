@@ -155,7 +155,10 @@ final class EditMedia extends EditRecord
 
                 // As `SaveMedia` resets the point: at the same dimensions, one chosen but not saved yet stays too.
                 if ($shape !== [$media->width, $media->height, Conversion::isConvertible($media)]) {
+                    // The folder is not filled again: one moved meanwhile must still read as unchanged by the editor.
+                    $filledFolder = $this->filledFolder;
                     $this->refreshFormData(['focal']);
+                    $this->filledFolder = $filledFolder;
                 }
 
                 MediaResource::thumbnailsAfterResponse([$media]);

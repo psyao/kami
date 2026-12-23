@@ -144,8 +144,10 @@ it('sets the Focal point from any Locale, generating the thumbnail after the res
     expect([$moved?->focal_x, $moved?->focal_y])->toBe([0.25, 0.4])
         ->and(MediaResource::thumbnail($moved)->url())->not->toBe(MediaResource::thumbnail($media)->url());
 
+    $thumbnail = fn (): bool => Storage::disk('public')->exists(MediaResource::thumbnail($moved)->path());
+    expect($thumbnail())->toBeFalse();
     app(DeferredCallbackCollection::class)->invoke();
-    expect(Storage::disk('public')->exists(MediaResource::thumbnail($moved)->path()))->toBeTrue();
+    expect($thumbnail())->toBeTrue();
 
     $page('fr')->assertSchemaStateSet(['focal' => ['x' => 0.25, 'y' => 0.4]])
         ->fillForm(['focal' => ['x' => 0.5, 'y' => 0.5]])->call('save')->assertHasNoFormErrors();
@@ -161,6 +163,9 @@ it('leaves the Focal point alone when the editor did not change it, moved meanwh
     // The form then shows where the point is, and a change made from there is saved.
     $page->fillForm(['alt' => 'A beach'])->call('save')->assertHasNoFormErrors()->assertSchemaStateSet(['focal' => ['x' => 0.25, 'y' => 0.4]]);
     expect($media->fresh()?->focal_x)->toBe(0.25);
+    // Nor is a thumbnail generated for it.
+    app(DeferredCallbackCollection::class)->invoke();
+    expect(Storage::disk('public')->exists(MediaResource::thumbnail($media->fresh())->path()))->toBeFalse();
 
     $page->fillForm(['focal' => ['x' => 0, 'y' => 1]])->call('save')->assertHasNoFormErrors();
     expect($media->fresh()?->focal_x)->toBe(0.0);
@@ -192,6 +197,18 @@ it('shows the Focal point as a replacement leaves it: kept at the same dimension
         ->call('save')->assertHasNoFormErrors();
 
     expect($media->fresh()?->focal_x)->toBeNull();
+});
+
+it('leaves the folder alone when a replacement resets the Focal point, moved meanwhile or not', function () {
+    [$events, $brand] = array_map(fn (string $name): MediaFolder => resolve(SaveMediaFolder::class)->handle(['name' => $name]), ['Events', 'Brand']);
+    $media = resolve(SaveMedia::class)->handle(fixture('media/Holiday Photo.JPG'), ['alt' => 'A beach', 'folder' => $events->id]);
+    $page = mediaPage($media);
+    resolve(SaveMedia::class)->handle(null, ['folder' => $brand->id], $media);
+
+    $page->callAction('replace', ['file' => uploadedFixture('rotated-gps.jpg')])->assertHasNoActionErrors()
+        ->call('save')->assertHasNoFormErrors();
+
+    expect($media->fresh()?->folder_id)->toBe($brand->id);
 });
 
 it('refuses a replacement of another family on the file it was given', function () {

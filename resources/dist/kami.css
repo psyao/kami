@@ -320,7 +320,7 @@
     &:focus {
         outline: 3px solid var(--color-primary-600);
         outline-offset: 4px;
-        box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000, 0 0 0 4px #fff, 0 0 0 9px #fff;
+        box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000, 0 0 0 9px #fff;
     }
 }
 

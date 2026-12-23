@@ -289,10 +289,11 @@ document.addEventListener('alpine:init', () => {
         },
 
         // The marker takes the focus, which says the new position and lets the arrow keys adjust it.
-        point({ currentTarget, clientX, clientY }) {
+        point({ currentTarget, clientX, clientY, detail }) {
             const { left, top, width, height } = currentTarget.getBoundingClientRect()
 
-            this.move((clientX - left) / width, (clientY - top) / height)
+            // A click sent with no pointer, by assistive technology, has no position: 0, 0 would be the corner.
+            detail && this.move((clientX - left) / width, (clientY - top) / height)
             this.$nextTick(() => this.$refs.marker.focus({ preventScroll: true }))
         },
 
@@ -311,15 +312,22 @@ document.addEventListener('alpine:init', () => {
         },
 
         type(axis, input) {
+            const typed = input.value
+
             // An emptied input, or one the browser cannot read, returns to the value it had.
-            if (input.value !== '') {
-                const { x, y } = { ...this.state, [axis]: Number(input.value) / 100 }
+            if (typed !== '') {
+                const { x, y } = { ...this.state, [axis]: Number(typed) / 100 }
 
                 this.move(x, y)
             }
 
             // Also when the value stays the same, where Alpine redraws nothing.
             input.value = this.percent(axis)
+
+            // Said when it is not what was typed, as past an edge.
+            if (typed === '' || Number(typed) !== this.percent(axis)) {
+                this.message = this.position
+            }
         },
 
         centre() {

@@ -376,6 +376,7 @@ return [
             'x' => 'Depuis la gauche, en %',
             'y' => 'Depuis le haut, en %',
             'reset' => 'Revenir au centre',
+            // Filled in the browser, with `:x` and `:y` (`kami.js`).
             'messages' => [
                 'position' => ':x % depuis la gauche, :y % depuis le haut',
                 'centre' => 'Centre',
