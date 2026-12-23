@@ -305,17 +305,17 @@ An SVG is never rasterised: its `<picture>` holds a plain `<img>` of [its own fi
 
 A gallery of hundreds of pictures stays on one page: Kami never pages it, and each picture loads as the visitor reaches it. Such a page has a budget of its own, for 718 pictures: 15 queries, 90 KB of HTML gzip, 30 ms from the [page cache](page-cache.md) and 1 s uncached on shared hosting; a server with OPcache has margin. Every other page keeps to 30 KB and 200 ms.
 
-The gallery's markup, and a lightbox, are your site's:
+The gallery's markup, and a lightbox, are your site's. For a Field declared `Media::make('photos')->multiple()->images()`, which refuses documents:
 
 ```blade
 <ul>
     @foreach ($entry->photos as $photo)
-        <li><a href="{{ $photo->url('original') }}"><x-kami::image :media="$photo" preset="thumbnail" /></a></li>
+        <li><a href="{{ $photo->url() }}"><x-kami::image :media="$photo" preset="thumbnail" /></a></li>
     @endforeach
 </ul>
 ```
 
-A linked picture's alt text names its link: one that is decorative or missing its alt text needs an `aria-label` on the `<a>`.
+`url()` without a preset gives a photo's `original` Conversion, the whole picture, and an SVG's own file; with one, it throws on an SVG. A linked picture's alt text names its link: one that is decorative or missing its alt text needs an `aria-label` on the `<a>`.
 
 A multiple [Media Field](content-types.md#media) loads its items in the same number of queries whether it holds 3 or 718. The weight is yours to choose. Measured on 718 linked pictures, in KB gzip, each with a phrase of alt text such as "The bride and groom dance in the garden":
 

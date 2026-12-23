@@ -25,11 +25,12 @@ it('shows a gallery of linked pictures, loaded as they are reached, at axe\'s st
     Storage::fake('public');
     $save = resolve(SaveMedia::class);
     $photo = fixture('media/Holiday Photo.JPG');
-    // Described, decorative, and missing its alt text: each link keeps a name. A document shows nothing.
+    // Described, decorative, and missing its alt text: each link keeps a name. An SVG links its own file, a document shows nothing.
     $gallery = [
         ...array_map(fn (int $number): string => $save->handle($photo, ['alt' => "Photo {$number}"], locale: 'fr')->id, range(1, 30)),
         $save->handle($photo, ['decorative' => true])->id,
         $save->handle($photo)->id,
+        $save->handle(fixture('media/logo.svg'), ['alt' => 'Kami'], locale: 'fr')->id,
         $save->handle(fixture('media/brochure.pdf'))->id,
     ];
     resolve(SaveEntry::class)->handle(Project::class, ['title' => 'Refonte', 'status' => 'published', 'gallery' => $gallery], locale: 'fr');
@@ -37,7 +38,7 @@ it('shows a gallery of linked pictures, loaded as they are reached, at axe\'s st
     $page = visit('/project/refonte');
     // Media are linked at the Site's address: the test server's, for the pictures to load.
     config(['kami.sites.default.url' => $page->script('location.origin')]);
-    $page = $page->navigate('/project/refonte')->assertCount('.gallery a picture img[loading="lazy"][width][height]', 32);
+    $page = $page->navigate('/project/refonte')->assertCount('.gallery a picture img[loading="lazy"][width][height]', 33);
     assertBecomes($page, "document.querySelector('.gallery img').naturalWidth > 0", true);
 
     assertAxeClean($page)->assertNoJavaScriptErrors();

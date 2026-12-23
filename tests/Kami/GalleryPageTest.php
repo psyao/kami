@@ -22,10 +22,10 @@ beforeEach(function (): void {
     // Every format offered, whatever this host encodes: the heaviest page.
     Cache::put('kami-media:formats:' . PHP_SAPI, ['avif' => 'gd', 'webp' => 'gd']);
     (new Dataset)->fillMedia(718);
-    // Alt texts of seven random words, close to the heaviest a gallery's can be: a sentence repeats more.
+    // Alt texts of seven random words, which compress less than a gallery's own sentences.
     fake()->seed(730);
     DB::table('kami_media_translations')->pluck('id')->each(fn (string $id) => DB::table('kami_media_translations')->where('id', $id)->update(['alt' => fake()->sentence(7, false)]));
-    // One in two off centre, whose URLs say so.
+    // The second half off centre, whose URLs say so.
     DB::table('kami_media')->where('size', '>', 2_000_359)->update(['focal_x' => 0.3, 'focal_y' => 0.4]);
 });
 
@@ -66,15 +66,17 @@ it('shows 718 pictures on one page in the queries of a small gallery, within 90 
         // Four widths in each of the three formats, and the `src`.
         ->and(substr_count($html, '/card-'))->toBe(718 * 13)
         ->and($queries)->toBe($smallQueries)->toBe(12)
-        ->and(strlen((string) gzencode($html)))->toBeLessThanOrEqual(90 * 1024);
+        ->and(strlen((string) gzencode($html)))->toBeLessThanOrEqual(90_000);
 });
 
-it('serves the page of 718 pictures from the page cache, with no query', function (): void {
+it('renders the page of 718 pictures once, then serves it from the page cache with no query', function (): void {
     $uri = gallery(718);
-    [$rendered] = answered($uri);
+    // After a write, so one query more than above: the next visibility change.
+    [$rendered, $renderQueries] = answered($uri);
     [$cached, $queries] = answered($uri);
 
     expect(substr_count((string) $rendered->getContent(), '<picture class="kami-image">'))->toBe(718)
+        ->and($renderQueries)->toBe(13)
         ->and($queries)->toBe(0)
         ->and($cached->headers->get('ETag'))->not->toBeNull()
         ->and($cached->getContent())->toBe($rendered->getContent());
