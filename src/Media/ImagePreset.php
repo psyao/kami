@@ -7,7 +7,7 @@ namespace Psyao\Kami\Media;
 /**
  * A named way of showing images, listed in `config/kami.php` under `media.presets` (ADR 0017).
  *
- * Its Conversions are generated at these widths only, cropped to its ratio around the image's Focal point when it has one, never upscaled.
+ * Its Conversions are generated at these widths only, never upscaled. A preset with a ratio crops them to it, around the image's Focal point.
  */
 final class ImagePreset
 {

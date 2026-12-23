@@ -124,14 +124,10 @@ final readonly class Conversion
     /** Changes with the original and with what shapes its pixels, so a cached Conversion is never stale; a width or format is in the URL already. */
     public function version(): string
     {
-        if ($this->preset->ratio === null) {
-            return self::versionOf($this->media, '');
-        }
+        // A crop off centre only, so every other URL stays what it was before the Focal point.
+        $focal = $this->preset->ratio === null || $this->media->focal_x === null ? '' : sprintf('@%.3F,%.3F', $this->media->focal_x, $this->media->focal_y);
 
-        $shape = implode(':', $this->preset->ratio);
-
-        // Off centre only, so every other URL stays what it was before the Focal point.
-        return self::versionOf($this->media, $this->media->focal_x === null ? $shape : sprintf('%s@%.3F,%.3F', $shape, $this->media->focal_x, $this->media->focal_y));
+        return self::versionOf($this->media, implode(':', $this->preset->ratio ?? []) . $focal);
     }
 
     /** A document's or an SVG's own file, served unchanged under its slugged name: `media/{id}/{v}/{name}.{ext}`. */
@@ -279,7 +275,10 @@ final readonly class Conversion
         $disk->move($temporary, $path);
     }
 
-    /** Where a crop starts along one side, its middle as close to the Focal point as the edges allow. */
+    /**
+     * Where a crop starts along one side, its middle as close to the Focal point as the edges allow. Half a pixel rounds down, as the
+     * crops made around the centre before the Focal point did: they keep their URLs, so their pixels must not move.
+     */
     private function offset(int $side, int $cropped, ?float $focal): int
     {
         return (int) max(0, min($side - $cropped, round(($focal ?? 0.5) * $side - $cropped / 2, 0, RoundingMode::HalfTowardsZero)));

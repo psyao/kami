@@ -298,7 +298,7 @@ An SVG is never rasterised: its `<picture>` holds a plain `<img>` of [its own fi
 Visitors never receive an original. They receive Conversions: an image re-encoded at one width, in one format, through an Image Preset. A Conversion is generated on the first request for it, written to `kami.media.public_disk` under `media/`, and served as a static file from then on ([ADR 0017](../adr/0017-conversions-generated-on-first-request.md)). `kami:install` links `public/media` to that directory, so Apache serves every later request without PHP ([Hosting](hosting.md#conversions)). Every Conversion is:
 
 - **oriented** as the camera's EXIF says, then stripped of all metadata: no EXIF, no GPS, no camera;
-- **cropped** to the preset's ratio around the [Focal point](#focal-point), the centre by default, when it has one;
+- **cropped**, when the preset has a ratio, to that ratio around the image's [Focal point](#focal-point), the centre by default;
 - **never upscaled**: a width above the original's gives the original's;
 - **in one [format](#formats)**: AVIF, WebP or the fallback format.
 

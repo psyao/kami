@@ -43,7 +43,7 @@ function focalPoint(Media $media, ?array $focal): Media
     return resolve(SaveMedia::class)->handle(null, ['focal' => $focal], $media);
 }
 
-/** @return list<string> The dominant colour at the start and at the end of a served `square`, along the axis cropped. */
+/** @return list<string> The colour of the band at the start and at the end of a served `square`, along the axis cropped. */
 function squareEnds(Media $media): array
 {
     $served = test()->get($media->url('square'))->assertOk()->baseResponse->getFile()->getPathname();
@@ -53,7 +53,13 @@ function squareEnds(Media $media): array
     return array_map(function (array $at) use ($image): string {
         $rgb = imagecolorsforindex($image, imagecolorat($image, ...$at));
 
-        return (string) array_search(max($rgb['red'], $rgb['green'], $rgb['blue']), $rgb, true);
+        // Exactly a band's: a crop past an edge would show padding.
+        return match (array_slice(array_values($rgb), 0, 3)) {
+            [255, 0, 0] => 'red',
+            [0, 255, 0] => 'green',
+            [0, 0, 255] => 'blue',
+            default => 'no band',
+        };
     }, $media->width > $media->height ? [[1, 1], [$last - 1, 1]] : [[1, 1], [1, $last - 1]]);
 }
 
@@ -124,10 +130,13 @@ it('gives every cropped Conversion a new URL when the Focal point changes, on ei
     $media = resolve(SaveMedia::class)->handle(fixture('media/rotated-gps.jpg'));
     $centre = urlVersions($media);
     $top = urlVersions(focalPoint($media, ['x' => 0.5, 'y' => 0.1]));
+    // Each differs from another by one axis alone.
+    $bottom = urlVersions(focalPoint($media, ['x' => 0.5, 'y' => 0.9]));
     $left = urlVersions(focalPoint($media, ['x' => 0.1, 'y' => 0.5]));
+    $right = urlVersions(focalPoint($media, ['x' => 0.9, 'y' => 0.5]));
 
     foreach (['card', 'admin-thumb', 'kami-social'] as $cropped) {
-        expect(array_unique([$centre[$cropped], $top[$cropped], $left[$cropped]]))->toHaveCount(3);
+        expect(array_unique(array_column([$centre, $top, $bottom, $left, $right], $cropped)))->toHaveCount(5);
     }
 
     foreach (['original', 'kami-block'] as $whole) {
@@ -216,6 +225,13 @@ it('refuses a Focal point on a file never cropped, on its creation, its update a
 
     expect(Media::query()->whereNotNull('focal_x')->exists())->toBeFalse();
 })->with(['document' => 'brochure.pdf', 'SVG' => 'logo.svg']);
+
+it('refuses a replacement of another family on its file, a Focal point given with it or not', function (): void {
+    $photo = resolve(SaveMedia::class)->handle(bands(90, 30));
+
+    expect(fn (): Media => resolve(SaveMedia::class)->handle(fixture('media/brochure.pdf'), ['focal' => ['x' => 0.1, 'y' => 0.2]], $photo))
+        ->toThrow(ValidationException::class, __('kami::admin.media.refused.family.image'));
+});
 
 it('refuses a Focal point that is not two coordinates between 0 and 1', function (mixed $focal, array $keys): void {
     $media = resolve(SaveMedia::class)->handle(bands(90, 30));

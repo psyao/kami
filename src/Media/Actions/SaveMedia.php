@@ -88,21 +88,25 @@ final class SaveMedia
         }
 
         $new = $file === null ? null : $this->newMedia($site, $file);
-        $shown = $new ?? $media ?? throw new InvalidArgumentException('A new Media item needs a file.');
+        $target = $new ?? $media ?? throw new InvalidArgumentException('A new Media item needs a file.');
 
-        // Before the replacement fills the caller's model.
-        if (isset($values['focal']) && ! Conversion::isConvertible($shown)) {
+        // Refused before the replacement fills the caller's model.
+        if ($media instanceof Media && $target->family !== $media->family) {
+            throw $this->refused("family.{$media->family}");
+        }
+
+        if (isset($values['focal']) && ! Conversion::isConvertible($target)) {
             throw ValidationException::withMessages(['focal' => __('kami::admin.media.refused.not_cropped')]);
         }
 
         // Another picture, whose subject is elsewhere; at the same dimensions, a retouched one keeps its Focal point.
-        if ($media instanceof Media && $new instanceof Media && ([$new->width, $new->height] !== [$media->width, $media->height] || ! Conversion::isConvertible($new))) {
+        if ($media instanceof Media && $new instanceof Media && Conversion::isConvertible($media) && ([$new->width, $new->height] !== [$media->width, $media->height] || ! Conversion::isConvertible($new))) {
             $values += ['focal' => null];
         }
 
         // The file a replacement leaves behind; none when the new one holds the same bytes.
         $former = $media instanceof Media && $new instanceof Media ? $this->replace($media, $new) : null;
-        $media ??= $shown;
+        $media ??= $target;
         $created = ! $media->exists;
         /** @var array{x: numeric, y: numeric}|null $point As validated above. */
         $point = $values['focal'] ?? null;
@@ -165,15 +169,9 @@ final class SaveMedia
      * Fills the Media item with what Kami reads from its new file, under a path of its own so the former file stays until commit.
      *
      * @return string|null The former file's path; null when the new file holds the same bytes, which changes nothing.
-     *
-     * @throws ValidationException When the new file is of another family.
      */
     private function replace(Media $media, Media $new): ?string
     {
-        if ($new->family !== $media->family) {
-            throw $this->refused("family.{$media->family}");
-        }
-
         if ($new->checksum === $media->checksum) {
             return null;
         }
