@@ -55,7 +55,7 @@ The advisory is about reading: a crafted ODS or XLSX file exhausts the memory of
 composer config --json --merge policy.advisories.ignore-id '{"PKSA-fzw3-cjhk-3239": "No spreadsheet is read here: psyao/kami#747"}'
 ```
 
-`composer audit` keeps listing it, as ignored, and every other advisory still blocks. A site that opens spreadsheets from people it does not trust stops doing so before it ignores this. The starter kit carries the line: remove it if your site reads such files. Remove it too once Filament accepts a fixed version, which `UPGRADING.md` will say:
+`composer audit` keeps listing it, as ignored, and every other advisory still blocks. When a newer Composer wrote the lock file, Composer 2.10 on the host may warn on `composer install` that it is not up to date with `composer.json`: the versions installed are still the lock's. A site that opens spreadsheets from people it does not trust stops doing so before it ignores this. The starter kit carries the line: remove it if your site reads such files. Remove it too once Filament accepts a fixed version, which `UPGRADING.md` will say:
 
 ```bash
 composer config --unset policy.advisories.ignore-id.PKSA-fzw3-cjhk-3239
