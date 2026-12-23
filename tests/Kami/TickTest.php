@@ -283,3 +283,15 @@ it('takes no job when its tasks left less than a second', function (): void {
     expect(Tick::run('cli', 2))->toBe('OK')
         ->and(DB::table('jobs')->count())->toBe(1);
 });
+
+// The limit is the process's own and cannot be raised again, so one test holds both cases, the command line's first.
+it('forbids a core file to the process of a web Tick, and leaves the command line\'s limit alone', function (): void {
+    $limit = fn (): int | string => posix_getrlimit()['hard core'];
+    $before = $limit();
+
+    Tick::run('cli', 2);
+    expect($limit())->toBe($before);
+
+    Tick::run('web', 2);
+    expect($limit())->toBe(0);
+})->skip(! function_exists('posix_setrlimit'), 'posix is not loaded.');
