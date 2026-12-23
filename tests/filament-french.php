@@ -41,9 +41,9 @@ function missingFrenchLines(string $filament): array
     return $missing;
 }
 
-// `composer test:french`. Another directory can be given, such as a copy of `vendor/filament`.
+// `composer test:french`
 if (realpath($_SERVER['argv'][0] ?? '') === __FILE__) {
-    $missing = missingFrenchLines($_SERVER['argv'][1] ?? dirname(__DIR__) . '/vendor/filament');
+    $missing = missingFrenchLines(dirname(__DIR__) . '/vendor/filament');
 
     foreach ($missing as $line) {
         echo getenv('GITHUB_ACTIONS') === 'true' ? '::error::' : '', $line, "\n";

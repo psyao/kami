@@ -81,7 +81,7 @@ Larastan registers Kami's provider itself (`tests/larastan-bootstrap.php`, a `bo
 | Job | Database | Checks |
 | --- | --- | --- |
 | Lowest | MariaDB 10.11 | The [Dependency floors](#dependency-updates), then the `Kami` suite at the PHP floor with the lowest dependencies, under `tests/infomaniak.ini` (Infomaniak's web `disable_functions` and limits), serial |
-| Static | SQLite | Pint, Larastan, Rector, gitleaks on the whole history, `composer audit`, zizmor on the workflows, the [licences](#licences) of runtime dependencies, the [archive's contents](#distribution-archive), the [reference and breaking-change gate](#public-surface); nightly only, [Filament's French](#filaments-french) |
+| Static | SQLite | Pint, Larastan, Rector, gitleaks on the whole history, `composer audit`, zizmor on the workflows, the [licences](#licences) of runtime dependencies, the [archive's contents](#distribution-archive), the [reference and breaking-change gate](#public-surface); not on a pull request, [Filament's French](#filaments-french) |
 | Coverage | SQLite | `Kami` suite in parallel with coverage of at least 90 % of the core, then the `Install` suite, serial |
 | PostgreSQL 15 | PostgreSQL | `Kami` suite |
 | MySQL 8.4 | MySQL | `Kami` suite |
@@ -101,14 +101,14 @@ composer test:french
 It names each French file with the keys it lacks, and says when the file itself is missing:
 
 ```
-tables/resources/lang/fr/table.php: actions.reorder.label, summary.heading
+tables/resources/lang/fr/table.php: column_manager.actions.reorder.label, summary.heading
 ```
 
 When it is red, open a `needs-triage` issue with those lines. The fix belongs in Filament, and the run turns green with the release that brings it. Kami ships a French line of its own only when its admin shows the English one, and drops it once Filament has it. "No English translation group" means Filament has moved its files: update the script's path. The check reads keys, not wording: a French file holding an English text passes.
 
 ### Dependency updates
 
-Kami ships no `composer.lock`: every run resolves afresh, the newest versions on pull requests and nightly on `main`, the lowest under the Lowest job ([ADR 0041](adr/0041-dependencies-move-for-a-reason-bots-only-outside-composer.md)). A nightly run turned red by a new upstream release is fixed by hand in a `fix:` pull request.
+Kami ships no `composer.lock`: every run resolves afresh, the newest versions on pull requests and nightly on `main`, the lowest under the Lowest job ([ADR 0041](adr/0041-dependencies-move-for-a-reason-bots-only-outside-composer.md)). A nightly run turned red by a new upstream release is fixed by hand in a `fix:` pull request, [Filament's French](#filaments-french) excepted.
 
 `composer.json`'s runtime constraints are Dependency floors, and one moves for a reason only: an advisory on every version below the new floor, an API or fix Kami needs, or a floor that no longer resolves. Its commit and `docs/architecture.md` § Supported platforms name the reason. Composer skips a version under an advisory, so `tests/floors.php`, run by the Lowest job and `composer test:lowest`, fails when a requirement resolves above its floor:
 

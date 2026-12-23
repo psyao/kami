@@ -36,7 +36,7 @@ it('titles every Kami Resource as its label is translated, without title-casing 
     ['fr', ListMedia::class, 'Médias'],
     ['en', ListEntries::class, 'Blog posts'],
     ['fr', ListEntries::class, 'Billets du blog'],
-    // Filament puts the singular mid-sentence: the site writes it in lower case, as the Workbench does (#588).
+    // Filament puts the singular mid-sentence: the site writes it in lower case, as the Workbench does (#588). English only:
+    // the French sentence is Filament's, and a line missing upstream blocks no push (#706).
     ['en', CreateEntry::class, 'Create article'],
-    ['fr', CreateEntry::class, 'Créer article'],
 ]);
