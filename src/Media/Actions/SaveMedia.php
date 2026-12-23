@@ -9,6 +9,7 @@ use DOMElement;
 use finfo;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Image\Driver;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\File;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
@@ -24,6 +25,7 @@ use LogicException;
 use Psyao\Kami\Media\Events\MediaSaved;
 use Psyao\Kami\Media\Internal\Conversion;
 use Psyao\Kami\Media\Internal\FolderTree;
+use Psyao\Kami\Media\Internal\LockedMedia;
 use Psyao\Kami\Media\Internal\MediaTranslation;
 use Psyao\Kami\Media\Media;
 use Psyao\Kami\Sites\Internal\Site;
@@ -43,6 +45,9 @@ final class SaveMedia
 
     /** The attributes shared by every Locale. */
     private const array SHARED = ['credit', 'decorative'];
+
+    /** What a replacement takes from its new file: all Kami reads from it, but its family, which stays. */
+    private const array READ_FROM_FILE = ['name', 'mime', 'size', 'width', 'height', 'checksum', 'file'];
 
     /** What `fileinfo` reports for an SVG that does not open with `<svg` or an XML declaration. */
     private const array SVG_AS_TEXT = ['text/plain', 'text/xml', 'application/xml'];
@@ -88,49 +93,59 @@ final class SaveMedia
         }
 
         $new = $file === null ? null : $this->newMedia($site, $file);
-        $target = $new ?? $media ?? throw new InvalidArgumentException('A new Media item needs a file.');
 
-        // Refused before the replacement fills the caller's model.
-        if ($media instanceof Media && $target->family !== $media->family) {
+        if (! $new instanceof Media && ! $media instanceof Media) {
+            throw new InvalidArgumentException('A new Media item needs a file.');
+        }
+
+        if ($media instanceof Media && $new instanceof Media && $new->family !== $media->family) {
             throw $this->refused("family.{$media->family}");
         }
 
-        if (isset($values['focal']) && ! Conversion::isConvertible($target)) {
-            throw ValidationException::withMessages(['focal' => __('kami::admin.media.refused.not_cropped')]);
-        }
+        $created = ! $media instanceof Media;
 
-        // Another picture, whose subject is elsewhere; at the same dimensions, a retouched one keeps its Focal point.
-        if ($media instanceof Media && $new instanceof Media && Conversion::isConvertible($media) && ([$new->width, $new->height] !== [$media->width, $media->height] || ! Conversion::isConvertible($new))) {
-            $values += ['focal' => null];
-        }
+        $stored = DB::transaction(function () use ($locale, $values, $media, $new, $file, $created): Media {
+            // As stored now, never as the caller read it: another save may have replaced the file since, and its original would be left on the disk.
+            $stored = $media instanceof Media ? LockedMedia::find($media->id) ?? throw new ModelNotFoundException()->setModel(Media::class, $media->id) : $new;
+            // The file a replacement leaves behind; none when the new one holds the same bytes.
+            $former = null;
 
-        // The file a replacement leaves behind; none when the new one holds the same bytes.
-        $former = $media instanceof Media && $new instanceof Media ? $this->replace($media, $new) : null;
-        $media ??= $target;
-        $created = ! $media->exists;
-        /** @var array{x: numeric, y: numeric}|null $point As validated above. */
-        $point = $values['focal'] ?? null;
-        $focal = array_key_exists('focal', $values) ? $this->focalColumns($point) : [];
+            if (isset($values['focal']) && ! Conversion::isConvertible($new ?? $stored)) {
+                throw ValidationException::withMessages(['focal' => __('kami::admin.media.refused.not_cropped')]);
+            }
 
-        $id = DB::transaction(function () use ($locale, $values, $focal, $media, $file, $created, $former): string {
+            if (! $created && $new instanceof Media && $new->checksum !== $stored->checksum) {
+                // Another picture, whose subject is elsewhere; at the same dimensions, a retouched one keeps its Focal point.
+                if (Conversion::isConvertible($stored) && ([$new->width, $new->height] !== [$stored->width, $stored->height] || ! Conversion::isConvertible($new))) {
+                    $values += ['focal' => null];
+                }
+
+                $former = $stored->file;
+                // `file` is a path never used before, so neither the write nor a rollback's cleanup can touch the current one.
+                foreach (self::READ_FROM_FILE as $attribute) {
+                    $stored->setAttribute($attribute, $new->getAttribute($attribute));
+                }
+            }
+
             foreach (Arr::only($values, self::SHARED) as $attribute => $value) {
-                $media->setAttribute($attribute, $value);
+                $stored->setAttribute($attribute, $value);
             }
 
             if (array_key_exists('folder', $values)) {
-                $media->setAttribute('folder_id', $values['folder']);
+                $stored->setAttribute('folder_id', $values['folder']);
             }
 
-            $media->forceFill($focal)->save();
-
-            // Eloquent skips a value the caller's copy already holds, though the row may hold another: a crop would then keep the former point.
-            if ($focal !== [] && ! $created) {
-                Media::query()->whereKey($media->id)->toBase()->update($focal);
+            if (array_key_exists('focal', $values)) {
+                /** @var array{x: numeric, y: numeric}|null $point As validated above. */
+                $point = $values['focal'];
+                $stored->forceFill($this->focalColumns($point));
             }
+
+            $stored->save();
 
             $translated = Arr::only($values, MediaTranslation::ATTRIBUTES);
             if ($translated !== []) {
-                $translation = MediaTranslation::query()->firstOrNew(['media_id' => $media->id, 'locale' => $locale]);
+                $translation = MediaTranslation::query()->firstOrNew(['media_id' => $stored->id, 'locale' => $locale]);
                 foreach ($translated as $attribute => $value) {
                     $translation->setAttribute($attribute, $value);
                 }
@@ -138,57 +153,34 @@ final class SaveMedia
                 $translation->save();
             }
 
-            // Last, so a row that fails to save leaves no file; and gone again if any transaction around this one rolls back (ADR 0026).
-            if (($created || $former !== null) && $file !== null) {
+            // Last, so a row that fails to save leaves no file; and gone again if any transaction around this one rolls back (ADR 0026), a file cut short included.
+            if ($created || $former !== null) {
                 $disk = Storage::disk(Config::string('kami.media.originals_disk'));
-                $disk->putFileAs(dirname($media->file), is_string($file) ? new File($file) : $file, basename($media->file))
-                    ?: throw new RuntimeException("The original of Media [{$media->id}] could not be written.");
-                DB::afterRollBack(fn (): bool => $disk->delete($media->file));
+                DB::afterRollBack(fn (): bool => $disk->delete($stored->file));
+                $disk->putFileAs(dirname($stored->file), is_string($file) ? new File($file) : $file, basename($stored->file))
+                    ?: throw new RuntimeException("The original of Media [{$stored->id}] could not be written.");
             }
 
             // Once committed, so a rollback keeps what the row still points to. The former Conversions go at once, not at the next
             // prune: Apache would serve the former picture at its former URLs until then (Privacy over Simplicity, ADR 0017).
             if ($former !== null) {
-                DB::afterCommit(function () use ($media, $former): void {
+                DB::afterCommit(function () use ($stored, $former): void {
                     Storage::disk(Config::string('kami.media.originals_disk'))->delete($former);
-                    Conversion::forget($media);
+                    Conversion::forget($stored);
                 });
             }
 
-            return $media->id;
+            return $stored;
         });
 
-        $saved = Media::query()->findOrFail($id);
+        // The caller's own model takes the change once saved, so a refusal leaves it as it was.
+        $media?->setRawAttributes($stored->getAttributes(), true);
+
+        $saved = Media::query()->findOrFail($stored->id);
         // After commit, so a listener never sees a write rolled back; a caller's own transaction defers it to its commit (ADR 0029).
         event(new MediaSaved($saved, $locale, $created, $actor));
 
         return $saved;
-    }
-
-    /**
-     * Fills the Media item with what Kami reads from its new file, under a path of its own so the former file stays until commit.
-     *
-     * @return string|null The former file's path; null when the new file holds the same bytes, which changes nothing.
-     */
-    private function replace(Media $media, Media $new): ?string
-    {
-        if ($new->checksum === $media->checksum) {
-            return null;
-        }
-
-        $former = $media->file;
-        $media->forceFill([
-            'name' => $new->name,
-            'mime' => $new->mime,
-            'size' => $new->size,
-            'width' => $new->width,
-            'height' => $new->height,
-            'checksum' => $new->checksum,
-            // A path never used before, so neither the write nor a rollback's cleanup can touch the current file.
-            'file' => $new->file,
-        ]);
-
-        return $former;
     }
 
     /**

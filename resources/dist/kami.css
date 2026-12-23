@@ -17,6 +17,12 @@
     mask-size: 1rem;
 }
 
+/* Why an upload is refused, which FilePond draws half transparent: a contrast of 2.3 to 1 on its red, where WCAG 2.2 AA asks 4.5 (SC 1.4.3).
+   ponytail: patches FilePond's own opacity, with `tests/Browser/MediaLibraryTest.php` as its alarm; it goes once Filament draws it opaque, as it does the file's size (#339). */
+.fi-fo-file-upload .filepond--item[data-filepond-item-state*="invalid"] .filepond--file-status-sub {
+    opacity: 1;
+}
+
 /* A reorderable table's move buttons, which Filament hides in `fi-sr-only` (filamentphp/filament#20713), shown in reorder mode beside the drag handle:
    a keyboard user sees what Tab reaches (WCAG 2.4.7), and a pointer has an alternative to dragging (WCAG 2.5.7). `kami.js` puts them in the Tab order (WCAG 2.1.1).
    ponytail: tied to Filament's reorder markup, with `tests/Browser/EntryListTest.php` as its alarm; it goes once Filament shows and reaches them itself (#580). */

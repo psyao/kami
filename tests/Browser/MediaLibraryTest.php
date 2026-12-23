@@ -45,7 +45,7 @@ beforeEach(function () {
 });
 
 /**
- * Drops these SVG files on the upload field, as an editor dragging them from their desktop does: one `drop` holding every file.
+ * Drops these files, SVGs unless named otherwise, on the upload field, as an editor dragging them from their desktop does: one `drop` holding every file.
  *
  * ponytail: text files only, V1 at the latest: pest-plugin-browser's server garbles a binary multipart body (a JPEG reaches
  * Livewire as `application/octet-stream`); the `Kami` suite uploads photos and PDFs. Binary fixtures once the plugin keeps bytes.
@@ -54,7 +54,10 @@ beforeEach(function () {
  */
 function dropFiles(array $files): string
 {
-    $list = implode(',', array_map(fn (string $name, string $content): string => sprintf('new File([%s], %s, { type: "image/svg+xml" })', json_encode($content), json_encode($name)), array_keys($files), $files));
+    $list = implode(',', array_map(fn (string $name, string $content): string => sprintf('new File([%s], %s, { type: %s })', json_encode($content), json_encode($name), json_encode(match (pathinfo($name, PATHINFO_EXTENSION)) {
+        'pdf' => 'application/pdf',
+        default => 'image/svg+xml',
+    })), array_keys($files), $files));
 
     return <<<JS
         const transfer = new DataTransfer();
@@ -96,6 +99,53 @@ it('takes several files dragged onto the library at once', function () {
         assertAxeClean($page
             ->click('internal:role=button[name="Upload"s]')
             ->assertPresent('.filepond--drop-label'), admin: true)
+            ->assertNoJavaScriptErrors();
+    }
+});
+
+it('previews an SVG no taller than a raster in the upload modal', function () {
+    $page = signIn()->navigate('/admin/media')
+        ->click('internal:role=button[name="Upload"s]')
+        ->assertPresent('.filepond--drop-label');
+
+    // A small raster, drawn here as no binary file goes through `dropFiles()`, beside an SVG with no size of its own.
+    $page->script(<<<'JS'
+        async () => {
+            const canvas = Object.assign(document.createElement('canvas'), { width: 60, height: 40 });
+            canvas.getContext('2d').fillRect(0, 0, 60, 40);
+            const raster = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+            const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24"/></svg>';
+            const pond = document.querySelector('.fi-fo-file-upload');
+            const transfer = new DataTransfer();
+            transfer.items.add(new File([raster], 'Photo.png', { type: 'image/png' }));
+            transfer.items.add(new File([svg], 'Logo.svg', { type: 'image/svg+xml' }));
+            const target = pond.querySelector('.filepond--drop-label');
+            const area = target.getBoundingClientRect();
+            const at = { view: window, clientX: area.x + area.width / 2, clientY: area.y + area.height / 2 };
+            for (const type of ['dragenter', 'dragover', 'drop']) {
+                target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: transfer, ...at }));
+            }
+        }
+        JS);
+    assertBecomes($page, "JSON.stringify([...document.querySelectorAll('.filepond--image-preview-wrapper')].map((preview) => Math.round(preview.getBoundingClientRect().height)))", '[96,96]');
+
+    assertAxeClean(idle($page), admin: true)->assertNoJavaScriptErrors();
+});
+
+it('refuses another type in a sentence, before any upload, in Replace file and in a picker', function () {
+    $media = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'));
+    $entry = resolve(SaveEntry::class)->handle(Project::class, ['title' => 'Kami']);
+    $page = signIn();
+
+    foreach ([
+        ["/admin/media/{$media->id}/edit", 'Replace file', 'Only another image can replace this one.'],
+        ["/admin/projects/{$entry->id}/edit", 'Upload a file for Cover image', 'This field takes images only.'],
+    ] as [$url, $button, $sentence]) {
+        $page->navigate($url)
+            ->click("internal:role=button[name=\"{$button}\"s]")
+            ->assertPresent('.filepond--drop-label')
+            ->script(dropFiles(['Brochure.pdf' => '%PDF-1.4']));
+        assertAxeClean(idle($page->assertSeeIn('.filepond--file-status', $sentence)->assertDontSee('Expects')), admin: true)
             ->assertNoJavaScriptErrors();
     }
 });

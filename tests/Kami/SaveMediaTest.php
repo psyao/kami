@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Auth\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -9,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Psyao\Kami\Media\Actions\DeleteMedia;
 use Psyao\Kami\Media\Actions\SaveMedia;
 use Psyao\Kami\Media\Events\MediaSaved;
 use Psyao\Kami\Media\Media;
@@ -288,6 +290,35 @@ it('changes nothing when the new file holds the same bytes', function (): void {
     expect($same)->name->toBe('holiday-photo')->file->toBe($media->file)
         ->and(Storage::disk('local')->allFiles())->toBe([$media->file])
         ->and(Storage::disk('public')->allFiles())->toHaveCount(1);
+});
+
+it('deletes the original another replacement wrote since the Media item was read, leaving only the row\'s', function (): void {
+    $stale = saveMedia(fixture('media/Holiday Photo.JPG'));
+    $other = saveMedia(fixture('media/rotated-gps.jpg'), media: Media::query()->findOrFail($stale->id));
+
+    $replaced = saveMedia(fixture('media/pixel.png'), media: $stale);
+
+    expect($replaced->file)->not->toBe($other->file)
+        ->and($stale->file)->toBe($replaced->file)
+        ->and(Storage::disk('local')->allFiles())->toBe([$replaced->file]);
+});
+
+it('puts back the bytes a stale Media item holds, when another replacement changed them since', function (): void {
+    $stale = saveMedia(fixture('media/Holiday Photo.JPG'));
+    saveMedia(fixture('media/rotated-gps.jpg'), media: Media::query()->findOrFail($stale->id));
+
+    $replaced = saveMedia(fixture('media/Holiday Photo.JPG'), media: $stale);
+
+    expect($replaced)->name->toBe('holiday-photo')->checksum->toBe(hash_file('sha256', fixture('media/Holiday Photo.JPG')))
+        ->and(Storage::disk('local')->allFiles())->toBe([$replaced->file]);
+});
+
+it('writes no original for a Media item deleted since it was read', function (): void {
+    $stale = saveMedia(fixture('media/Holiday Photo.JPG'));
+    resolve(DeleteMedia::class)->handle(Media::query()->findOrFail($stale->id));
+
+    expect(fn (): Media => saveMedia(fixture('media/pixel.png'), media: $stale))->toThrow(ModelNotFoundException::class)
+        ->and(Storage::disk('local')->allFiles())->toBe([]);
 });
 
 it('trims alt text and caption, storing a blank one as none', function (): void {

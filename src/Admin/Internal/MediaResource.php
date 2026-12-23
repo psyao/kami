@@ -278,15 +278,10 @@ final class MediaResource extends FilamentResource
                 ->orderBy('name')->orderBy('id')->limit(50)->get()))
             ->getOptionLabelUsing(fn (string $value): ?string => self::options(Media::query()->whereKey($value)->get(), timed: true)[$value] ?? null)
             ->createOptionForm([
-                FileUpload::make('file')
+                self::fileInput('file', $field->acceptsImagesOnly() ? (string) __('kami::admin.media.refused.not_image') : null)
                     ->label(__('kami::admin.media.picker.file'))
-                    ->helperText(__('kami::admin.media.picker.limit', ['size' => Number::fileSize(self::uploadLimit(), 1)]))
-                    ->maxSize(intdiv(self::uploadLimit(), 1024))
-                    ->when($field->acceptsImagesOnly(), fn (FileUpload $upload): FileUpload => $upload->image())
                     // Laravel's `image` rule refuses an SVG, as it is not given `allow_svg`.
-                    ->when($social, fn (FileUpload $upload): FileUpload => $upload->rule('image'))
-                    ->storeFiles(false)
-                    ->required(),
+                    ->when($social, fn (FileUpload $upload): FileUpload => $upload->rule('image')),
             ])
             // Named after the picker's own label, a type's or a Block's, as a form may hold several pickers (WCAG 2.4.6).
             ->createOptionAction(fn (Action $action, SelectInput $component): Action => $action->authorize(fn (): bool => self::canCreate())
@@ -318,21 +313,36 @@ final class MediaResource extends FilamentResource
         return $query->where(fn (Builder $query) => $query->whereLike('name', "%{$search}%")->orWhereHas('translations', fn (Builder $translation) => $translation->whereLike('alt', "%{$search}%")));
     }
 
-    /** The files of one upload, for `upload()`. */
-    public static function filesInput(bool $imagesOnly = false): FileUpload
+    /**
+     * An upload's input, handed to `SaveMedia` as it is: it stores the original on its own disk.
+     *
+     * @param  string|null  $imagesOnly  Why anything but an image is refused, in a sentence, for an input that takes images only.
+     */
+    public static function fileInput(string $name, ?string $imagesOnly = null): FileUpload
     {
         $limit = self::uploadLimit();
 
-        return FileUpload::make('files')
-            ->label(__('kami::admin.media.upload.files'))
-            ->helperText(($imagesOnly ? __('kami::admin.media.grid.images_only') . ' ' : '') . __('kami::admin.media.upload.limits', ['count' => self::MAX_FILES, 'size' => Number::fileSize($limit, 1)]))
-            ->multiple()
-            ->maxFiles(self::MAX_FILES)
+        $input = FileUpload::make($name)
+            ->helperText(__('kami::admin.media.picker.limit', ['size' => Number::fileSize($limit, 1)]))
             // Checked in the browser before the upload starts, naming the limit; over it, PHP would drop the file without a word.
             ->maxSize(intdiv($limit, 1024))
-            // Handed to `SaveMedia` as they are: it stores the original on its own disk.
+            // One height for all: FilePond draws an SVG as tall as it can, whatever its size, over the other files.
+            ->imagePreviewHeight('96')
             ->storeFiles(false)
             ->required();
+
+        // `kami.js` gives FilePond the sentence: its own reads "Expects or image/*" for a single type.
+        return $imagesOnly === null ? $input : $input->image()->validationMessages(['mimetypes' => $imagesOnly])->extraAttributes(['data-kami-refused' => $imagesOnly]);
+    }
+
+    /** The files of one upload, for `upload()`. */
+    public static function filesInput(bool $imagesOnly = false): FileUpload
+    {
+        return self::fileInput('files')
+            ->label(__('kami::admin.media.upload.files'))
+            ->helperText(($imagesOnly ? __('kami::admin.media.grid.images_only') . ' ' : '') . __('kami::admin.media.upload.limits', ['count' => self::MAX_FILES, 'size' => Number::fileSize(self::uploadLimit(), 1)]))
+            ->multiple()
+            ->maxFiles(self::MAX_FILES);
     }
 
     /**
