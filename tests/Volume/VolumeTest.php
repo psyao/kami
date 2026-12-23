@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -513,11 +514,15 @@ it('makes every Conversion of 310 cropped pictures in one run', function () {
         $this->markTestSkipped('Encoding pictures is the same on every engine.');
     }
 
+    config(['images.default' => 'imagick', 'kami.media.presets' => [ImagePreset::make('large')->ratio(4, 3)->widths([320])]]);
+    // The pages read before this test found GD first, where it encodes AVIF, as on CI.
+    Cache::memo()->flush();
+
     if ((resolve(ImageFormats::class)->available()['avif'] ?? null) !== 'imagick') {
-        $this->markTestSkipped('Imagick encodes no AVIF on this host.');
+        // CI has Imagick with AVIF: there, losing it fails rather than skips.
+        getenv('CI') ? $this->fail('Imagick encodes no AVIF on this CI image.') : $this->markTestSkipped('Imagick encodes no AVIF on this host.');
     }
 
-    config(['images.default' => 'imagick', 'kami.media.presets' => [ImagePreset::make('large')->ratio(4, 3)->widths([320])]]);
     Storage::fake('public');
     Storage::fake(config()->string('kami.media.originals_disk'));
     $picture = new Imagick;
