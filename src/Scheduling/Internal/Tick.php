@@ -68,6 +68,14 @@ final class Tick
             // Where `kami:doctor` learns what the web's PHP is; a visit reports a failed write no more than its `tick-visit`.
             // Before the clock starts: a day's first encode test, AVIF's above all, is no task's time.
             rescue(WebEnvironment::capture(...), report: $trigger !== 'visit');
+
+            // The queue's worker takes over SIGQUIT, which `pcntl` then leaves at its default: once idle, this process ends on PHP-FPM's, writing its memory,
+            // secrets included, to a core file where the host allows one (#758).
+            // ponytail: the process still ends on the signal, and without `posix` still writes the file; to drop once Kami requires
+            // PHP 8.7, whose `pcntl` gives PHP-FPM its handler back (php/php-src#25627).
+            if (function_exists('posix_setrlimit')) {
+                posix_setrlimit(POSIX_RLIMIT_CORE, 0, 0);
+            }
         }
 
         $start = microtime(true);
@@ -205,7 +213,8 @@ final class Tick
         // `--sleep=0`: on an empty queue, the worker would otherwise wait three seconds before stopping. `--memory=0`: its 128 MB, meant for a daemon
         // that leaks, would stop it after one job in a process that already holds more; the budget ends it, and `memory_limit` bounds it.
         // `--json`: otherwise the command asks `stty` for the terminal's width through `shell_exec()`, a child process on the web.
-        // ponytail: with `pcntl` loaded, the worker leaves its SIGINT and SIGTERM handlers installed; the Tick ends right after, so they are not restored; V1 if a CLI Tick must stop on a signal after its drain.
+        // ponytail: with `pcntl` loaded, the worker leaves its signal handlers installed; they are not restored, as a CLI Tick ends right after. On the web, `run()` only forbids the core file
+        // they lead to, until Kami requires PHP 8.7 (#758). V1 if a CLI Tick must stop on a signal after its drain.
         Artisan::call('queue:work', ['connection' => $connection, '--stop-when-empty' => true, '--max-time' => (int) $secondsLeft, '--sleep' => 0, '--memory' => 0, '--json' => true]);
     }
 

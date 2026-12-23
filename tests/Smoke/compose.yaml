@@ -14,6 +14,8 @@ services:
   # The web SAPI: the host's ini and pool settings apply here only, as on the host.
   php:
     <<: *php
+    ulimits:
+      core: -1 # core files allowed, as on the host: a web Tick must forbid its own (psyao/kami#758)
     volumes:
       - site:/var/www/site
       - ../..:/kami:ro
