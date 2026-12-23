@@ -94,6 +94,7 @@
             "@php vendor/bin/testbench package:discover --ansi",
             "pest --testsuite=Kami --parallel --coverage --min=90"
         ],
+        "test:french": "@php tests/filament-french.php",
         "reference": [
             "@php vendor/bin/testbench package:discover --ansi",
             "@putenv KAMI_REFERENCE=write",

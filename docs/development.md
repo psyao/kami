@@ -76,12 +76,12 @@ Larastan registers Kami's provider itself (`tests/larastan-bootstrap.php`, a `bo
 
 ## CI
 
-`tests.yml` runs on every pull request, each job independent of the others:
+`tests.yml` runs on every pull request and nightly on `main`, each job independent of the others:
 
 | Job | Database | Checks |
 | --- | --- | --- |
 | Lowest | MariaDB 10.11 | The [Dependency floors](#dependency-updates), then the `Kami` suite at the PHP floor with the lowest dependencies, under `tests/infomaniak.ini` (Infomaniak's web `disable_functions` and limits), serial |
-| Static | SQLite | Pint, Larastan, Rector, gitleaks on the whole history, `composer audit`, zizmor on the workflows, the [licences](#licences) of runtime dependencies, the [archive's contents](#distribution-archive), the [reference and breaking-change gate](#public-surface) |
+| Static | SQLite | Pint, Larastan, Rector, gitleaks on the whole history, `composer audit`, zizmor on the workflows, the [licences](#licences) of runtime dependencies, the [archive's contents](#distribution-archive), the [reference and breaking-change gate](#public-surface); nightly only, [Filament's French](#filaments-french) |
 | Coverage | SQLite | `Kami` suite in parallel with coverage of at least 90 % of the core, then the `Install` suite, serial |
 | PostgreSQL 15 | PostgreSQL | `Kami` suite |
 | MySQL 8.4 | MySQL | `Kami` suite |
@@ -89,6 +89,22 @@ Larastan registers Kami's provider itself (`tests/larastan-bootstrap.php`, a `bo
 | Smoke | MariaDB 10.11 | The [shared-hosting smoke](#shared-hosting-smoke) |
 
 Static's and Coverage's steps all run once the setup succeeded, so one push reports every failure. No step retries a failing test. `volume.yml` runs the `Volume` suite on MariaDB, MySQL, PostgreSQL and SQLite on every pull request and nightly on `main`, in two to three minutes per engine, printing each measure's duration and peak memory in its log. It asserts plans, query counts and, for what the admin and a page do with 50,000 Media and for a type's first reorder, half of Infomaniak's web limits (30 s, 320 MB); `kami:media:warm`, `kami:media:prune` and the sitemap are held to the memory alone. Most other times are only reported, as a shared runner varies (#454). `release.yml` runs [release-please](#releases) on every push to `main`.
+
+### Filament's French
+
+A Filament release can add a line without its French, which a French admin then reads in English. `tests/filament-french.php` compares every translation group the Filament packages ship with its French one. It runs in the Static job nightly and when the workflow is started by hand, never on a push or a pull request: a gap upstream blocks no unrelated work (#706). The `Kami` suite tests the script on fixtures only. Locally, on the Filament installed in `vendor/`, so after `composer update`:
+
+```bash
+composer test:french
+```
+
+It names each French file with the keys it lacks, and says when the file itself is missing:
+
+```
+tables/resources/lang/fr/table.php: actions.reorder.label, summary.heading
+```
+
+When it is red, open a `needs-triage` issue with those lines. The fix belongs in Filament, and the run turns green with the release that brings it. Kami ships a French line of its own only when its admin shows the English one, and drops it once Filament has it. "No English translation group" means Filament has moved its files: update the script's path. The check reads keys, not wording: a French file holding an English text passes.
 
 ### Dependency updates
 
