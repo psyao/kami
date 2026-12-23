@@ -45,6 +45,22 @@ The site owns the starter kit's code from then on: Kami's updates come with `com
 
 Accept Laravel Boost when the installer offers it: the starter kit's `boost.json` selects Kami's guideline and `kami-development` skill, and Filament's skill, so the site's coding agent knows Kami. Declined, `php artisan boost:install` sets it up later.
 
+### When Composer refuses openspout
+
+Since 23 December 2026, `composer update`, `composer require` and any new install may stop on the security advisory `PKSA-fzw3-cjhk-3239`: `openspout/openspout`, which Filament 5 requires, has no fixed version Filament accepts yet ([#747](https://github.com/psyao/kami/issues/747)). An existing `composer.lock` still installs, so a deploy is not affected.
+
+The advisory is about reading: a crafted ODS or XLSX file exhausts the memory of the PHP process that opens it. Kami opens none, and Filament uses openspout only to write its exports. When your own code and your other packages open none with openspout either, ignore this one advisory in the site's `composer.json`, with Composer 2.10 or later:
+
+```bash
+composer config --json --merge policy.advisories.ignore-id '{"PKSA-fzw3-cjhk-3239": "No spreadsheet is read here: psyao/kami#747"}'
+```
+
+`composer audit` keeps listing it, as ignored, and every other advisory still blocks. A site that opens spreadsheets from people it does not trust stops doing so before it ignores this. The starter kit carries the line: remove it if your site reads such files. Remove it too once Filament accepts a fixed version, which `UPGRADING.md` will say:
+
+```bash
+composer config --unset policy.advisories.ignore-id.PKSA-fzw3-cjhk-3239
+```
+
 ### The first User
 
 On a site where no User may manage Users yet, `kami:install` ends by creating the first administrator, who can sign in to the admin at `/admin`. In a terminal it asks for the email, the name and the password; the password is checked against your application's `Password::defaults()`. The email and the name can come as options instead:
