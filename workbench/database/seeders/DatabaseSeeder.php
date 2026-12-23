@@ -124,7 +124,7 @@ class DatabaseSeeder extends Seeder
         $media->handle("{$fixtures}/animated.gif", ['alt' => 'Un rectangle rouge'], locale: 'fr', actor: $admin);
         $media->handle("{$fixtures}/logo.svg", ['alt' => 'Un cercle blanc sur fond vert'], locale: 'fr', actor: $admin);
         $brochure = $media->handle("{$fixtures}/brochure.pdf", actor: $admin);
-        // Filed in nested Media Folders, one of them empty; the SVG and the PNG stay in none.
+        // Filed in nested Media Folders, one of them empty; the SVG, the GIF and the PNG stay in none.
         $holidays = $folder->handle(['name' => 'Vacances'], actor: $admin);
         $lake = $folder->handle(['name' => 'Bord du lac', 'parent' => $holidays->id], actor: $admin);
         $folder->handle(['name' => 'Montagne', 'parent' => $holidays->id], actor: $admin);

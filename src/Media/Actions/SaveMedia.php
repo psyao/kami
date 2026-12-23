@@ -263,7 +263,7 @@ final class SaveMedia
             throw $this->refused('undecodable');
         }
 
-        // Read whole before the limit applies, to name the frames when it refuses; any other type cannot be animated.
+        // Read whole before the limit applies, to name the frames when it refuses.
         $first = in_array($mime, FirstFrame::MIMES, true) ? FirstFrame::of((string) file_get_contents($path)) : null;
         $frames = $first->frames ?? 1;
         $pixels = max($size[0], $first->width ?? 0) * max($size[1], $first->height ?? 0) * $frames;
@@ -285,7 +285,9 @@ final class SaveMedia
         }
 
         try {
-            return $driver->dimensions($first->bytes ?? (string) file_get_contents($path));
+            return $first instanceof FirstFrame
+                ? FirstFrame::alone(fn (): array => $driver->dimensions($first->bytes()))
+                : $driver->dimensions((string) file_get_contents($path));
         } catch (Throwable) {
             throw $this->refused('undecodable');
         }

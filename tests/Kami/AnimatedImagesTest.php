@@ -10,12 +10,13 @@ use Psyao\Kami\Facades\Kami;
 use Psyao\Kami\Media\Actions\SaveMedia;
 use Psyao\Kami\Media\ImagePreset;
 use Psyao\Kami\Media\Internal\Conversion;
+use Psyao\Kami\Media\Internal\ImageFormats;
 use Psyao\Kami\Media\Media;
 
 uses(RefreshDatabase::class);
 
 // `animated.gif`, `.webp` and `.avif`: 60 × 40, three frames, the first one red, the others blue.
-const FRAMES = ['gif', 'webp', 'avif'];
+const ANIMATED_FORMATS = ['gif', 'webp', 'avif'];
 
 beforeEach(function (): void {
     Storage::fake('local');
@@ -76,7 +77,7 @@ it('counts every frame towards the pixel limit, naming them when it refuses', fu
     expect(animationRefusal(animation($format)))->toBe($sentence)
         ->and(Media::query()->count())->toBe(0)
         ->and(Storage::disk('local')->allFiles())->toBe([]);
-})->with(FRAMES)->with([
+})->with(ANIMATED_FORMATS)->with([
     'en' => ['en', 'This animated image has 3 frames, 0.007 megapixels in all, over the limit of 0.005: reduce its size or its number of frames.'],
     'fr' => ['fr', 'Cette image animée compte 3 images, soit 0,007 mégapixels en tout, au-delà de la limite de 0,005 : réduisez ses dimensions ou son nombre d’images.'],
 ]);
@@ -89,7 +90,7 @@ it('accepts an animated image within the limit and stores its original unchanged
 
     expect($media)->width->toBe(60)->height->toBe(40)
         ->and(Storage::disk('local')->get($media->file))->toBe(animation($format));
-})->with(['gd', 'imagick'])->with(FRAMES);
+})->with(['gd', 'imagick'])->with(ANIMATED_FORMATS);
 
 it('makes every Conversion from the first frame, still, in every format', function (string $driver, string $format): void {
     readingWith($driver, $format);
@@ -104,31 +105,59 @@ it('makes every Conversion from the first frame, still, in every format', functi
 
     foreach ($files as $file) {
         $bytes = (string) Storage::disk('public')->get($file);
-        expect($bytes)->not->toContain('ANMF')->not->toContain('moov')->not->toContain('acTL');
+        // As a PNG through the driver that wrote it: GD may not read AVIF.
+        $image = imagecreatefromstring(Image::fromBytes($bytes)->using(resolve(ImageFormats::class)->available()[pathinfo($file, PATHINFO_EXTENSION)] ?? 'gd')->toFormat('png')->toBytes());
+        $pixel = imagecolorsforindex($image, imagecolorat($image, intdiv(imagesx($image), 2), intdiv(imagesy($image), 2)));
 
-        if (! str_ends_with($file, '.avif')) {
-            $image = imagecreatefromstring($bytes);
-            $pixel = imagecolorsforindex($image, imagecolorat($image, intdiv(imagesx($image), 2), intdiv(imagesy($image), 2)));
-            expect($pixel['red'])->toBeGreaterThan(180)->and($pixel['blue'])->toBeLessThan(80);
-        }
+        expect($bytes)->not->toContain('ANMF')->not->toContain('moov')->not->toContain('acTL')
+            ->and($pixel['red'])->toBeGreaterThan(180)->and($pixel['blue'])->toBeLessThan(80);
     }
-})->with(['gd', 'imagick'])->with(FRAMES);
+})->with(['gd', 'imagick'])->with(ANIMATED_FORMATS);
 
-it('places a first WebP frame smaller than the picture through Imagick, and refuses it through GD', function (): void {
-    $webp = animation('webp');
-    // The last frame, 19 × 9 at 10, 10, twice and alone.
-    $partial = substr($webp, (int) strrpos($webp, 'ANMF'));
-    $webp = substr($webp, 0, (int) strpos($webp, 'ANMF')) . $partial . $partial;
+it('places a first WebP frame trimmed to its visible part back on the whole picture', function (string $driver): void {
+    readingWith($driver, 'webp');
+    // 200 × 200, a red disc on a transparent background: its first frame is 121 × 121, at 40, 40.
+    $media = savedAnimation((string) file_get_contents(fixture('media/animated-trimmed.webp')));
+    $image = imagecreatefromstring((string) file_get_contents((string) Conversion::find($media, 'original', 200, 'png')?->write()));
+    $at = fn (int $x, int $y): array => imagecolorsforindex($image, imagecolorat($image, $x, $y));
 
-    config(['images.default' => 'gd']);
-    expect(animationRefusal($webp))->toBe('This image cannot be read: the file is damaged or not an image.');
+    expect($media)->width->toBe(200)->height->toBe(200)
+        ->and([imagesx($image), imagesy($image)])->toBe([200, 200])
+        ->and($at(10, 10)['alpha'])->toBe(127)
+        ->and($at(100, 100))->toMatchArray(['red' => 220, 'green' => 30, 'blue' => 30, 'alpha' => 0]);
+})->with(['gd', 'imagick']);
 
-    readingWith('imagick', 'webp');
-    $media = savedAnimation($webp);
-    $path = (string) Conversion::find($media, 'original', 60, 'png')?->write();
+it('decodes no frame hidden in the first one\'s data', function (string $driver): void {
+    readingWith($driver, 'gif');
+    // Without the empty block ending the first frame's data, that frame seems to run to the end of the file, and Imagick finds the others in it.
+    $gif = substr_replace(animation('gif'), "\xDF", (int) strpos(animation('gif'), "!\xF9", (int) strpos(animation('gif'), ',')) - 1, 1);
 
-    expect(getimagesize($path))->toMatchArray([0 => 60, 1 => 40]);
+    expect(animationRefusal($gif))->toBe('This image cannot be read: the file is damaged or not an image.');
+
+    // Stored before this was refused: nothing is generated.
+    $media = savedAnimation(animation('gif'));
+    Storage::disk('local')->put($media->file, $gif);
+
+    expect(fn () => Conversion::find($media, 'original', 60, 'png')?->write())->toThrow(Exception::class)
+        ->and(Storage::disk('public')->allFiles())->toBe([]);
+})->with(['gd', 'imagick']);
+
+it('leaves Imagick\'s own limits as they were', function (): void {
+    readingWith('imagick', 'gif');
+    $limit = Imagick::getResourceLimit(Imagick::RESOURCETYPE_LISTLENGTH);
+
+    Conversion::find(savedAnimation(animation('gif')), 'original', 60, 'png')?->write();
+
+    expect(Imagick::getResourceLimit(Imagick::RESOURCETYPE_LISTLENGTH))->toBe($limit);
 });
+
+it('answers a request for a Conversion of an animated image with a still one', function (string $format): void {
+    $media = savedAnimation(animation($format));
+
+    $response = $this->get($media->url('card', 20, 'webp'))->assertOk()->assertHeader('Content-Type', 'image/webp');
+
+    expect((string) file_get_contents($response->baseResponse->getFile()->getPathname()))->toStartWith('RIFF')->not->toContain('ANMF');
+})->with(['gif', 'webp']);
 
 it('decodes the first frame alone, so a long animation costs the memory of one', function (): void {
     config(['images.default' => 'gd']);
@@ -191,4 +220,4 @@ it('keeps a still image as it was, whatever its format', function (string $drive
     config(['kami.media.max_pixels' => 2_399]);
 
     expect(animationRefusal(stillImage($format)))->toBe('This image is larger than 0.002 megapixels: reduce it before uploading.');
-})->with(['gd', 'imagick'])->with(FRAMES);
+})->with(['gd', 'imagick'])->with(ANIMATED_FORMATS);

@@ -44,7 +44,8 @@ An animated GIF, WebP or AVIF is accepted, and always shown still: every [Conver
 - **Only the first frame is decoded**, at upload and for each Conversion. An animation costs the memory of one picture on shared hosting as on a server, one stored before its frames were counted included.
 - **The editor is told** when an upload is animated, in the library, from a [Media Field](content-types.md#media) and by **Replace file**: a message kept until dismissed names each file. `SaveMedia` and an import say nothing.
 - **An AVIF's still** is its primary image, normally its first frame.
-- **An animated WebP whose first frame covers only part of the picture**, which few tools write, is read by Imagick alone: GD refuses it as unreadable.
+- **An AVIF written in fragments**, which common tools do not do, counts as one frame, and the editor is not told.
+- **An animated PNG** is shown still too, at the cost of one picture: its other frames are neither read nor counted, and the editor is not told.
 
 **An SVG keeps its animation.** It is served [as its own file](#documents-and-svg), so what its SMIL or CSS animates plays on the page. For visitors sensitive to motion, use a still one, or have its CSS stop under `prefers-reduced-motion`.
 

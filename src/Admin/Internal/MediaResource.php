@@ -358,17 +358,14 @@ final class MediaResource extends FilamentResource
      */
     public static function upload(mixed $files, ?string $folder = null, bool $imagesOnly = false): array
     {
-        $saved = [];
         $uploads = [];
         $refused = [];
 
         foreach (array_filter(Arr::wrap($files), fn (mixed $file): bool => $file instanceof UploadedFile) as $file) {
             try {
-                $media = $imagesOnly
+                $uploads[] = [$file, $imagesOnly
                     ? resolve(SaveUploadedImage::class)->handle($file, Filament::auth()->user())
-                    : resolve(SaveMedia::class)->handle($file, ['folder' => $folder], actor: Filament::auth()->user());
-                $saved[] = $media;
-                $uploads[] = [$file, $media];
+                    : resolve(SaveMedia::class)->handle($file, ['folder' => $folder], actor: Filament::auth()->user())];
             } catch (ValidationException $exception) {
                 $refused[] = self::refusal($file, $exception->validator->errors()->first());
             } catch (Throwable $exception) {
@@ -378,6 +375,7 @@ final class MediaResource extends FilamentResource
             }
         }
 
+        $saved = array_column($uploads, 1);
         self::thumbnailsAfterResponse($saved);
 
         if ($saved !== []) {

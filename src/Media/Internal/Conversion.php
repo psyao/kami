@@ -279,7 +279,7 @@ final readonly class Conversion
             return;
         }
 
-        $image = Image::fromBytes(FirstFrame::of((string) Storage::disk(Config::string('kami.media.originals_disk'))->get($this->media->file))->bytes);
+        $image = Image::fromBytes(FirstFrame::of((string) Storage::disk(Config::string('kami.media.originals_disk'))->get($this->media->file))->bytes());
         // AVIF and WebP through the driver that passed the encode test; the fallback format through `images.default`.
         $driver = resolve(ImageFormats::class)->available()[$this->format] ?? null;
         $image = ($driver === null ? $image : $image->using($driver))->orient();
@@ -293,7 +293,8 @@ final readonly class Conversion
 
         // Outside `media/`, so Apache never serves it half written, and on the same disk, so the move is a rename.
         $temporary = self::TEMPORARY . '/' . Str::random(16);
-        $disk->put($temporary, $image->scale($this->width)->transform(new StripMetadata)->toFormat($this->format)->toBytes())
+        $write = fn (): string => $image->scale($this->width)->transform(new StripMetadata)->toFormat($this->format)->toBytes();
+        $disk->put($temporary, in_array($this->media->mime, FirstFrame::MIMES, true) ? FirstFrame::alone($write) : $write())
             ?: throw new RuntimeException("The Conversion [{$path}] could not be written.");
 
         // Again, as generating takes time: moving now would serve the former picture at its former URL.
