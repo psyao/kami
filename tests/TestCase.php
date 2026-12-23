@@ -37,7 +37,7 @@ abstract class TestCase extends Orchestra
     {
         // A lazy load, a discarded or a missing Eloquent attribute throws.
         Model::shouldBeStrict();
-        // Parallel processes share the skeleton's `storage/`: a test of the page cache turns it on over a `storage/` of its own.
+        // The process's tests share its `storage/`, where a page stored by one would answer another: a test of the page cache turns it on over an empty `storage/`.
         $app->make('config')->set(['kami.page_cache.enabled' => false, ...$this->bootConfig]);
 
         // Google2FA reads `time()`, which `freezeTime()` does not reach: on Carbon's clock, a code `totp()` takes and Filament checks belong to
@@ -51,8 +51,8 @@ abstract class TestCase extends Orchestra
         });
 
         $this->useOwnDatabaseInParallel($app);
-        // A fresh Tick keeps visits from starting one over the shared `storage/`, so no test depends on another's: a test of the visit Tick
-        // or of the page cache reader runs over a `storage/` of its own.
+        // A fresh Tick keeps visits from starting one, so no test depends on another's: a test of the visit Tick or of the page cache reader
+        // runs over an empty `storage/`.
         @mkdir($app->storagePath('framework/kami'), 0755, true);
         touch($app->storagePath('framework/kami/tick-cli'));
     }

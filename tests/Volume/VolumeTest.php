@@ -353,7 +353,6 @@ it('reorders a type whose Positions tie within a shared host\'s limits', functio
 
 it('builds the sitemap in one run within a shared host\'s memory', function () {
     app()->usePublicPath($public = temporaryPath());
-    app()->useStoragePath($storage = temporaryPath());
     File::ensureDirectoryExists($public);
 
     try {
@@ -365,7 +364,6 @@ it('builds the sitemap in one run within a shared host\'s memory', function () {
             ->and(substr_count(File::get("{$public}/sitemaps/fr-1.xml"), '<url>'))->toBe(Sitemap::URLS_PER_FILE);
     } finally {
         File::deleteDirectory($public);
-        File::deleteDirectory($storage);
     }
 });
 

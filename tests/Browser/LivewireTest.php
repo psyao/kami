@@ -47,7 +47,7 @@ final class Likes extends Component
 }
 
 it('runs a site\'s Livewire component and its Alpine on Kami\'s pages, cached or in a session, under the strict front policy, with no violation', function (bool $session) {
-    // A `storage/` of the test's own, so no earlier run's cached page answers.
+    // An empty `storage/`, so no page an earlier test cached answers.
     $this->app->useStoragePath(temporaryPath());
     config(['kami.types' => [Home::class, LikesPage::class]]);
     Livewire::component('likes', Likes::class);

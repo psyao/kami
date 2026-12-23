@@ -352,18 +352,12 @@ it('never reports a panel without Kami', function () {
 
 it('writes its last result under Kami\'s storage directory', function () {
     $this->app->instance(Doctor::class, withoutExtensions('gd', 'imagick'));
-    // A storage of its own: parallel processes share the skeleton's.
-    $this->app->useStoragePath($storage = temporaryPath());
-    withRunningSite();
-
     $this->artisan('kami:doctor')->assertSuccessful();
 
-    $result = File::json("{$storage}/framework/kami/doctor.json");
+    $result = File::json(storage_path('framework/kami/doctor.json'));
     expect($result['checked_at'])->toBeString()
         ->and($result['problems'])->toHaveCount(1)
         ->and($result['problems'][0])->toMatchArray(['severity' => 'warning', 'guide' => 'installation.md#requirements']);
-
-    File::deleteDirectory($storage);
 });
 
 it('keeps Kami\'s storage directory out of git, as Laravel does its own', function () {
@@ -1028,7 +1022,7 @@ describe('search engines', function () {
 
 describe('the web and the scheduler', function () {
     beforeEach(function () {
-        // Not the skeleton's storage/: tests running in parallel would see each other's Ticks.
+        // An empty storage/: a test would see the Ticks of the one before.
         $this->app->useStoragePath($this->storage = temporaryPath());
         withRunningSite();
         $this->schedule = resolve(Schedule::class);
@@ -1256,15 +1250,6 @@ it('reports an smtp default mailer with no or a blank timeout, with or without a
 ]);
 
 describe('Forms', function () {
-    beforeEach(function () {
-        $this->app->useStoragePath($this->storage = temporaryPath());
-        withRunningSite();
-    });
-
-    afterEach(function () {
-        File::deleteDirectory($this->storage);
-    });
-
     it('fails in production, not elsewhere, while a declared Form would be mailed through the log or array mailer', function (string $environment, string $mailer, array $forms, bool $fails) {
         config(['app.env' => $environment, 'mail.default' => $mailer, 'kami.forms' => $forms]);
 

@@ -36,7 +36,7 @@ function translationTitled(string $title): Translation
     return Translation::query()->where('title', $title)->sole();
 }
 
-/** A doctor result where `kami:doctor` writes it, in a storage of the test's own: parallel processes share the skeleton's. */
+/** A doctor result where `kami:doctor` writes it, or none, in an empty storage/. */
 function doctorResult(?string $json): void
 {
     app()->useStoragePath($storage = temporaryPath());

@@ -72,7 +72,7 @@ final class SetsConsentCookie
 }
 
 beforeEach(function () {
-    // A `storage/` of the test's own: parallel processes share the skeleton's, and the suite turns the page cache off for the others.
+    // An empty `storage/`: the suite turns the page cache off for the other tests.
     $this->app->useStoragePath($this->storage = temporaryPath());
     config(['kami.page_cache.enabled' => true]);
     Kami::routes();
@@ -413,7 +413,7 @@ it('makes every page and fragment stale and deletes every stored page on kami:ca
     $this->get('/articles/hello-world')->assertSee('Unseen');
 })->with([
     'kami:cache:clear',
-    // The other tasks would empty the skeleton's bootstrap cache and compiled views, which parallel processes share.
+    // The other tasks would empty the skeleton's bootstrap cache, which parallel processes share.
     'optimize:clear' => 'optimize:clear --except=config,compiled,events,routes,views',
 ]);
 

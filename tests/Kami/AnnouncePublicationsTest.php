@@ -23,7 +23,7 @@ use Workbench\App\Content\Label;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    // The test's own: parallel processes share the skeleton's public/ and storage/.
+    // Parallel processes share the skeleton's public/, and an earlier test leaves its state in storage/.
     $this->app->usePublicPath($this->public = temporaryPath());
     $this->app->useStoragePath($this->storage = temporaryPath());
     File::ensureDirectoryExists($this->public);

@@ -15,7 +15,7 @@ use Workbench\App\Content\Project;
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    // The page cache on, over a `storage/` of the test's own.
+    // The page cache on, over an empty `storage/`.
     $this->app->useStoragePath($this->storage = temporaryPath());
     config(['kami.page_cache.enabled' => true]);
     Kami::routes();

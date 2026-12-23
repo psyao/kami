@@ -42,6 +42,8 @@ tests/engine.sh mariadb composer test:lowest
 
 `composer test:lowest` mirrors CI's Lowest job on SQLite: `tests/lowest.sh` copies the files git knows, and only them, to `$TMPDIR/kami-lowest`, resolves `--prefer-lowest` there and runs the `Kami` suite serially under `tests/infomaniak.ini`; `tests/engine.sh mariadb composer test:lowest` is the job exactly. `composer test:infomaniak` runs the same suite under the ini on the checkout's own dependencies.
 
+Each test process has a directory of its own in the system's temporary folder, which holds its `storage/` and what `temporaryPath()` names, and deletes it when it ends. `Kami` runs can therefore go side by side in one checkout, each on an engine of its own (two on the same one would share its databases, SQLite in memory excepted). `Install` and `Browser` run one at a time, as they publish into the skeleton's shared `public/`. Within a process, tests share `storage/`: one that needs it empty, as with the page cache on, calls `useStoragePath(temporaryPath())`.
+
 `tests/Pest.php` maps each directory to its test case: a new suite directory needs a line there and in `phpunit.xml.dist`. `composer test:coverage` runs the `Kami` suite in parallel with coverage; it needs pcov or Xdebug and fails under 90 % of `src/` outside `Admin`. The `Install` suite does not count towards it.
 
 ## Guide examples

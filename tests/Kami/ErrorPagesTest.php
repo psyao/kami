@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Psyao\Kami\Facades\Kami;
 use Psyao\Kami\Support\SecurityHeaders;
@@ -21,12 +20,6 @@ beforeEach(function () {
     // Ahead of Testbench's skeleton, which has a 503 of its own.
     config(['view.paths' => [workbench_path('resources/views'), ...config('view.paths')]]);
     Kami::exceptions(new Exceptions(resolve(ExceptionHandler::class)));
-});
-
-afterEach(function () {
-    if (isset($this->storage)) {
-        File::deleteDirectory($this->storage);
-    }
 });
 
 it('renders a 404 of the host\'s own routes in the Locale its first segment names, with the Site\'s head', function () {
@@ -62,10 +55,12 @@ it('renders a 500 in the Locale with no build, under the CSP of the route that f
 });
 
 it('renders the 503 of maintenance mode in the Locale', function () {
-    // A `storage/` of its own: parallel processes share the skeleton's, and `down` would stop them all.
-    $this->app->useStoragePath($this->storage = temporaryPath());
-    File::ensureDirectoryExists($this->storage . '/framework');
     $this->artisan('down')->assertSuccessful();
 
-    $this->get('/fr/articles/bonjour')->assertServiceUnavailable()->assertSee('<html lang="fr">', escape: false);
+    try {
+        $this->get('/fr/articles/bonjour')->assertServiceUnavailable()->assertSee('<html lang="fr">', escape: false);
+    } finally {
+        // Or every later test of this process answers 503.
+        $this->artisan('up')->assertSuccessful();
+    }
 });

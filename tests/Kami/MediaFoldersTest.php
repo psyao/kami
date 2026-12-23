@@ -6,7 +6,6 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -303,8 +302,6 @@ it('refuses a folder that is no id', function (): void {
 });
 
 it('moves Media items together to a folder or out of any, in one write and one new Content version, with no event', function (): void {
-    // The test's own: parallel processes share the skeleton's storage/, and its Content version.
-    $this->app->useStoragePath($storage = temporaryPath());
     $spring = mediaFolder('Spring');
     [$first, $second, $filed, $other] = array_map(fn (array $values): Media => resolve(SaveMedia::class)->handle(fixture('media/pixel.png'), $values), [[], [], ['folder' => $spring->id], []]);
     $folderOf = fn (Media $media): ?string => $media->fresh()?->folder_id;
@@ -331,8 +328,6 @@ it('moves Media items together to a folder or out of any, in one write and one n
     expect(resolve(MoveMedia::class)->handle([$first->id], null))->toBe(0)
         ->and(PageCache::version())->toBe($versions[2]);
     Event::assertNotDispatched(MediaSaved::class);
-
-    File::deleteDirectory($storage);
 });
 
 it('refuses to move Media items to a folder of another Site or that does not exist, moving none', function (Closure $folder): void {

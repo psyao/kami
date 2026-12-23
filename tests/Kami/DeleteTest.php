@@ -114,7 +114,6 @@ it('dispatches EntryDeleted once with values, after commit', function () {
 
 it('rewrites the next visibility change on a delete', function () {
     $this->freezeSecond();
-    $this->app->useStoragePath($storage = temporaryPath());
     $sooner = resolve(SaveEntry::class)->handle(Article::class, ['title' => 'Sooner', 'author' => 'Ada', 'status' => 'published', 'published_at' => now()->addDay()]);
     resolve(SaveEntry::class)->handle(Article::class, ['title' => 'Later', 'author' => 'Ada', 'status' => 'published', 'published_at' => now()->addWeek()]);
     resolve(TrashEntry::class)->handle($sooner);
@@ -123,8 +122,6 @@ it('rewrites the next visibility change on a delete', function () {
     resolve(DeleteEntry::class)->handle($sooner);
 
     expect(PageCache::manifest()['next_change_at'] ?? null)->toBe(now()->addWeek()->getTimestamp());
-
-    File::deleteDirectory($storage);
 });
 
 it('answers a 410 in one query and a 301 in as many as a page\'s Entry takes', function () {
@@ -235,7 +232,6 @@ it('records the actor and dispatches TranslationDeleted once with values', funct
 });
 
 it('makes a new Content version on a Translation delete', function () {
-    $this->app->useStoragePath($storage = temporaryPath());
     $entry = resolve(SaveEntry::class)->handle(Article::class, ['title' => 'Bonjour', 'author' => 'Ada']);
     resolve(SaveEntry::class)->handle(Article::class, ['title' => 'Hello'], $entry, 'en');
     $before = PageCache::version();
@@ -243,8 +239,6 @@ it('makes a new Content version on a Translation delete', function () {
     resolve(DeleteTranslation::class)->handle($entry, 'en');
 
     expect(PageCache::manifest()['version'] ?? null)->not->toBe($before);
-
-    File::deleteDirectory($storage);
 });
 
 it('deletes from the Trash for good, its addresses redirected to a replacement picked among the type\'s Entries', function () {
