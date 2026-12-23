@@ -262,6 +262,72 @@ document.addEventListener('alpine:init', () => {
         },
     }))
 
+    // An image's Focal point (`admin/focal-point.blade.php`): `x` and `y` from 0 to 1, at the three decimals `SaveMedia` stores. No request before the form is saved.
+    Alpine.data('kamiFocalPoint', ({ state, messages }) => ({
+        state,
+        message: '',
+
+        // A tenth of a percent is a thousandth of the image.
+        percent(axis) {
+            return Math.round(this.state[axis] * 1000) / 10
+        },
+
+        get position() {
+            if (this.percent('x') === 50 && this.percent('y') === 50) {
+                return messages.centre
+            }
+
+            return messages.position.replace(/:(x|y)/g, (placeholder, axis) => this.percent(axis).toLocaleString(document.documentElement.lang || undefined))
+        },
+
+        move(x, y) {
+            const within = (value) => Math.round(Math.min(Math.max(value, 0), 1) * 1000) / 1000
+
+            this.state = { x: within(x), y: within(y) }
+            // So that a later return to the centre is said again.
+            this.message = ''
+        },
+
+        // The marker takes the focus, which says the new position and lets the arrow keys adjust it.
+        point({ currentTarget, clientX, clientY }) {
+            const { left, top, width, height } = currentTarget.getBoundingClientRect()
+
+            this.move((clientX - left) / width, (clientY - top) / height)
+            this.$nextTick(() => this.$refs.marker.focus({ preventScroll: true }))
+        },
+
+        nudge(event) {
+            const [x, y] = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key] ?? []
+
+            // With Alt, Control or Command, a shortcut of the browser's or of a screen reader's.
+            if (x === undefined || event.altKey || event.ctrlKey || event.metaKey) {
+                return
+            }
+
+            const step = event.shiftKey ? 0.1 : 0.01
+
+            event.preventDefault()
+            this.move(this.state.x + x * step, this.state.y + y * step)
+        },
+
+        type(axis, input) {
+            // An emptied input, or one the browser cannot read, returns to the value it had.
+            if (input.value !== '') {
+                const { x, y } = { ...this.state, [axis]: Number(input.value) / 100 }
+
+                this.move(x, y)
+            }
+
+            // Also when the value stays the same, where Alpine redraws nothing.
+            input.value = this.percent(axis)
+        },
+
+        centre() {
+            this.move(0.5, 0.5)
+            this.message = this.position
+        },
+    }))
+
     // The folders above the library in that grid's modal: opened in the table's own state, as a link would leave the form.
     Alpine.data('kamiMediaFolders', () => ({
         opening: false,

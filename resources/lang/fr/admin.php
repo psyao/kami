@@ -362,6 +362,8 @@ return [
         ],
         'fields' => [
             'preview' => 'Aperçu',
+            'focal' => 'Point focal',
+            'focal_help' => 'La partie de l’image qui reste visible quand une page la recadre. Cliquez dessus dans l’image, ou déplacez le repère avec les flèches du clavier : de 1 %, ou de 10 % avec Maj.',
             'folder' => 'Dossier',
             'alt' => 'Texte alternatif',
             'alt_help' => 'Ce que montre l’image, pour qui ne peut pas la voir. Obligatoire dans la langue par défaut, sauf si l’image est décorative.',
@@ -369,6 +371,15 @@ return [
             'decorative_help' => 'L’image n’apporte rien à la page : les lecteurs d’écran l’ignorent.',
             'caption' => 'Légende',
             'credit' => 'Crédit',
+        ],
+        'focal' => [
+            'x' => 'Depuis la gauche, en %',
+            'y' => 'Depuis le haut, en %',
+            'reset' => 'Revenir au centre',
+            'messages' => [
+                'position' => ':x % depuis la gauche, :y % depuis le haut',
+                'centre' => 'Centre',
+            ],
         ],
         'filters' => [
             'alt_missing' => 'Texte alternatif manquant',

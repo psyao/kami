@@ -22,11 +22,12 @@ use Psyao\Kami\Admin\Internal\EntryResource;
 use Psyao\Kami\Admin\Internal\MediaResource;
 use Psyao\Kami\Media\Actions\DeleteMedia;
 use Psyao\Kami\Media\Actions\SaveMedia;
+use Psyao\Kami\Media\Internal\Conversion;
 use Psyao\Kami\Media\Media;
 use Psyao\Kami\Sites\Internal\Site;
 
 /**
- * Edits a Media item's alt text and caption in one Locale, the URL's, as an Entry's Translation is edited; its credit, `decorative` and Media Folder are shared. Replace changes its file.
+ * Edits a Media item's alt text and caption in one Locale, the URL's, as an Entry's Translation is edited; its credit, `decorative`, Focal point and Media Folder are shared. Replace changes its file.
  *
  * @internal
  */
@@ -42,6 +43,14 @@ final class EditMedia extends EditRecord
     /** The folder the form was filled with, so a save changes it only when the editor did. */
     #[Locked]
     public ?string $filledFolder = null;
+
+    /**
+     * The Focal point the form was filled with, likewise.
+     *
+     * @var array<string, float|int>
+     */
+    #[Locked]
+    public array $filledFocal = [];
 
     public function mount(int | string $record, ?string $locale = null): void
     {
@@ -72,8 +81,10 @@ final class EditMedia extends EditRecord
         $media = $this->getRecord();
         $translation = $media->translations->firstWhere('locale', $this->locale);
         $this->filledFolder = $media->folder_id;
+        // Null is the centre, which the form shows as any other point.
+        $this->filledFocal = ['x' => $media->focal_x ?? 0.5, 'y' => $media->focal_y ?? 0.5];
 
-        return ['alt' => $translation?->alt, 'caption' => $translation?->caption, 'credit' => $media->credit, 'decorative' => $media->isDecorative(), 'folder' => $media->folder_id];
+        return ['alt' => $translation?->alt, 'caption' => $translation?->caption, 'credit' => $media->credit, 'decorative' => $media->isDecorative(), 'folder' => $media->folder_id, 'focal' => $this->filledFocal];
     }
 
     protected function handleRecordUpdate(Model $record, array $data): Media
@@ -83,8 +94,17 @@ final class EditMedia extends EditRecord
             unset($data['folder']);
         }
 
+        // Loosely: 0.0 and 1.0 come back from the browser as integers.
+        if (($data['focal'] ?? null) == $this->filledFocal) {
+            unset($data['focal']);
+        }
+
         $saved = resolve(SaveMedia::class)->handle(null, $data, media: $this->getRecord(), locale: $this->locale, actor: Filament::auth()->user());
-        $this->refreshFormData(['folder']);
+        $this->refreshFormData(['folder', 'focal']);
+
+        if (array_key_exists('focal', $data)) {
+            MediaResource::thumbnailsAfterResponse([$saved]);
+        }
 
         return $saved;
     }
@@ -122,6 +142,8 @@ final class EditMedia extends EditRecord
             ->modalSubmitActionLabel(__('kami::admin.media.replace.submit'))
             ->action(function (array $data): void {
                 $file = $data['file'] ?? null;
+                $former = $this->getRecord();
+                $shape = [$former->width, $former->height, Conversion::isConvertible($former)];
 
                 try {
                     $this->record = resolve(SaveMedia::class)->handle($file instanceof UploadedFile ? $file : null, media: $this->getRecord(), actor: Filament::auth()->user());
@@ -129,7 +151,14 @@ final class EditMedia extends EditRecord
                     MediaResource::refuse($exception);
                 }
 
-                MediaResource::thumbnailsAfterResponse([$this->getRecord()]);
+                $media = $this->getRecord();
+
+                // As `SaveMedia` resets the point: at the same dimensions, one chosen but not saved yet stays too.
+                if ($shape !== [$media->width, $media->height, Conversion::isConvertible($media)]) {
+                    $this->refreshFormData(['focal']);
+                }
+
+                MediaResource::thumbnailsAfterResponse([$media]);
                 Notification::make()->success()->title(__('kami::admin.media.replace.done'))->send();
             });
     }

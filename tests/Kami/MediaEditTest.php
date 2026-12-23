@@ -7,6 +7,7 @@ use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Defer\DeferredCallbackCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -131,6 +132,66 @@ it('leaves the folder alone when the editor did not change it, moved meanwhile o
 
     $page->fillForm(['folder' => $events->id])->call('save')->assertHasNoFormErrors();
     expect($media->fresh()?->folder_id)->toBe($events->id);
+});
+
+it('sets the Focal point from any Locale, generating the thumbnail after the response, and puts it back at the centre', function () {
+    $media = resolve(SaveMedia::class)->handle(fixture('media/Holiday Photo.JPG'), ['alt' => 'A beach']);
+    $page = fn (?string $locale = null): Testable => mediaPage($media, $locale, ['kami.media.view', 'kami.media.update']);
+
+    $page()->assertSchemaStateSet(['focal' => ['x' => 0.5, 'y' => 0.5]])
+        ->fillForm(['focal' => ['x' => 0.25, 'y' => 0.4]])->call('save')->assertHasNoFormErrors();
+    $moved = $media->fresh();
+    expect([$moved?->focal_x, $moved?->focal_y])->toBe([0.25, 0.4])
+        ->and(MediaResource::thumbnail($moved)->url())->not->toBe(MediaResource::thumbnail($media)->url());
+
+    app(DeferredCallbackCollection::class)->invoke();
+    expect(Storage::disk('public')->exists(MediaResource::thumbnail($moved)->path()))->toBeTrue();
+
+    $page('fr')->assertSchemaStateSet(['focal' => ['x' => 0.25, 'y' => 0.4]])
+        ->fillForm(['focal' => ['x' => 0.5, 'y' => 0.5]])->call('save')->assertHasNoFormErrors();
+    expect($media->fresh()?->focal_x)->toBeNull();
+});
+
+it('leaves the Focal point alone when the editor did not change it, moved meanwhile or not', function () {
+    // On the edge: 0 and 1 come back from the browser as integers.
+    $media = resolve(SaveMedia::class)->handle(fixture('media/Holiday Photo.JPG'), ['focal' => ['x' => 0, 'y' => 1]]);
+    $page = mediaPage($media);
+    resolve(SaveMedia::class)->handle(null, ['focal' => ['x' => 0.25, 'y' => 0.4]], $media);
+
+    // The form then shows where the point is, and a change made from there is saved.
+    $page->fillForm(['alt' => 'A beach'])->call('save')->assertHasNoFormErrors()->assertSchemaStateSet(['focal' => ['x' => 0.25, 'y' => 0.4]]);
+    expect($media->fresh()?->focal_x)->toBe(0.25);
+
+    $page->fillForm(['focal' => ['x' => 0, 'y' => 1]])->call('save')->assertHasNoFormErrors();
+    expect($media->fresh()?->focal_x)->toBe(0.0);
+});
+
+it('offers no Focal point on a document or an SVG', function (string $fixture) {
+    $media = resolve(SaveMedia::class)->handle(fixture("media/{$fixture}"), ['alt' => 'A logo']);
+
+    mediaPage($media)->assertFormFieldHidden('focal')->fillForm(['credit' => 'Ada'])->call('save')->assertHasNoFormErrors();
+
+    expect($media->fresh()?->credit)->toBe('Ada');
+})->with(['brochure.pdf', 'logo.svg']);
+
+it('shows the Focal point as a replacement leaves it: kept at the same dimensions, chosen but not saved included, at the centre otherwise', function () {
+    $media = resolve(SaveMedia::class)->handle(fixture('media/Holiday Photo.JPG'), ['alt' => 'A beach', 'focal' => ['x' => 0.25, 'y' => 0.4]]);
+    $image = imagecreatetruecolor(64, 48);
+    ob_start();
+    imagepng($image);
+    $retouched = UploadedFile::fake()->createWithContent('retouched.png', (string) ob_get_clean());
+
+    mediaPage($media)
+        ->callAction('replace', ['file' => $retouched])->assertHasNoActionErrors()
+        ->assertSchemaStateSet(['focal' => ['x' => 0.25, 'y' => 0.4]])
+        ->fillForm(['focal' => ['x' => 0.75, 'y' => 0.4]])
+        ->callAction('replace', ['file' => uploadedFixture('Holiday Photo.JPG')])->assertHasNoActionErrors()
+        ->assertSchemaStateSet(['focal' => ['x' => 0.75, 'y' => 0.4]])
+        ->callAction('replace', ['file' => uploadedFixture('rotated-gps.jpg')])->assertHasNoActionErrors()
+        ->assertSchemaStateSet(['focal' => ['x' => 0.5, 'y' => 0.5]])
+        ->call('save')->assertHasNoFormErrors();
+
+    expect($media->fresh()?->focal_x)->toBeNull();
 });
 
 it('refuses a replacement of another family on the file it was given', function () {
