@@ -12,7 +12,6 @@ use Illuminate\Support\Defer\DeferredCallbackCollection;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -291,7 +290,6 @@ it('names the failed deliveries waiting for their next try, and when, in UTC', f
 })->with(['the default time zone' => [null], 'a schedule in Zurich' => ['Europe/Zurich']]);
 
 it('starts no delivery past the remaining budget of the Tick that runs kami:forms:deliver', function () {
-    $this->app->useStoragePath($storage = temporaryPath());
     config(['kami.forms' => [SlowForm::class]]);
     resolve(Schedule::class)->command('kami:forms:deliver')->everyMinute();
     foreach (range(1, 3) as $n) {
@@ -302,12 +300,8 @@ it('starts no delivery past the remaining budget of the Tick that runs kami:form
 
     $this->travelTo('2026-11-09 10:05:00');
 
-    try {
-        expect(Tick::run('cli', 10))->toBe('OK')
-            ->and(DB::table('kami_form_deliveries')->whereNotNull('delivered_at')->count())->toBe(1);
-    } finally {
-        File::deleteDirectory($storage);
-    }
+    expect(Tick::run('cli', 10))->toBe('OK')
+        ->and(DB::table('kami_form_deliveries')->whereNotNull('delivered_at')->count())->toBe(1);
 });
 
 it('starts no delivery once kami:forms:deliver has spent 20 seconds, leaving the rest to the next run', function () {

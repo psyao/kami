@@ -28,12 +28,15 @@ use Workbench\App\Content\Tag;
 uses(RefreshDatabase::class);
 
 // Before the Scheduled date publishing.md gives, and to the second an edit's `updatedAt` is compared at.
-beforeEach(fn () => $this->travelTo(CarbonImmutable::parse('2026-11-11 10:00:00')));
+beforeEach(function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-11-11 10:00:00'));
+    // Parallel processes share the skeleton's `public/`, where `Kami::sitemapUrls()` builds the sitemap.
+    $this->app->usePublicPath(temporaryPath());
+});
 
-/** Storage and disks of the test's own: parallel processes share the skeleton's `storage/`. */
-function guideStorage(): void
+/** Empty disks, whatever an earlier example stored. */
+function guideDisks(): void
 {
-    app()->useStoragePath(temporaryPath());
     Storage::fake('local');
     Storage::fake('public');
 }
@@ -111,9 +114,9 @@ function guideSetups(): array
 
             $run(['page' => $page, 'validated' => $validated, 'email' => $validated['email']]);
         },
-        // An image, its User signed in with a photo uploaded, a PDF, and a file waiting in the storage, on disks of the test's own.
+        // An image, its User signed in with a photo uploaded, a PDF, and a file waiting in the storage, on empty disks.
         'media' => function (Closure $run): void {
-            guideStorage();
+            guideDisks();
             File::ensureDirectoryExists(storage_path('import'));
             File::copy(fixture('media/Holiday Photo.JPG'), storage_path('import/team.jpg'));
             $user = auditUser();
@@ -133,7 +136,7 @@ function guideSetups(): array
         // The old Velox site: its database with a post in HTML and a message, a file copied next to the dump, and an open run.
         // An importer the example declares then runs as a deploy runs it: #587's RichText example failed there.
         'velox' => function (Closure $run): void {
-            guideStorage();
+            guideDisks();
             File::ensureDirectoryExists(storage_path('import/velox'));
             File::copy(fixture('media/pixel.png'), storage_path('import/velox/pixel.png'));
             config(['database.connections.velox' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']]);
@@ -208,7 +211,7 @@ function guideSetups(): array
  */
 function guideArticle(): array
 {
-    guideStorage();
+    guideDisks();
     $user = auditUser();
     test()->actingAs($user);
     $save = resolve(SaveEntry::class);

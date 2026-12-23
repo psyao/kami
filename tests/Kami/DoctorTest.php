@@ -275,8 +275,6 @@ it('accepts a missing SQLite file in a writable directory, which migrate creates
 
     expect((new Doctor)->problems())->toBeEmpty()
         ->and("{$directory}/database.sqlite")->not->toBeFile();
-
-    File::deleteDirectory($directory);
 });
 
 it('fails on a missing SQLite file whose directory is missing or not writable', function (bool $exists) {
@@ -294,8 +292,6 @@ it('fails on a missing SQLite file whose directory is missing or not writable', 
 
     expect("{$directory}/database.sqlite")->not->toBeFile()
         ->and(is_dir($directory))->toBe($exists);
-
-    File::deleteDirectory($directory);
 })->with(['missing directory' => false, 'unwritable directory' => true]);
 
 it('fails when the database connection is not configured', function () {
@@ -352,18 +348,12 @@ it('never reports a panel without Kami', function () {
 
 it('writes its last result under Kami\'s storage directory', function () {
     $this->app->instance(Doctor::class, withoutExtensions('gd', 'imagick'));
-    // A storage of its own: parallel processes share the skeleton's.
-    $this->app->useStoragePath($storage = temporaryPath());
-    withRunningSite();
-
     $this->artisan('kami:doctor')->assertSuccessful();
 
-    $result = File::json("{$storage}/framework/kami/doctor.json");
+    $result = File::json(storage_path('framework/kami/doctor.json'));
     expect($result['checked_at'])->toBeString()
         ->and($result['problems'])->toHaveCount(1)
         ->and($result['problems'][0])->toMatchArray(['severity' => 'warning', 'guide' => 'installation.md#requirements']);
-
-    File::deleteDirectory($storage);
 });
 
 it('keeps Kami\'s storage directory out of git, as Laravel does its own', function () {
@@ -373,8 +363,6 @@ it('keeps Kami\'s storage directory out of git, as Laravel does its own', functi
     $this->artisan('kami:doctor');
 
     expect(File::get("{$storage}/framework/kami/.gitignore"))->toBe("*\n!.gitignore\n");
-
-    File::deleteDirectory($storage);
 });
 
 it('offers its environment errors alone, for kami:install to block on', function () {
@@ -900,8 +888,8 @@ it('warns when Kami cannot write to the page cache directory, whether the page c
     $this->artisan('kami:doctor')->expectsOutputToContain($warning)->expectsOutputToContain('docs/guide/page-cache.md#storage')->assertSuccessful();
     $this->artisan('kami:doctor', ['--strict' => true])->expectsOutputToContain($warning)->assertFailed();
 
+    // Back to writable, or the end of the process could not empty it.
     chmod("{$storage}/framework", 0755);
-    File::deleteDirectory($storage);
 })->with([
     'on' => [true, 'Kami cannot write to storage/framework/kami/pages/: every page boots Laravel, and Kami::remember() caches nothing.'],
     'off' => [false, 'Kami cannot write to storage/framework/kami/pages/: Kami::remember() caches nothing.'],
@@ -923,13 +911,8 @@ describe('search engines', function () {
         File::ensureDirectoryExists($this->public = temporaryPath());
         $this->app->usePublicPath($this->public);
         // The sitemap's state, too.
-        $this->app->useStoragePath($this->storage = temporaryPath());
+        $this->app->useStoragePath(temporaryPath());
         config(['kami.indexable' => false]);
-    });
-
-    afterEach(function () {
-        File::deleteDirectory($this->public);
-        File::deleteDirectory($this->storage);
     });
 
     /** @return list<array{Severity, string}> */
@@ -1028,15 +1011,11 @@ describe('search engines', function () {
 
 describe('the web and the scheduler', function () {
     beforeEach(function () {
-        // Not the skeleton's storage/: tests running in parallel would see each other's Ticks.
-        $this->app->useStoragePath($this->storage = temporaryPath());
+        // An empty storage/: a test would see the Ticks of the one before.
+        $this->app->useStoragePath(temporaryPath());
         withRunningSite();
         $this->schedule = resolve(Schedule::class);
         $this->runs = [];
-    });
-
-    afterEach(function () {
-        File::deleteDirectory($this->storage);
     });
 
     /** The snapshot the last web Tick wrote, changed by `$changes`. */
@@ -1256,15 +1235,6 @@ it('reports an smtp default mailer with no or a blank timeout, with or without a
 ]);
 
 describe('Forms', function () {
-    beforeEach(function () {
-        $this->app->useStoragePath($this->storage = temporaryPath());
-        withRunningSite();
-    });
-
-    afterEach(function () {
-        File::deleteDirectory($this->storage);
-    });
-
     it('fails in production, not elsewhere, while a declared Form would be mailed through the log or array mailer', function (string $environment, string $mailer, array $forms, bool $fails) {
         config(['app.env' => $environment, 'mail.default' => $mailer, 'kami.forms' => $forms]);
 

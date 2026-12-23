@@ -7,7 +7,6 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Auth\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Psyao\Kami\Content\Actions\SaveEntry;
@@ -221,7 +220,6 @@ it('schedules, backdates, unpublishes and republishes as ADR 0019 states', funct
 
 it('writes the next visibility change after each save, read with no query', function () {
     $this->freezeSecond();
-    $this->app->useStoragePath($storage = temporaryPath());
     $later = save(['title' => 'Later', 'author' => 'Ada', 'status' => 'published', 'published_at' => now()->addWeek()]);
     $sooner = save(['title' => 'Sooner', 'author' => 'Ada', 'status' => 'published', 'published_at' => now()->addDay()]);
     save(['title' => 'Draft', 'author' => 'Ada', 'published_at' => now()->addHour()]);
@@ -236,8 +234,6 @@ it('writes the next visibility change after each save, read with no query', func
 
     save(['status' => 'draft'], $later);
     expect(PageCache::manifest())->toMatchArray(['next_change_at' => null]);
-
-    File::deleteDirectory($storage);
 });
 
 it('records the Creator and the Last modifier, and accepts no actor', function () {

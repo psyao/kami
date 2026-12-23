@@ -18,16 +18,12 @@ use Workbench\App\Content\Article;
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    // The test's own: parallel processes share the skeleton's storage/, where the Tick writes its `tick-*` files.
+    // Empty: an earlier test leaves its `tick-*` files in storage/.
     $this->app->useStoragePath($this->storage = temporaryPath());
     $this->runs = [];
     $this->schedule = resolve(Schedule::class);
     config(['kami.tick.token' => 'planner-token']);
     Kami::routes();
-});
-
-afterEach(function (): void {
-    File::deleteDirectory($this->storage);
 });
 
 /** The host's planner calling the tick URL at a given time. */

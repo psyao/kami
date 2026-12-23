@@ -8,6 +8,7 @@ use Filament\Notifications\NotificationMailbox;
 use Illuminate\Console\Scheduling\CallbackEvent;
 use Illuminate\Contracts\Image\Driver;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Image\Drivers\GdDriver;
 use Illuminate\Image\Drivers\ImagickDriver;
@@ -42,6 +43,19 @@ use Workbench\App\Models\User;
 // Before anything calls it: PHP remembers which function an unqualified call found first.
 require_once __DIR__ . '/Fixtures/posix_setrlimit.php';
 
+// Each test process has a directory of its own, for its `storage/` and `temporaryPath()`, named before any application boots: neither a run's parallel
+// processes nor two runs at once in one checkout touch each other's files there (#763). The skeleton's `public/` and `bootstrap/cache/` stay shared.
+// Laravel's own subdirectories, as `config/view.php` needs `framework/views` to exist.
+$process = sys_get_temp_dir() . '/kami-' . bin2hex(random_bytes(8));
+$_ENV['LARAVEL_STORAGE_PATH'] = "{$process}/storage";
+
+foreach (['app', 'framework/cache', 'framework/sessions', 'framework/views', 'logs'] as $directory) {
+    mkdir("{$process}/storage/{$directory}", 0755, true);
+}
+
+// A run interrupted by Ctrl-C or killed leaves its directories to the system's cleaning of the temporary folder.
+register_shutdown_function(fn (): bool => (new Filesystem)->deleteDirectory($process));
+
 // One directory per suite: `Install/` boots without the Workbench.
 // Livewire keeps static state between tests of a process: a component booted by one test leaves `disableBackButtonCache` set,
 // and the next test's first response, a Conversion's for one, goes out with Livewire's `no-store` instead of its own Cache-Control.
@@ -59,10 +73,10 @@ pest()->extend(TestCase::class)->beforeEach(function (): void {
 })->in('Browser');
 pest()->extend(InstallTestCase::class)->in('Install');
 
-/** A directory of the test's own, as parallel processes share the skeleton's `storage/`. Random, not `uniqid()`: two processes reading the same microsecond would share it, and one's cleanup delete the other's files (#338). */
+/** A path of the test's own, not created yet, in the process's directory: whatever the test leaves there goes when the process ends. */
 function temporaryPath(): string
 {
-    return sys_get_temp_dir() . '/kami-' . bin2hex(random_bytes(8));
+    return dirname($_ENV['LARAVEL_STORAGE_PATH']) . '/' . bin2hex(random_bytes(8));
 }
 
 /** A published `InertiaPage` at `/inertia_page/hello-world`, behind the site's Inertia middleware on Kami's pages unless told otherwise. */

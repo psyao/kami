@@ -74,21 +74,17 @@ it('installs Kami on SQLite without a terminal', function () {
 
 it('makes a new Content version, as views may have changed, with the next visibility change a deploy may have left stale', function () {
     $this->bootWithTypes([Article::class]);
-    $this->app->useStoragePath($storage = temporaryPath());
-    File::ensureDirectoryExists($storage);
     install()->assertSuccessful();
     resolve(SaveEntry::class)->handle(Article::class, ['title' => 'Later', 'author' => 'Ada', 'status' => 'published', 'published_at' => '2099-01-01 09:00']);
     $before = PageCache::version();
-    File::put("{$storage}/framework/kami/pages/manifest.json", json_encode(['version' => $before, 'next_change_at' => null]));
-    File::put("{$storage}/framework/kami/visibility-default.json", '{"next_change_at":null}');
+    File::put(storage_path('framework/kami/pages/manifest.json'), json_encode(['version' => $before, 'next_change_at' => null]));
+    File::put(storage_path('framework/kami/visibility-default.json'), '{"next_change_at":null}');
 
     install()->assertSuccessful();
 
-    expect("{$storage}/framework/kami/visibility-default.json")->not->toBeFile()
+    expect(storage_path('framework/kami/visibility-default.json'))->not->toBeFile()
         ->and(PageCache::manifest()['version'] ?? null)->not->toBe($before)
         ->and(PageCache::manifest()['next_change_at'] ?? null)->toBe(CarbonImmutable::parse('2099-01-01 09:00', 'UTC')->getTimestamp());
-
-    File::deleteDirectory($storage);
 });
 
 it('creates a missing SQLite file, as on a first deploy from git', function () {
@@ -420,14 +416,10 @@ describe('public/robots.txt', function () {
 describe('the sitemap', function () {
     beforeEach(function () {
         $this->bootWithTypes([Label::class]);
-        // Its state lives in storage/, which the skeleton keeps from one run to the next.
-        $this->app->useStoragePath($this->storage = temporaryPath());
-        File::ensureDirectoryExists($this->storage);
+        // Its state lives in storage/, which one test would leave to the next.
+        $this->app->useStoragePath($storage = temporaryPath());
+        File::ensureDirectoryExists($storage);
         config(['kami.sites.default.locales' => ['fr']]);
-    });
-
-    afterEach(function () {
-        File::deleteDirectory($this->storage);
     });
 
     // A Tick's hourly `kami:sitemap` rebuilds it, and a missing one is built on its first request (ADR 0027).
@@ -458,7 +450,6 @@ it('has no kami:upgrade: kami:install serves every deploy', function () {
     expect(Artisan::all())->toHaveKey('kami:install')->not->toHaveKey('kami:upgrade');
 });
 
-// Here rather than in the parallel `Kami` suite: `view:cache` clears the compiled views other workers render from.
 it('lets the site cache its views, as `php artisan optimize` does', function () {
     $this->bootWithKamiOnAPanel();
 

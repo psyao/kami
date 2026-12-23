@@ -417,8 +417,6 @@ describe('folders', function () {
     });
 
     it('moves a selection to a folder or to none, with one new Content version', function () {
-        // The test's own: parallel processes share the skeleton's storage/, and its Content version.
-        $this->app->useStoragePath($storage = temporaryPath());
         $role = ['kami.media.view', 'kami.media.update'];
         $version = PageCache::version();
 
@@ -441,8 +439,6 @@ describe('folders', function () {
             ->assertCanNotSeeTableRecords([$this->loose]);
 
         expect($this->loose->fresh()?->folder_id)->toBeNull();
-
-        File::deleteDirectory($storage);
     });
 
     it('asks where to move a selection, rather than taking it out of its folder by default', function () {

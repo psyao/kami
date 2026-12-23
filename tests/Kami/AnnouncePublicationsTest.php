@@ -23,16 +23,11 @@ use Workbench\App\Content\Label;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    // The test's own: parallel processes share the skeleton's public/ and storage/.
-    $this->app->usePublicPath($this->public = temporaryPath());
-    $this->app->useStoragePath($this->storage = temporaryPath());
-    File::ensureDirectoryExists($this->public);
+    // Parallel processes share the skeleton's public/, and an earlier test leaves its state in storage/.
+    $this->app->usePublicPath($public = temporaryPath());
+    $this->app->useStoragePath(temporaryPath());
+    File::ensureDirectoryExists($public);
     Kami::routes();
-});
-
-afterEach(function () {
-    File::deleteDirectory($this->public);
-    File::deleteDirectory($this->storage);
 });
 
 function scheduledArticle(string $title, string $at, string $locale = 'fr'): Entry

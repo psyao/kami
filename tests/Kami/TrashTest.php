@@ -6,7 +6,6 @@ use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\File;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Psyao\Kami\Admin\Internal\EntryResource\EditEntry;
@@ -113,15 +112,12 @@ it('names ten children, then how many more', function (int $children, string $lo
 
 it('rewrites the next visibility change, leaving the Trash out', function () {
     $this->freezeSecond();
-    $this->app->useStoragePath($storage = temporaryPath());
     $sooner = resolve(SaveEntry::class)->handle(Article::class, ['title' => 'Sooner', 'author' => 'Ada', 'status' => 'published', 'published_at' => now()->addDay()]);
     resolve(SaveEntry::class)->handle(Article::class, ['title' => 'Later', 'author' => 'Ada', 'status' => 'published', 'published_at' => now()->addWeek()]);
 
     resolve(TrashEntry::class)->handle($sooner);
 
     expect(PageCache::manifest()['next_change_at'] ?? null)->toBe(now()->addWeek()->getTimestamp());
-
-    File::deleteDirectory($storage);
 });
 
 it('reads a trashed target as absent in relations, both ways', function () {
@@ -166,7 +162,6 @@ it('records the actor and dispatches EntryRestored once', function () {
 
 it('rewrites the next visibility change on a restore', function () {
     $this->freezeSecond();
-    $this->app->useStoragePath($storage = temporaryPath());
     $entry = resolve(SaveEntry::class)->handle(Article::class, ['title' => 'Sooner', 'author' => 'Ada', 'status' => 'published', 'published_at' => now()->addDay()]);
     resolve(TrashEntry::class)->handle($entry);
     expect(PageCache::manifest())->toMatchArray(['next_change_at' => null]);
@@ -174,8 +169,6 @@ it('rewrites the next visibility change on a restore', function () {
     resolve(RestoreEntry::class)->handle($entry);
 
     expect(PageCache::manifest()['next_change_at'] ?? null)->toBe(now()->addDay()->getTimestamp());
-
-    File::deleteDirectory($storage);
 });
 
 it('refuses a restore under a trashed Parent, naming it', function () {

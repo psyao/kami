@@ -19,14 +19,10 @@ use Psyao\Kami\Scheduling\Internal\Tick;
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    // The test's own: parallel processes share the skeleton's storage/, where the Tick writes `tick-cli`.
+    // Empty: an earlier test leaves its `tick-*` files in storage/.
     $this->app->useStoragePath($this->storage = temporaryPath());
     $this->runs = [];
     $this->schedule = resolve(Schedule::class);
-});
-
-afterEach(function (): void {
-    File::deleteDirectory($this->storage);
 });
 
 /** `kami:tick` at a given time, asserting its result. */

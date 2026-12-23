@@ -62,6 +62,13 @@ abstract class InstallTestCase extends Orchestra
         return $this->panelProviders;
     }
 
+    /** A fresh Tick, as in `TestCase`: the first visit over a new `storage/` would start one, whose query a test counts. */
+    protected function defineEnvironment($app): void
+    {
+        @mkdir($app->storagePath('framework/kami'), 0755, true);
+        touch($app->storagePath('framework/kami/tick-cli'));
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

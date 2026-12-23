@@ -55,7 +55,7 @@ final class PreventRequestForgeryInTests extends PreventRequestForgery
 }
 
 beforeEach(function () {
-    // A `storage/` of the test's own: parallel processes share the skeleton's.
+    // An empty `storage/`: the page cache is on, and a page another test stored would answer.
     $this->app->useStoragePath(temporaryPath());
     // Livewire's assets as `kami:install` publishes them, so its script tag names the build it loads.
     $this->app->usePublicPath(temporaryPath());

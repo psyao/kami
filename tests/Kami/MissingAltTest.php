@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Filament\Actions\Testing\TestAction;
 use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Psyao\Kami\Admin\Internal\EntryResource\CreateEntry;
 use Psyao\Kami\Admin\Internal\EntryResource\EditEntry;
@@ -29,8 +28,6 @@ beforeEach(function () {
 it('warns in kami:doctor with the count of images missing their alt text, which the dashboard then lists', function () {
     withConversionsServed();
     withRunningSite();
-    app()->useStoragePath($storage = temporaryPath());
-    File::ensureDirectoryExists("{$storage}/framework/kami");
     $save = resolve(SaveMedia::class);
     $save->handle(fixture('media/pixel.png'));
     $save->handle(fixture('media/logo.svg'));
