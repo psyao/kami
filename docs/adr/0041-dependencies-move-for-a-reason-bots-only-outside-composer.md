@@ -2,7 +2,7 @@
 
 This covers `psyao/kami` and `psyao/kami-starter`. A site keeps its own `composer.lock` and its own update policy; the guide recommends one.
 
-Kami is a package: it ships no `composer.lock`, and every CI run resolves its dependencies afresh, at the newest versions on every pull request and nightly on `main`, and at the lowest under the Lowest job. The newest resolution is the drift detector: a nightly run that turns red is fixed by hand in a `fix:` pull request, as in #696. A version bot on Composer would have nothing to bump but the constraints in `composer.json`, which are the **Dependency floors**: the oldest versions Kami admits, and the ones the Lowest job tests. Raising a floor without a reason narrows what sites may install for no gain, so a floor moves for one of three reasons only:
+Kami is a package: it ships no `composer.lock`, and every CI run resolves its dependencies afresh, at the newest versions on every pull request and nightly on `main`, and at the lowest under the Lowest job. The newest resolution is the drift detector: a nightly run that turns red is fixed by hand in a `fix:` pull request, as in #696. One exception: a French line missing in a Filament release waits for Filament (#706). A version bot on Composer would have nothing to bump but the constraints in `composer.json`, which are the **Dependency floors**: the oldest versions Kami admits, and the ones the Lowest job tests. Raising a floor without a reason narrows what sites may install for no gain, so a floor moves for one of three reasons only:
 
 1. every version below the new floor carries a published security advisory;
 2. Kami needs an API or a fix the new floor is the first to hold;
