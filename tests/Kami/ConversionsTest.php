@@ -150,6 +150,22 @@ it('serves AVIF and WebP where this host encodes them, in that format', function
     expect(getimagesize($response->baseResponse->getFile()->getPathname()))->toMatchArray([0 => 40, 1 => 30, 'mime' => "image/{$format}"]);
 })->with(['avif', 'webp']);
 
+it('drops the alpha channel a crop adds to an opaque picture, and keeps a transparent one\'s', function (string $color, bool $transparent): void {
+    config(['images.default' => 'imagick']);
+
+    if ((resolve(ImageFormats::class)->available()['avif'] ?? null) !== 'imagick') {
+        $this->markTestSkipped('Imagick encodes no AVIF on this host.');
+    }
+
+    $picture = new Imagick;
+    $picture->newImage(60, 60, $color, 'png');
+    $media = resolve(SaveMedia::class)->handle(UploadedFile::fake()->createWithContent('square.png', $picture->getImageBlob()));
+    $served = new Imagick($this->get($media->url('card', 40, 'avif'))->assertOk()->baseResponse->getFile()->getPathname());
+
+    expect($served->getImageGeometry())->toBe(['width' => 40, 'height' => 30])
+        ->and($served->getImageAlphaChannel())->toBe($transparent);
+})->with(['opaque' => ['red', false], 'transparent' => ['rgba(255, 0, 0, 0.5)', true]]);
+
 it('answers 404 and generates nothing for a format this host fails to encode, or kami.media.avif switches off', function (string $format, Closure $unavailable): void {
     $unavailable();
     $media = rotatedPhoto();

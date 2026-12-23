@@ -9,7 +9,8 @@ use Imagick;
 use Intervention\Image\Interfaces\ImageInterface;
 
 /**
- * Drops EXIF, GPS and every other profile from a Conversion (principle 2). GD never writes them back; Imagick keeps them unless stripped.
+ * Drops EXIF, GPS and every other profile from a Conversion (principle 2), and the alpha channel an opaque picture has no use for. GD never writes
+ * metadata back; Imagick keeps it unless stripped.
  *
  * @internal
  */
@@ -22,6 +23,12 @@ final class StripMetadata implements Transformation
 
         if ($native instanceof Imagick) {
             $native->stripImage();
+
+            // Intervention's crop adds one to every picture, and from the 292nd AVIF with alpha in one process, Imagick encodes no AVIF at all (#757).
+            // ponytail: pictures with real transparency still meet that limit; `kami:media:warm` run again resumes, V1 splits its run if a friction shows it.
+            if ($native->getImageAlphaChannel() && $native->getImageChannelRange(Imagick::CHANNEL_ALPHA)['minima'] >= Imagick::getQuantum()) {
+                $native->setImageAlphaChannel(Imagick::ALPHACHANNEL_OFF);
+            }
         }
 
         return $image;
