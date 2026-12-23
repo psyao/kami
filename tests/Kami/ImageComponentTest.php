@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\ViewException;
@@ -191,4 +192,36 @@ it('renders a listing\'s covers with no query once the Entries are loaded with t
     expect($loading)->toBe(6)
         ->and(DB::getQueryLog())->toHaveCount(7)
         ->and(substr_count($markup, '<picture class="kami-image">'))->toBe(3);
+});
+
+it('prints the markup it printed before the gallery budget, URLs included', function (string $fixture, array $values, string $preset, string $markup): void {
+    // Both formats offered whatever this host encodes.
+    Cache::put('kami-media:formats:' . PHP_SAPI, ['avif' => 'gd', 'webp' => 'gd']);
+    $media = resolve(SaveMedia::class)->handle(fixture("media/{$fixture}"), $values, locale: 'fr');
+    Site::useLocale('en');
+
+    expect(renderImage($media, "preset=\"{$preset}\""))->toBe(str_replace('{id}', $media->id, $markup));
+})->with([
+    // Read from 23e210f, the last commit that built each URL on its own: never recompute them.
+    'cropped, its alt text fallen back' => ['rotated-gps.jpg', ['alt' => 'Un drapeau'], 'card', '<picture class="kami-image"><source type="image/avif" srcset="http://localhost/media/{id}/f9da51f6/card-20.avif 20w, http://localhost/media/{id}/f9da51f6/card-40.avif 40w" sizes="(min-width: 60rem) 33vw, 100vw"><source type="image/webp" srcset="http://localhost/media/{id}/f9da51f6/card-20.webp 20w, http://localhost/media/{id}/f9da51f6/card-40.webp 40w" sizes="(min-width: 60rem) 33vw, 100vw"><img src="http://localhost/media/{id}/f9da51f6/card-40.jpg" srcset="http://localhost/media/{id}/f9da51f6/card-20.jpg 20w, http://localhost/media/{id}/f9da51f6/card-40.jpg 40w" sizes="(min-width: 60rem) 33vw, 100vw" width="40" height="30" alt="Un drapeau" lang="fr" loading="lazy" decoding="async"></picture>'],
+    'cropped, its Focal point off centre' => ['rotated-gps.jpg', ['focal' => ['x' => 0.5, 'y' => 0.1]], 'card', '<picture class="kami-image"><source type="image/avif" srcset="http://localhost/media/{id}/d330e9ef/card-20.avif 20w, http://localhost/media/{id}/d330e9ef/card-40.avif 40w" sizes="(min-width: 60rem) 33vw, 100vw"><source type="image/webp" srcset="http://localhost/media/{id}/d330e9ef/card-20.webp 20w, http://localhost/media/{id}/d330e9ef/card-40.webp 40w" sizes="(min-width: 60rem) 33vw, 100vw"><img src="http://localhost/media/{id}/d330e9ef/card-40.jpg" srcset="http://localhost/media/{id}/d330e9ef/card-20.jpg 20w, http://localhost/media/{id}/d330e9ef/card-40.jpg 40w" sizes="(min-width: 60rem) 33vw, 100vw" width="40" height="30" alt="" loading="lazy" decoding="async"></picture>'],
+    'uncropped, its Focal point off centre, decorative' => ['rotated-gps.jpg', ['alt' => 'Un drapeau', 'decorative' => true, 'focal' => ['x' => 0.5, 'y' => 0.1]], 'content', '<picture class="kami-image"><source type="image/avif" srcset="http://localhost/media/{id}/559cad8f/content-20.avif 20w"><source type="image/webp" srcset="http://localhost/media/{id}/559cad8f/content-20.webp 20w"><img src="http://localhost/media/{id}/559cad8f/content-20.jpg" srcset="http://localhost/media/{id}/559cad8f/content-20.jpg 20w" width="20" height="30" alt="" loading="lazy" decoding="async"></picture>'],
+    'narrower than every width, a PNG' => ['pixel.png', [], 'hero', '<picture class="kami-image"><source type="image/avif" srcset="http://localhost/media/{id}/a62102c3/hero-80.avif 20w"><source type="image/webp" srcset="http://localhost/media/{id}/a62102c3/hero-80.webp 20w"><img src="http://localhost/media/{id}/a62102c3/hero-80.png" srcset="http://localhost/media/{id}/a62102c3/hero-80.png 20w" width="20" height="10" alt="" loading="lazy" decoding="async"></picture>'],
+    'at its own width' => ['rotated-gps.jpg', [], 'original', '<picture class="kami-image"><source type="image/avif" srcset="http://localhost/media/{id}/559cad8f/original-40.avif 40w"><source type="image/webp" srcset="http://localhost/media/{id}/559cad8f/original-40.webp 40w"><img src="http://localhost/media/{id}/559cad8f/original-40.jpg" srcset="http://localhost/media/{id}/559cad8f/original-40.jpg 40w" width="40" height="60" alt="" loading="lazy" decoding="async"></picture>'],
+    'in the fallback format alone' => ['rotated-gps.jpg', [], 'kami-social', '<picture class="kami-image"><img src="http://localhost/media/{id}/fea324a0/kami-social-1200.jpg" srcset="http://localhost/media/{id}/fea324a0/kami-social-1200.jpg 40w" width="40" height="21" alt="" loading="lazy" decoding="async"></picture>'],
+    'an SVG' => ['logo.svg', ['alt' => 'Kami'], 'card', '<picture class="kami-image"><img src="http://localhost/media/{id}/c1e5adf6/logo.svg" width="120" height="80" alt="Kami" lang="fr" loading="lazy" decoding="async"></picture>'],
+]);
+
+it('follows a change of Site URL, preset or format between two images of one request', function (): void {
+    $media = photo();
+    renderImage($media);
+
+    Cache::memo()->forget('kami-media:formats:' . PHP_SAPI);
+    Cache::memo()->put('kami-media:formats:' . PHP_SAPI, ['webp' => 'gd']);
+    config(['kami.sites.default.url' => 'https://example.test/', 'kami.media.presets' => [ImagePreset::make('card')->widths([30])]]);
+
+    expect(renderImage($media))->toBe('<picture class="kami-image">'
+        . "<source type=\"image/webp\" srcset=\"https://example.test/media/{$media->id}/559cad8f/card-30.webp 30w\">"
+        . "<img src=\"https://example.test/media/{$media->id}/559cad8f/card-30.jpg\" srcset=\"https://example.test/media/{$media->id}/559cad8f/card-30.jpg 30w\""
+        . ' width="30" height="45" alt="" loading="lazy" decoding="async"></picture>');
 });

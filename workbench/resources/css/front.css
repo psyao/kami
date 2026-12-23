@@ -5,3 +5,17 @@
     display: inline-block;
     padding-block: 0.25rem;
 }
+
+/* A Project's gallery. */
+.gallery {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr));
+    list-style: none;
+    padding: 0;
+}
+
+.gallery img {
+    height: auto;
+    width: 100%;
+}

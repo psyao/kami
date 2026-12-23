@@ -124,9 +124,9 @@ it('renders related Entries in pick order, a Draft left out, in an exact number 
     DB::enableQueryLog();
     $response = $this->get('/project/kami')->assertOk()->assertSeeInOrder(['Last', 'First'])->assertDontSee('Hidden');
 
-    // The page's four, the rows, the targets, their Translations, the Articles' rows, the view's `tags` rows, the head's look for the Site settings,
-    // its Social image Reference, then the `cover` rows its type's `socialImage()` reads, which the view finds loaded.
-    expect(DB::getQueryLog())->toHaveCount(12);
+    // The page's four, the rows, the targets, their Translations, the Articles' rows, the view's `tags` rows and its `gallery` rows, the head's look for the
+    // Site settings, its Social image Reference, then the `cover` rows its type's `socialImage()` reads, which the view finds loaded.
+    expect(DB::getQueryLog())->toHaveCount(13);
     $response->assertSee('/articles/last');
 });
 
