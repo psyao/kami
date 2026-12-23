@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.1](https://github.com/psyao/kami/compare/v0.11.0...v0.11.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* keep Kami's Rector set from breaking final Filament pages and Livewire components ([#764](https://github.com/psyao/kami/issues/764)) ([#768](https://github.com/psyao/kami/issues/768)) ([e373549](https://github.com/psyao/kami/commit/e37354928572110c4fe95395fc21dbae051401aa))
+
 ## [0.11.0](https://github.com/psyao/kami/compare/v0.10.7...v0.11.0) (2026-12-23)
 
 
