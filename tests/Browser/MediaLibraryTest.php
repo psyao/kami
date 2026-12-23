@@ -104,9 +104,10 @@ it('takes several files dragged onto the library at once', function () {
 });
 
 it('previews an SVG no taller than a raster in the upload modal', function () {
-    $page = signIn()->navigate('/admin/media')
+    // Once the modal is still: FilePond ignores a drop beside its area.
+    $page = idle(signIn()->navigate('/admin/media')
         ->click('internal:role=button[name="Upload"s]')
-        ->assertPresent('.filepond--drop-label');
+        ->assertPresent('.filepond--drop-label'));
 
     // A small raster, drawn here as no binary file goes through `dropFiles()`, beside an SVG with no size of its own.
     $page->script(<<<'JS'
@@ -141,9 +142,9 @@ it('refuses another type in a sentence, before any upload, in Replace file and i
         ["/admin/media/{$media->id}/edit", 'Replace file', 'Only another image can replace this one.'],
         ["/admin/projects/{$entry->id}/edit", 'Upload a file for Cover image', 'This field takes images only.'],
     ] as [$url, $button, $sentence]) {
-        $page->navigate($url)
+        idle($page->navigate($url)
             ->click("internal:role=button[name=\"{$button}\"s]")
-            ->assertPresent('.filepond--drop-label')
+            ->assertPresent('.filepond--drop-label'))
             ->script(dropFiles(['Brochure.pdf' => '%PDF-1.4']));
         assertAxeClean(idle($page->assertSeeIn('.filepond--file-status', $sentence)->assertDontSee('Expects')), admin: true)
             ->assertNoJavaScriptErrors();
