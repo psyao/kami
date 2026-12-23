@@ -11,4 +11,4 @@ if [ "${#settings[@]}" -ne "$(grep -cvE '^(;|$)' tests/infomaniak.ini)" ]; then
     echo "tests/infomaniak.ini holds a line other than \`key = value\` or \`; comment\`" >&2
     exit 1
 fi
-exec php "${settings[@]}" vendor/bin/pest --testsuite=Kami "$@"
+exec php -dauto_prepend_file=tests/without-home.php "${settings[@]}" vendor/bin/pest --testsuite=Kami "$@"
