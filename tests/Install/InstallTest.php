@@ -417,13 +417,9 @@ describe('the sitemap', function () {
     beforeEach(function () {
         $this->bootWithTypes([Label::class]);
         // Its state lives in storage/, which one test would leave to the next.
-        $this->app->useStoragePath($this->storage = temporaryPath());
-        File::ensureDirectoryExists($this->storage);
+        $this->app->useStoragePath($storage = temporaryPath());
+        File::ensureDirectoryExists($storage);
         config(['kami.sites.default.locales' => ['fr']]);
-    });
-
-    afterEach(function () {
-        File::deleteDirectory($this->storage);
     });
 
     // A Tick's hourly `kami:sitemap` rebuilds it, and a missing one is built on its first request (ADR 0027).

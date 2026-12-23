@@ -25,10 +25,6 @@ beforeEach(function (): void {
     $this->schedule = resolve(Schedule::class);
 });
 
-afterEach(function (): void {
-    File::deleteDirectory($this->storage);
-});
-
 /** `kami:tick` at a given time, asserting its result. */
 function tickAt(object $test, string $time, string $result = 'OK'): void
 {

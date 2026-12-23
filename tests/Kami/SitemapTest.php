@@ -30,11 +30,6 @@ beforeEach(function () {
     Kami::routes();
 });
 
-afterEach(function () {
-    File::deleteDirectory($this->public);
-    File::deleteDirectory($this->storage);
-});
-
 /** @param array<string, mixed> $values */
 function sitemapArticle(string $locale, array $values, ?Entry $entry = null): Entry
 {

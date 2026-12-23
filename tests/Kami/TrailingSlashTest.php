@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Inertia\Support\SessionKey;
 use Psyao\Kami\Content\Actions\SaveEntry;
@@ -27,10 +26,6 @@ beforeEach(function () {
     $this->app->useStoragePath($this->storage = temporaryPath());
     config(['kami.page_cache.enabled' => true]);
     Kami::routes();
-});
-
-afterEach(function () {
-    File::deleteDirectory($this->storage);
 });
 
 /**

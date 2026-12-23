@@ -72,15 +72,17 @@ final class SetsConsentCookie
 }
 
 beforeEach(function () {
-    // An empty `storage/`: the suite turns the page cache off for the other tests.
+    // An empty `storage/`: the page cache is on, and a page an earlier test stored would answer.
     $this->app->useStoragePath($this->storage = temporaryPath());
     config(['kami.page_cache.enabled' => true]);
     Kami::routes();
 });
 
-afterEach(function () {
-    File::deleteDirectory($this->storage);
-});
+// `File::replace()` in a read-only directory: PHP's `tempnam()` falls back to the system's temporary folder, and Laravel stops on its notice, leaving the empty file.
+function deleteTempnamFallback(string $name): void
+{
+    File::delete(File::glob(sys_get_temp_dir() . "/{$name}*"));
+}
 
 /** @param array<string, mixed> $values */
 function cachedArticle(array $values = []): Entry
@@ -413,8 +415,8 @@ it('makes every page and fragment stale and deletes every stored page on kami:ca
     $this->get('/articles/hello-world')->assertSee('Unseen');
 })->with([
     'kami:cache:clear',
-    // The other tasks would empty the skeleton's bootstrap cache, which parallel processes share.
-    'optimize:clear' => 'optimize:clear --except=config,compiled,events,routes,views',
+    // The excepted tasks would empty the skeleton's bootstrap cache, which parallel processes share.
+    'optimize:clear' => 'optimize:clear --except=config,compiled,events,routes',
 ]);
 
 it('makes every page stale on Kami::flushCache()', function () {
@@ -449,6 +451,7 @@ it('serves the page with no visibility query and nothing reported when storage/ 
     $this->get('/articles/hello-world')->assertOk()->assertSee('Hello world');
 
     chmod($directory, 0755);
+    deleteTempnamFallback('web-environment.json');
     expect(array_filter(DB::getQueryLog(), fn (array $query): bool => str_contains($query['query'], 'min(')))->toBe([]);
     Exceptions::assertNothingReported();
 })->with([
@@ -467,6 +470,7 @@ it('renders a page it could not store on every request, never as a hit', functio
     $response = $this->get('/articles/hello-world');
 
     chmod($directory, 0755);
+    deleteTempnamFallback($stored[0]->getFilename());
     $response->assertOk()->assertSee('Hello world')->assertHeaderMissing('ETag');
 });
 

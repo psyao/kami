@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\File;
 use Illuminate\Testing\TestResponse;
 use Psyao\Kami\Content\Actions\SaveEntry;
 use Psyao\Kami\Facades\Kami;
@@ -16,7 +15,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
     // The page cache on, over an empty `storage/`.
-    $this->app->useStoragePath($this->storage = temporaryPath());
+    $this->app->useStoragePath(temporaryPath());
     config(['kami.page_cache.enabled' => true]);
     Kami::routes();
     // Every format offered, whatever this host encodes: the heaviest page.
@@ -27,10 +26,6 @@ beforeEach(function (): void {
     DB::table('kami_media_translations')->pluck('id')->each(fn (string $id) => DB::table('kami_media_translations')->where('id', $id)->update(['alt' => fake()->sentence(7, false)]));
     // The second half off centre, whose URLs say so.
     DB::table('kami_media')->where('size', '>', 2_000_359)->update(['focal_x' => 0.3, 'focal_y' => 0.4]);
-});
-
-afterEach(function (): void {
-    File::deleteDirectory($this->storage);
 });
 
 /** The page of an Entry showing this many pictures, each linked to its whole image. */

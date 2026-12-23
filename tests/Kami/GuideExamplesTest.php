@@ -114,7 +114,7 @@ function guideSetups(): array
 
             $run(['page' => $page, 'validated' => $validated, 'email' => $validated['email']]);
         },
-        // An image, its User signed in with a photo uploaded, a PDF, and a file waiting in the storage, on disks of the test's own.
+        // An image, its User signed in with a photo uploaded, a PDF, and a file waiting in the storage, on empty disks.
         'media' => function (Closure $run): void {
             guideDisks();
             File::ensureDirectoryExists(storage_path('import'));

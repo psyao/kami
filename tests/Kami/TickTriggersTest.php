@@ -26,10 +26,6 @@ beforeEach(function (): void {
     Kami::routes();
 });
 
-afterEach(function (): void {
-    File::deleteDirectory($this->storage);
-});
-
 /** The host's planner calling the tick URL at a given time. */
 function plannerCall(object $test, string $time, string $method = 'get'): TestResponse
 {

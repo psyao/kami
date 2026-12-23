@@ -275,8 +275,6 @@ it('accepts a missing SQLite file in a writable directory, which migrate creates
 
     expect((new Doctor)->problems())->toBeEmpty()
         ->and("{$directory}/database.sqlite")->not->toBeFile();
-
-    File::deleteDirectory($directory);
 });
 
 it('fails on a missing SQLite file whose directory is missing or not writable', function (bool $exists) {
@@ -294,8 +292,6 @@ it('fails on a missing SQLite file whose directory is missing or not writable', 
 
     expect("{$directory}/database.sqlite")->not->toBeFile()
         ->and(is_dir($directory))->toBe($exists);
-
-    File::deleteDirectory($directory);
 })->with(['missing directory' => false, 'unwritable directory' => true]);
 
 it('fails when the database connection is not configured', function () {
@@ -367,8 +363,6 @@ it('keeps Kami\'s storage directory out of git, as Laravel does its own', functi
     $this->artisan('kami:doctor');
 
     expect(File::get("{$storage}/framework/kami/.gitignore"))->toBe("*\n!.gitignore\n");
-
-    File::deleteDirectory($storage);
 });
 
 it('offers its environment errors alone, for kami:install to block on', function () {
@@ -894,8 +888,8 @@ it('warns when Kami cannot write to the page cache directory, whether the page c
     $this->artisan('kami:doctor')->expectsOutputToContain($warning)->expectsOutputToContain('docs/guide/page-cache.md#storage')->assertSuccessful();
     $this->artisan('kami:doctor', ['--strict' => true])->expectsOutputToContain($warning)->assertFailed();
 
+    // Back to writable, or the end of the process could not empty it.
     chmod("{$storage}/framework", 0755);
-    File::deleteDirectory($storage);
 })->with([
     'on' => [true, 'Kami cannot write to storage/framework/kami/pages/: every page boots Laravel, and Kami::remember() caches nothing.'],
     'off' => [false, 'Kami cannot write to storage/framework/kami/pages/: Kami::remember() caches nothing.'],
@@ -917,13 +911,8 @@ describe('search engines', function () {
         File::ensureDirectoryExists($this->public = temporaryPath());
         $this->app->usePublicPath($this->public);
         // The sitemap's state, too.
-        $this->app->useStoragePath($this->storage = temporaryPath());
+        $this->app->useStoragePath(temporaryPath());
         config(['kami.indexable' => false]);
-    });
-
-    afterEach(function () {
-        File::deleteDirectory($this->public);
-        File::deleteDirectory($this->storage);
     });
 
     /** @return list<array{Severity, string}> */
@@ -1023,14 +1012,10 @@ describe('search engines', function () {
 describe('the web and the scheduler', function () {
     beforeEach(function () {
         // An empty storage/: a test would see the Ticks of the one before.
-        $this->app->useStoragePath($this->storage = temporaryPath());
+        $this->app->useStoragePath(temporaryPath());
         withRunningSite();
         $this->schedule = resolve(Schedule::class);
         $this->runs = [];
-    });
-
-    afterEach(function () {
-        File::deleteDirectory($this->storage);
     });
 
     /** The snapshot the last web Tick wrote, changed by `$changes`. */

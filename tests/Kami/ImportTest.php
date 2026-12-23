@@ -452,7 +452,7 @@ it('names the item whose file is missing or unreadable', function (Closure $path
             test()->markTestSkipped('root reads any file.');
         }
 
-        $path = tempnam(sys_get_temp_dir(), 'kami');
+        $path = temporaryPath();
         file_put_contents($path, (string) file_get_contents(fixture('media/pixel.png')));
         chmod($path, 0o000);
 

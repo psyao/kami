@@ -24,15 +24,10 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     // Parallel processes share the skeleton's public/, and an earlier test leaves its state in storage/.
-    $this->app->usePublicPath($this->public = temporaryPath());
-    $this->app->useStoragePath($this->storage = temporaryPath());
-    File::ensureDirectoryExists($this->public);
+    $this->app->usePublicPath($public = temporaryPath());
+    $this->app->useStoragePath(temporaryPath());
+    File::ensureDirectoryExists($public);
     Kami::routes();
-});
-
-afterEach(function () {
-    File::deleteDirectory($this->public);
-    File::deleteDirectory($this->storage);
 });
 
 function scheduledArticle(string $title, string $at, string $locale = 'fr'): Entry

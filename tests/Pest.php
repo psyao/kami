@@ -43,8 +43,9 @@ use Workbench\App\Models\User;
 // Before anything calls it: PHP remembers which function an unqualified call found first.
 require_once __DIR__ . '/Fixtures/posix_setrlimit.php';
 
-// Each test process works in a directory of its own, with its `storage/`, named before any application boots: neither a run's parallel processes nor
-// two runs at once in one checkout touch each other's files (#763). Laravel's own subdirectories, as `config/view.php` needs `framework/views` to exist.
+// Each test process has a directory of its own, for its `storage/` and `temporaryPath()`, named before any application boots: neither a run's parallel
+// processes nor two runs at once in one checkout touch each other's files there (#763). The skeleton's `public/` and `bootstrap/cache/` stay shared.
+// Laravel's own subdirectories, as `config/view.php` needs `framework/views` to exist.
 $process = sys_get_temp_dir() . '/kami-' . bin2hex(random_bytes(8));
 $_ENV['LARAVEL_STORAGE_PATH'] = "{$process}/storage";
 
