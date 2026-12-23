@@ -29,7 +29,7 @@ final class EntryTitles
         $count = $entries->count();
         $titles = $entries->limit(self::SHOWN)->get()->map(self::marked(...))->implode(', ');
 
-        return $count > self::SHOWN ? __('kami::admin.titles.more', ['titles' => $titles, 'count' => $count - self::SHOWN]) : $titles;
+        return $count > self::SHOWN ? trans_choice('kami::admin.titles.more', $count - self::SHOWN, ['titles' => $titles]) : $titles;
     }
 
     /**

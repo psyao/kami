@@ -11,7 +11,14 @@ use Psyao\Kami\Admin\Internal\AuditEventResource;
 use Psyao\Kami\Admin\Internal\EntryResource;
 use Psyao\Kami\Audit\Internal\AuditEvent;
 
-/** @internal */
+/**
+ * Read as properties, never called: Livewire keeps a computed value for the request only then, and every cell asks for them.
+ *
+ * @internal
+ *
+ * @property-read array<array-key, string> $names
+ * @property-read array<string, array{string, ?string}> $subjects
+ */
 final class ListAuditEvents extends ListRecords
 {
     #[\Override]
@@ -41,7 +48,7 @@ final class ListAuditEvents extends ListRecords
     #[Computed]
     public function subjects(): array
     {
-        return AuditEventResource::describeSubjects($this->events(), $this->names());
+        return AuditEventResource::describeSubjects($this->events(), $this->names);
     }
 
     /**
@@ -53,7 +60,7 @@ final class ListAuditEvents extends ListRecords
     {
         $key = AuditEventResource::subjectKey($event);
 
-        return $key === null ? null : $this->subjects()[$key] ?? [AuditEventResource::subjectLabel((string) $event->subject_type, (string) $event->subject_id), null];
+        return $key === null ? null : $this->subjects[$key] ?? [AuditEventResource::subjectLabel((string) $event->subject_type, (string) $event->subject_id), null];
     }
 
     /** @return Collection<int, AuditEvent> */

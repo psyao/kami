@@ -9,7 +9,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Psyao\Kami\Admin\Internal\EntryResource;
 use Psyao\Kami\Admin\Internal\MenuItemResource;
-use Psyao\Kami\Content\Internal\ContentTypes;
 use Psyao\Kami\Menus\Internal\Menus;
 use Psyao\Kami\Menus\Internal\MenuTree;
 use Psyao\Kami\Menus\MenuItem;
@@ -61,27 +60,14 @@ final class ManageMenuItems extends ManageRecords
         return $this->levels()[$item->id] ?? 1;
     }
 
-    /** Its label in the default Locale, or what the front falls back to there. */
     public function label(MenuItem $item): string
     {
-        return $item->label[Site::current()->defaultLocale()] ?? $this->target($item);
+        return MenuItemResource::itemLabel($item, $this->titles($item));
     }
 
     public function target(MenuItem $item): string
     {
-        if ($item->entry_id !== null) {
-            $this->titles ??= EntryResource::pickerTitles(array_values(array_filter($this->items()->pluck('entry_id')->all())), $this);
-
-            return $this->titles[$item->entry_id] ?? $item->entry_id;
-        }
-
-        if ($item->archive !== null) {
-            return (string) __('kami::admin.menus.archive_of', ['type' => resolve(ContentTypes::class)->find($item->archive)?->pluralLabel() ?? $item->archive]);
-        }
-
-        $url = $item->url ?? [];
-
-        return $url[Site::current()->defaultLocale()] ?? array_first($url) ?? '';
+        return MenuItemResource::itemTarget($item, $this->titles($item));
     }
 
     /** Its rank among its siblings, from 1, as `MoveMenuItem` reads it: a Parent change leaves gaps in the stored Positions. */
@@ -140,5 +126,11 @@ final class ManageMenuItems extends ManageRecords
     private function items(): Collection
     {
         return $this->items ??= MenuItemResource::getEloquentQuery()->get()->keyBy('id');
+    }
+
+    /** @return array<string, string> The linked Entries' titles, by id, read once an item needs one. */
+    private function titles(MenuItem $item): array
+    {
+        return $item->entry_id === null ? [] : $this->titles ??= EntryResource::pickerTitles(array_values(array_filter($this->items()->pluck('entry_id')->all())), $this);
     }
 }

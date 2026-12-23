@@ -51,7 +51,7 @@ Each row holds:
 - `user_id`, the actor passed to the action, with no foreign key: an event outlives its User;
 - `actor`: `user` when an actor was passed, `cli` in the console without one, `system` otherwise;
 - `event`;
-- `subject_type` and `subject_id`, with no foreign key, so a force-deleted Entry's events remain. Kami's subjects use short type names (`entry`, `media`, `user`, `preview-link`), so a renamed class never orphans a row;
+- `subject_type` and `subject_id`, with no foreign key, so a force-deleted Entry's events remain. Kami's subjects use short type names (`entry`, `media`, `menu-item`, `redirect`, `user`, `preview-link`), so a renamed class never orphans a row;
 - `site`, from the subject;
 - `ip`, truncated (see [Privacy](#privacy));
 - `context`, a short flat JSON object.
@@ -124,7 +124,7 @@ The admin's **Audit log** screen lists the events, newest first, to a User holdi
 - **When**: in the Site's time zone.
 - **Who**: the User, "Deleted User (id)" when that User is gone, the command line or the system.
 - **Event**: Kami's own events by their translated label, "Entry published" for `kami.entries.published`; your own events by their name.
-- **Subject**: an Entry or a Media item by its title or name, linked to its page. An Entry in the Trash shows its title marked as in the Trash, with no link: it has no edit page. An Entry the reader may not edit, such as a published one without `publish`, shows its title with no link, as its edit page would answer 403. An Entry deleted for good, an Entry of a type the reader may not view, or a Media item they may not view shows its id instead, so the screen never reveals a title its reader could not see elsewhere. A User shows their name.
+- **Subject**: an Entry or a Media item by its title or name, linked to its page. An Entry in the Trash shows its title marked as in the Trash, with no link: it has no edit page. An Entry the reader may not edit, such as a published one without `publish`, shows its title with no link, as its edit page would answer 403. An Entry deleted for good, an Entry of a type the reader may not view, or a Media item they may not view shows its id instead, so the screen never reveals a title its reader could not see elsewhere. A Menu item reads as in its Menu's list, to a User holding `kami.menus.manage`: its label in the default Locale, or else its target, an Entry of a type the reader may not view being named "Restricted Entry". A Redirect shows its source, to a User holding `kami.redirects.manage`. Both are shown as they are now, with no link, and by their id once deleted or for anyone else. A User shows their name.
 - **Site**, **IP** and **Context**: from a tablet's width up.
 
 Filters narrow the list to one User, acting or acted upon, found by name or id as you type, 50 at most, a deleted User by typing their id; to one event; and to a range of days in the Site's time zone.

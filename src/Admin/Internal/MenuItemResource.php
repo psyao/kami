@@ -168,6 +168,32 @@ final class MenuItemResource extends FilamentResource
             ]);
     }
 
+    /**
+     * Its label in the default Locale, or what the front falls back to there.
+     *
+     * @param  array<string, string>  $titles  The linked Entries' titles, by id.
+     */
+    public static function itemLabel(MenuItem $item, array $titles): string
+    {
+        return $item->label[Site::current()->defaultLocale()] ?? self::itemTarget($item, $titles);
+    }
+
+    /** @param  array<string, string>  $titles  The linked Entries' titles, by id. */
+    public static function itemTarget(MenuItem $item, array $titles): string
+    {
+        if ($item->entry_id !== null) {
+            return $titles[$item->entry_id] ?? $item->entry_id;
+        }
+
+        if ($item->archive !== null) {
+            return (string) __('kami::admin.menus.archive_of', ['type' => resolve(ContentTypes::class)->find($item->archive)?->pluralLabel() ?? $item->archive]);
+        }
+
+        $url = $item->url ?? [];
+
+        return $url[Site::current()->defaultLocale()] ?? array_first($url) ?? '';
+    }
+
     public static function createAction(): CreateAction
     {
         return CreateAction::make()->using(fn (array $data, Action $action): MenuItem => self::save($data, $action));

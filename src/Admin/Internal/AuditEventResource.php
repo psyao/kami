@@ -19,6 +19,8 @@ use Psyao\Kami\Audit\Internal\AuditEvent;
 use Psyao\Kami\Content\Entry;
 use Psyao\Kami\Content\Internal\EntryTitles;
 use Psyao\Kami\Media\Media;
+use Psyao\Kami\Menus\MenuItem;
+use Psyao\Kami\Redirects\Redirect;
 use Psyao\Kami\Sites\Internal\Site;
 
 /**
@@ -60,7 +62,7 @@ final class AuditEventResource extends FilamentResource
                 TextColumn::make('occurred_at')->label(__('kami::admin.audit.columns.occurred_at'))
                     ->dateTime()->timezone(Site::current()->timezone),
                 TextColumn::make('actor')->label(__('kami::admin.audit.columns.actor'))
-                    ->state(fn (AuditEvent $record, ListAuditEvents $livewire): string => self::actor($record, $livewire->names())),
+                    ->state(fn (AuditEvent $record, ListAuditEvents $livewire): string => self::actor($record, $livewire->names)),
                 TextColumn::make('event')->label(__('kami::admin.audit.columns.event'))
                     ->formatStateUsing(fn (string $state): string => self::eventLabel($state)),
                 TextColumn::make('subject')->label(__('kami::admin.audit.columns.subject'))
@@ -151,7 +153,7 @@ final class AuditEventResource extends FilamentResource
     }
 
     /**
-     * The subjects of these events the reader may see, as `[label, url]` by `subjectKey()`: an Entry the User may edit or a Media item the User may open is linked, a User named.
+     * The subjects of these events the reader may see, as `[label, url]` by `subjectKey()`: an Entry the User may edit or a Media item the User may open is linked, a User, a Menu item and a Redirect named.
      * One gone or out of reach is left out, for `ListAuditEvents::subject()` to show by its id.
      * One query per subject type, so a page of events costs the same whatever it holds.
      *
@@ -171,8 +173,14 @@ final class AuditEventResource extends FilamentResource
 
         $described = [];
         $readable = EntryResource::accessibleTypes();
+        $menuItems = MenuItem::query()->whereKey(MenuItemResource::canViewAny() ? $ids['menu-item'] ?? [] : [])->get();
+        // The Entries the Menu items lead to are read with the subjects: they title the items with no label of their own.
+        $entries = [...$ids['entry'] ?? [], ...$menuItems->pluck('entry_id')->filter()];
+        $titles = [];
 
-        foreach (Entry::query()->withUnpublished()->withTrashed()->whereKey($ids['entry'] ?? [])->with('translations')->get() as $entry) {
+        foreach (Entry::query()->withUnpublished()->withTrashed()->whereKey($entries)->with('translations')->get() as $entry) {
+            $titles[$entry->id] = in_array($entry->type, $readable, true) ? EntryTitles::of($entry) : __('kami::admin.fields.restricted');
+
             if (in_array($entry->type, $readable, true)) {
                 // One in the Trash has no edit page to link to, and one the User may not edit a page that would answer 403.
                 $described["entry:{$entry->id}"] = [self::subjectLabel('entry', EntryTitles::marked($entry)), $entry->trashed() ? null : EntryResource::withConfiguration($entry->type, fn (): ?string => EntryResource::editUrlIfAllowed($entry, null))];
@@ -182,6 +190,16 @@ final class AuditEventResource extends FilamentResource
         if (MediaResource::canViewAny()) {
             foreach (Media::query()->without('translations')->whereKey($ids['media'] ?? [])->get() as $media) {
                 $described["media:{$media->id}"] = [self::subjectLabel('media', $media->name), MediaResource::canEdit($media) ? MediaResource::getUrl('edit', ['record' => $media]) : null];
+            }
+        }
+
+        foreach ($menuItems as $item) {
+            $described["menu-item:{$item->id}"] = [self::subjectLabel('menu-item', MenuItemResource::itemLabel($item, $titles)), null];
+        }
+
+        if (RedirectResource::canViewAny()) {
+            foreach (Redirect::query()->whereKey($ids['redirect'] ?? [])->get() as $redirect) {
+                $described["redirect:{$redirect->id}"] = [self::subjectLabel('redirect', "/{$redirect->path}"), null];
             }
         }
 

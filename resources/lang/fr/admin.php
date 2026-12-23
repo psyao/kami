@@ -102,7 +102,7 @@ return [
     ],
 
     'titles' => [
-        'more' => ':titles et :count autres',
+        'more' => '{1} :titles et :count autre|[2,*] :titles et :count autres',
         'restricted' => '{1} :count Entry à accès restreint|[2,*] :count Entries à accès restreint',
         'and_restricted' => ':titles et :restricted',
         'trashed' => ':title (dans la corbeille)',
@@ -514,6 +514,8 @@ return [
         'subjects' => [
             'entry' => 'Entrée',
             'media' => 'Média',
+            'menu-item' => 'Élément de menu',
+            'redirect' => 'Redirection',
             'user' => 'Utilisateur',
             'preview-link' => 'Lien de prévisualisation',
         ],
@@ -536,8 +538,20 @@ return [
             'media' => [
                 'deleted' => 'Média supprimé',
             ],
+            'menu-items' => [
+                'created' => 'Élément de menu créé',
+                'updated' => 'Élément de menu modifié',
+                'moved' => 'Élément de menu déplacé',
+                'deleted' => 'Élément de menu supprimé',
+            ],
+            'redirects' => [
+                'created' => 'Redirection créée',
+                'updated' => 'Redirection modifiée',
+                'deleted' => 'Redirection supprimée',
+            ],
             'import' => [
                 'completed' => 'Import terminé',
+                'failed' => 'Import échoué',
             ],
             'content' => [
                 'migrated' => 'Contenu migré',
