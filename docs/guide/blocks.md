@@ -100,7 +100,7 @@ A Block's Media items and Entries are recorded in `kami_references` under the `R
 
 ## Rendering
 
-`{{ $entry->body }}` renders each Block through its view, given its data by Field handle and typed as an Entry reads a Field:
+`{{ $entry->body }}` renders each Block through its view, once per Block in the document, given its data by Field handle and typed as an Entry reads a Field:
 
 - a Media Field: a `Media` or `null`, a Collection with `->multiple()`;
 - an Entries or Terms Field: a Collection of the Entries visible in the Locale the Entry holding the document is read in, in pick order;
