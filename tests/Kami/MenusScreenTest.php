@@ -68,13 +68,15 @@ it('lists the whole tree in tree order, indented by level, labels falling back t
     $parent = menuScreenItem(['entry' => $about]);
     $child = menuScreenItem(['parent' => $parent->id, 'url' => '/c', 'label' => ['fr' => 'Enfant']]);
     $last = menuScreenItem(['archive' => 'article', 'label' => ['fr' => 'Articles']]);
+    $untitled = menuScreenItem(['entry' => resolve(SaveEntry::class)->handle(Page::class, [], null, 'fr')]);
     $footer = menuScreenItem(['url' => '/f', 'label' => ['fr' => 'Pied']], 'footer');
     $other = MenuItem::query()->create(['site' => 'blog', 'menu' => 'primary', 'position' => 1, 'url' => ['en' => '/x'], 'label' => ['en' => 'Elsewhere'], 'new_tab' => false]);
 
     menuScreen()
-        ->assertCanSeeTableRecords([$first, $parent, $child, $last], inOrder: true)
+        ->assertCanSeeTableRecords([$first, $parent, $child, $last, $untitled], inOrder: true)
         ->assertCanNotSeeTableRecords([$footer, $other])
         ->assertTableColumnFormattedStateSet('label', 'À propos', $parent)
+        ->assertTableColumnFormattedStateSet('label', 'Untitled', $untitled)
         ->assertSeeHtml(['kami-admin-menu-level-2', '<span class="fi-sr-only">Level 2: </span>'])
         ->assertSee('/c');
 });

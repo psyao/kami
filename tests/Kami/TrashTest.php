@@ -95,15 +95,21 @@ it('refuses a Parent with children outside the Trash, naming them', function () 
     expect(Entry::query()->withUnpublished()->whereKey($parent->id)->exists())->toBeTrue();
 });
 
-it('names ten children, then how many more', function () {
+it('names ten children, then how many more', function (int $children, string $locale, string $more) {
+    app()->setLocale($locale);
     $save = resolve(SaveEntry::class);
     $parent = $save->handle(Page::class, ['title' => 'Parent']);
-    foreach (range(1, 12) as $n) {
+    foreach (range(1, $children) as $n) {
         $save->handle(Page::class, ['title' => "Child {$n}", 'parent' => $parent->id]);
     }
 
-    expect(fn () => resolve(TrashEntry::class)->handle($parent))->toThrow(ValidationException::class, 'Child 10 and 2 more');
-});
+    expect(fn () => resolve(TrashEntry::class)->handle($parent))->toThrow(ValidationException::class, "Child 10 {$more}.");
+})->with([
+    '11' => [11, 'en', 'and 1 more'],
+    '12' => [12, 'en', 'and 2 more'],
+    '11 in French' => [11, 'fr', 'et 1 autre'],
+    '12 in French' => [12, 'fr', 'et 2 autres'],
+]);
 
 it('rewrites the next visibility change, leaving the Trash out', function () {
     $this->freezeSecond();

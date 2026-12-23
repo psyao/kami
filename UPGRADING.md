@@ -26,6 +26,7 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
    ```
 
    A browser or a CDN that kept an animated Conversion may show it for up to a year, as they are cached as `immutable`: purge `/media/` on the CDN, if any.
+9. **The Audit log names every event and subject.** Menu item, Redirect and failed import events show a label in English and French instead of their raw name, and a Menu item or a Redirect shows its label or its source instead of its id, to a User who may manage them ([Reading the log](docs/guide/audit-log.md#reading-the-log)). The events recorded do not change, and a site has nothing to do.
 
 ## 0.10.7
 

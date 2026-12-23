@@ -514,6 +514,8 @@ return [
         'subjects' => [
             'entry' => 'Entry',
             'media' => 'Media',
+            'menu-item' => 'Menu item',
+            'redirect' => 'Redirect',
             'user' => 'User',
             'preview-link' => 'Preview link',
         ],
@@ -536,8 +538,20 @@ return [
             'media' => [
                 'deleted' => 'Media deleted',
             ],
+            'menu-items' => [
+                'created' => 'Menu item created',
+                'updated' => 'Menu item changed',
+                'moved' => 'Menu item moved',
+                'deleted' => 'Menu item deleted',
+            ],
+            'redirects' => [
+                'created' => 'Redirect created',
+                'updated' => 'Redirect changed',
+                'deleted' => 'Redirect deleted',
+            ],
             'import' => [
                 'completed' => 'Import completed',
+                'failed' => 'Import failed',
             ],
             'content' => [
                 'migrated' => 'Content migrated',

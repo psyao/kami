@@ -5,7 +5,10 @@ declare(strict_types=1);
 use Filament\Facades\Filament;
 use Filament\Tables\Filters\SelectFilter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Psyao\Kami\Admin\Internal\AuditEventResource;
@@ -15,7 +18,17 @@ use Psyao\Kami\Audit\Actions\RecordAuditEvent;
 use Psyao\Kami\Audit\Internal\AuditEvent;
 use Psyao\Kami\Content\Actions\SaveEntry;
 use Psyao\Kami\Content\Actions\TrashEntry;
+use Psyao\Kami\Content\Entry;
+use Psyao\Kami\Media\Actions\SaveMedia;
+use Psyao\Kami\Menus\Actions\DeleteMenuItem;
+use Psyao\Kami\Menus\Actions\SaveMenuItem;
+use Psyao\Kami\Menus\MenuItem;
+use Psyao\Kami\Redirects\Actions\DeleteRedirect;
+use Psyao\Kami\Redirects\Actions\SaveRedirect;
+use Psyao\Kami\Redirects\Redirect;
+use Psyao\Kami\Users\Internal\Permissions;
 use Workbench\App\Content\Article;
+use Workbench\App\Content\Page;
 use Workbench\App\Models\User;
 
 uses(RefreshDatabase::class);
@@ -170,3 +183,105 @@ it('offers no way to create, edit or delete an event', function () {
 
     expect(AuditEventResource::getPages())->toHaveKeys(['index'])->toHaveCount(1);
 });
+
+/** @param array<string, mixed> $values */
+function auditMenuItem(array $values): AuditEvent
+{
+    resolve(SaveMenuItem::class)->handle('primary', $values);
+
+    return AuditEvent::query()->where('event', 'kami.menu-items.created')->latest('id')->firstOrFail();
+}
+
+function auditRedirect(string $source): AuditEvent
+{
+    resolve(SaveRedirect::class)->handle($source, 410);
+
+    return AuditEvent::query()->where('event', 'kami.redirects.created')->latest('id')->firstOrFail();
+}
+
+it('names a Menu item as its Menu’s list does, and a Redirect by its source, read now', function () {
+    $page = resolve(SaveEntry::class)->handle(Page::class, ['title' => 'À propos'], locale: 'fr');
+    $labelled = auditMenuItem(['entry' => $page, 'label' => ['fr' => 'Avant', 'en' => 'Before']]);
+    $titled = auditMenuItem(['entry' => $page]);
+    $untitled = auditMenuItem(['entry' => resolve(SaveEntry::class)->handle(Page::class, [], locale: 'fr')]);
+    $archive = auditMenuItem(['archive' => 'article']);
+    $address = auditMenuItem(['url' => '/histoire', 'label' => ['en' => 'History']]);
+    $redirect = auditRedirect('/?p=2');
+    resolve(SaveMenuItem::class)->handle('primary', ['label' => ['fr' => 'Maintenant']], MenuItem::query()->findOrFail($labelled->subject_id));
+
+    auditLog(['kami.audit.view', 'kami.menus.manage', 'kami.redirects.manage', 'kami.entries.page.view'])
+        ->assertTableColumnStateSet('subject', 'Menu item: Maintenant', $labelled)
+        ->assertTableColumnStateSet('subject', 'Menu item: À propos', $titled)
+        ->assertTableColumnStateSet('subject', 'Menu item: Untitled', $untitled)
+        ->assertTableColumnStateSet('subject', 'Menu item: Archive: Articles', $archive)
+        ->assertTableColumnStateSet('subject', 'Menu item: /histoire', $address)
+        ->assertTableColumnStateSet('subject', 'Redirect: /?p=2', $redirect);
+});
+
+it('shows a Menu item or a Redirect gone, or out of the User’s reach, by its id, and never the title of an Entry they may not view', function () {
+    $page = resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Secret'], locale: 'fr');
+    $item = auditMenuItem(['entry' => $page]);
+    $redirect = auditRedirect('/ancien');
+
+    auditLog(['kami.audit.view'])
+        ->assertTableColumnStateSet('subject', "Menu item: {$item->subject_id}", $item)
+        ->assertTableColumnStateSet('subject', "Redirect: {$redirect->subject_id}", $redirect)
+        ->assertDontSeeHtml('Secret');
+
+    auditLog(['kami.audit.view', 'kami.menus.manage'])
+        ->assertTableColumnStateSet('subject', 'Menu item: Restricted Entry', $item)
+        ->assertDontSeeHtml('Secret');
+
+    resolve(DeleteMenuItem::class)->handle(MenuItem::query()->findOrFail($item->subject_id));
+    resolve(DeleteRedirect::class)->handle(Redirect::query()->findOrFail($redirect->subject_id));
+
+    auditLog()
+        ->assertTableColumnStateSet('subject', "Menu item: {$item->subject_id}", $item)
+        ->assertTableColumnStateSet('subject', "Redirect: {$redirect->subject_id}", $redirect);
+});
+
+it('reads the subjects in one query per type, however many events the page holds', function () {
+    $pages = array_map(fn (int $n): Entry => resolve(SaveEntry::class)->handle(Page::class, ['title' => "Page {$n}"], locale: 'fr'), range(1, 3));
+    $record = function (int $n) use ($pages): void {
+        auditMenuItem(['entry' => $pages[$n]]);
+        auditRedirect("/ancien-{$n}");
+        auditRecord('kami.media.deleted', resolve(SaveMedia::class)->handle(uploadedFixture('pixel.png', "photo-{$n}.png")));
+    };
+    $queries = function (): array {
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        auditLog()->assertSee(['Menu item: Page 1', 'Media: photo-0']);
+        $queries = array_column(DB::getQueryLog(), 'query');
+
+        return [count($queries), ...array_map(
+            fn (string $table): int => count(array_filter($queries, fn (string $sql): bool => preg_match("/from [`\"]{$table}[`\"]/", $sql) === 1)),
+            ['kami_menu_items', 'kami_paths', 'kami_media', 'kami_entries', 'kami_translations'],
+        )];
+    };
+    $record(0);
+    $one = $queries();
+    $record(1);
+    $record(2);
+
+    expect($one)->toBe([$one[0], 1, 1, 1, 1, 1])
+        ->and($queries())->toBe($one);
+});
+
+// Read from the code, so an event added later is found with nothing to add here. A `kami.x.y` string that names no event fails too, and joins the exclusions (#721).
+it('labels every event and subject type Kami records, and no other, in English and French', function (string $locale) {
+    $source = collect(File::allFiles(dirname(__DIR__, 2) . '/src'))->map(fn (SplFileInfo $file): string => File::get($file->getPathname()))->implode("\n");
+    $names = fn (string $pattern): array => array_values(array_unique(preg_match_all($pattern, $source, $matches) > 0 ? $matches[1] : []));
+    $notEvents = [...Permissions::all(), 'kami.preview.banner'];
+    $events = array_filter($names('/[\'"](kami\.[a-z-]+\.[a-z-]+)[\'"]/'), fn (string $name): bool => ! in_array($name, $notEvents, true) && ! Config::has($name));
+    // The short names of `RecordAuditEvent`: `$subject instanceof Entry => 'entry'`.
+    $subjects = $names('/\$subject instanceof \w+ => \[?\'([a-z-]+)\'/');
+
+    $labelled = array_map(fn (string $key): string => "kami.{$key}", array_keys(Arr::dot(trans('kami::admin.audit.events', [], $locale))));
+    $labelledSubjects = array_keys(trans('kami::admin.audit.subjects', [], $locale));
+
+    // Compared as differences: a failure names the missing line, or the one no event reads.
+    expect(array_values(array_diff($events, $labelled)))->toBe([])
+        ->and(array_values(array_diff($labelled, $events)))->toBe([])
+        ->and(array_values(array_diff($subjects, $labelledSubjects)))->toBe([])
+        ->and(array_values(array_diff($labelledSubjects, $subjects)))->toBe([]);
+})->with(['en', 'fr']);
