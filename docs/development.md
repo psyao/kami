@@ -118,7 +118,7 @@ laravel/framework: the Dependency floor ^13.32 resolved to 13.46.0.0, not 13.32.
 
 Raise the floor to the version it names, after reading why it was skipped (`composer audit`, or the requirement that holds it up with `composer why`), and add the `UPGRADING.md` line.
 
-Dependabot (`.github/dependabot.yml`) opens a pull request each month for npm and one for Actions, minors and patches grouped, each major on its own, 7 days after a release. Merge it by hand once the matrix is green, with any fix it needs in the same pull request. It never touches Composer. Playwright stays pinned to the starter kit's exact version.
+Dependabot (`.github/dependabot.yml`) opens a pull request each month for npm and one for Actions, minors and patches grouped, each major on its own, 7 days after a release. Merge it by hand once the matrix is green, with any fix it needs in the same pull request. It never touches Composer. Playwright stays pinned to the starter kit's exact version; Dependabot proposes only its security updates and its majors until pestphp/pest-plugin-browser#350 is released.
 
 ### Licences
 

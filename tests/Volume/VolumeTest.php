@@ -8,7 +8,9 @@ use Filament\Forms\Components\TableSelect\Livewire\TableSelectLivewireComponent;
 use Filament\Livewire\GlobalSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -28,6 +30,10 @@ use Psyao\Kami\Content\Internal\ContentModelDrift;
 use Psyao\Kami\Content\Internal\ContentTypes;
 use Psyao\Kami\Content\Internal\ReorderEntries;
 use Psyao\Kami\Facades\Kami;
+use Psyao\Kami\Media\Actions\SaveMedia;
+use Psyao\Kami\Media\Actions\SaveMediaFolder;
+use Psyao\Kami\Media\ImagePreset;
+use Psyao\Kami\Media\Internal\ImageFormats;
 use Psyao\Kami\Media\Media;
 use Psyao\Kami\Routing\Internal\Path;
 use Psyao\Kami\Routing\Internal\SyncPaths;
@@ -500,4 +506,41 @@ it('warms and prunes 50,000 Media within a shared host\'s memory', function () {
         ->and(measure('kami:media:prune, 50,000 directories', fn () => Artisan::call('kami:media:prune')))->toBe(0)
         ->and(memory_get_peak_usage(true))->toBeLessThan(320 * 1024 * 1024)
         ->and($disk->stale)->toBe([]);
+});
+
+// Pictures of a real size: at 40 px, the 450th AVIF still passed where at 320 px the 292nd failed (#757). No engine plays a part, so SQLite's job alone runs it.
+it('makes every Conversion of 310 cropped pictures in one run', function () {
+    if (DB::getDriverName() !== 'sqlite') {
+        $this->markTestSkipped('Encoding pictures is the same on every engine.');
+    }
+
+    config(['images.default' => 'imagick', 'kami.media.presets' => [ImagePreset::make('large')->ratio(4, 3)->widths([320])]]);
+    // The pages read before this test found GD first, where it encodes AVIF, as on CI.
+    Cache::memo()->flush();
+
+    if ((resolve(ImageFormats::class)->available()['avif'] ?? null) !== 'imagick') {
+        // CI has Imagick with AVIF: there, losing it fails rather than skips.
+        getenv('CI') ? $this->fail('Imagick encodes no AVIF on this CI image.') : $this->markTestSkipped('Imagick encodes no AVIF on this host.');
+    }
+
+    Storage::fake('public');
+    Storage::fake(config()->string('kami.media.originals_disk'));
+    $picture = new Imagick;
+    $picture->newPseudoImage(400, 400, 'plasma:red-blue');
+    $picture->setImageFormat('jpg');
+
+    DB::beginTransaction();
+
+    try {
+        $folder = resolve(SaveMediaFolder::class)->handle(['name' => 'Real pictures']);
+
+        foreach (range(1, 310) as $number) {
+            resolve(SaveMedia::class)->handle(UploadedFile::fake()->createWithContent("picture-{$number}.jpg", $picture->getImageBlob()), ['folder' => $folder->id]);
+        }
+
+        expect(measure('kami:media:warm, 310 cropped pictures', fn () => Artisan::call('kami:media:warm', ['--preset' => ['large'], '--folder' => $folder->id])))->toBe(0)
+            ->and(collect(Storage::disk('public')->allFiles())->filter(fn (string $file): bool => str_ends_with($file, '.avif')))->toHaveCount(310);
+    } finally {
+        DB::rollBack();
+    }
 });
