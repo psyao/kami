@@ -10,6 +10,8 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
 
 ## Unreleased
 
+1. **Kami's Rector rules no longer make members private.** This concerns only a site that imports `vendor/psyao/kami/rector-set.php` in its `rector.php`. In a `final` class, the rules made private what Filament and Livewire read without declaring it, then deleted some of it as unused: saving a page with an `afterSave()` hook failed, and a Livewire component lost its validation rules. The rules no longer do so, but do not undo it. In your `final` Filament pages, make every private `before…()` and `after…()` hook `protected` again. In your `final` Livewire components, do the same for `rules`, `messages` and `validationAttributes`, methods or properties, and look in your Git history for a `$rules`, `$messages`, `$validationAttributes` or `$queryString` that Rector removed.
+
 ## 0.11.0
 
 1. **A migration adds Media Folders.** Media can be filed in nested folders from code: `SaveMediaFolder`, `DeleteMediaFolder`, a `folder` value in `SaveMedia` and `Import::media()`, and `kami:media:warm --folder=` ([Media Folders](docs/guide/media.md#media-folders)). The migration adds the `kami_media_folders` table and a `folder_id` column to `kami_media`, every item starting in no folder; on SQLite it builds `kami_media` again, keeping its rows. A deploy runs it with `kami:install`; a site has nothing else to do, and no URL changes. On SQLite, never run migrations inside a transaction of your own. The admin's library browses and manages the folders, uploads into them and moves Media between them, under the four `kami.media.*` Permissions a Role already has ([Folders in the admin](docs/guide/media.md#folders-in-the-admin)).

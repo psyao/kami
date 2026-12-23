@@ -10,6 +10,7 @@ use RectorLaravel\Set\LaravelSetList;
 
 // Kami's Rector rules, without paths. A site imports them in its own `rector.php`:
 // `->withSets([__DIR__ . '/vendor/psyao/kami/rector-set.php'])`.
+// Without `SetList::PRIVATIZATION`: in a final class it makes private what Filament and Livewire read without declaring it (#764).
 return static function (RectorConfig $rectorConfig): void {
     $rectorConfig->sets([
         LevelSetList::UP_TO_PHP_85,
@@ -17,7 +18,6 @@ return static function (RectorConfig $rectorConfig): void {
         SetList::DEAD_CODE,
         SetList::CODE_QUALITY,
         SetList::TYPE_DECLARATION,
-        SetList::PRIVATIZATION,
         LaravelSetList::LARAVEL_CODE_QUALITY,
         LaravelSetList::LARAVEL_COLLECTION,
         LaravelSetList::LARAVEL_TYPE_DECLARATIONS,
