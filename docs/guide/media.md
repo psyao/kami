@@ -444,7 +444,7 @@ A Conversion costs its first visitor the time to generate it. After a migration 
 php artisan kami:media:warm
 ```
 
-It writes every declared Conversion of every Media item, at each width, in each format this host encodes, and copies each document's and SVG's own file, with a progress bar. A file already there is skipped, so a run cut short resumes where it stopped when you start it again. It ends with a count: `4 Media items: 12 files written, 0 already there.`
+It writes every declared Conversion of every Media item, at each width, in each format this host encodes, and copies each document's and SVG's own file, with a progress bar. A file already there is skipped, so a run cut short resumes where it stopped when you start it again. So does a run that ends with failures: it lists them, and the next run tries those files again. It ends with a count: `4 Media items: 12 files written, 0 already there.`
 
 | Option | Effect |
 | --- | --- |
