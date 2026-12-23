@@ -182,7 +182,7 @@ final class MenuItemResource extends FilamentResource
     public static function itemTarget(MenuItem $item, array $titles): string
     {
         if ($item->entry_id !== null) {
-            return $titles[$item->entry_id] ?? $item->entry_id;
+            return $titles[$item->entry_id] ?? __('kami::admin.fields.untitled');
         }
 
         if ($item->archive !== null) {

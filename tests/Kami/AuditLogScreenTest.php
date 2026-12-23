@@ -19,6 +19,7 @@ use Psyao\Kami\Audit\Internal\AuditEvent;
 use Psyao\Kami\Content\Actions\SaveEntry;
 use Psyao\Kami\Content\Actions\TrashEntry;
 use Psyao\Kami\Content\Entry;
+use Psyao\Kami\Media\Actions\SaveMedia;
 use Psyao\Kami\Menus\Actions\DeleteMenuItem;
 use Psyao\Kami\Menus\Actions\SaveMenuItem;
 use Psyao\Kami\Menus\MenuItem;
@@ -199,9 +200,10 @@ function auditRedirect(string $source): AuditEvent
 }
 
 it('names a Menu item as its Menu’s list does, and a Redirect by its source, read now', function () {
-    $page = resolve(SaveEntry::class)->handle(Page::class, ['title' => 'À propos', 'status' => 'published'], locale: 'fr');
+    $page = resolve(SaveEntry::class)->handle(Page::class, ['title' => 'À propos'], locale: 'fr');
     $labelled = auditMenuItem(['entry' => $page, 'label' => ['fr' => 'Avant', 'en' => 'Before']]);
     $titled = auditMenuItem(['entry' => $page]);
+    $untitled = auditMenuItem(['entry' => resolve(SaveEntry::class)->handle(Page::class, [], locale: 'fr')]);
     $archive = auditMenuItem(['archive' => 'article']);
     $address = auditMenuItem(['url' => '/histoire', 'label' => ['en' => 'History']]);
     $redirect = auditRedirect('/?p=2');
@@ -210,13 +212,14 @@ it('names a Menu item as its Menu’s list does, and a Redirect by its source, r
     auditLog(['kami.audit.view', 'kami.menus.manage', 'kami.redirects.manage', 'kami.entries.page.view'])
         ->assertTableColumnStateSet('subject', 'Menu item: Maintenant', $labelled)
         ->assertTableColumnStateSet('subject', 'Menu item: À propos', $titled)
+        ->assertTableColumnStateSet('subject', 'Menu item: Untitled', $untitled)
         ->assertTableColumnStateSet('subject', 'Menu item: Archive: Articles', $archive)
         ->assertTableColumnStateSet('subject', 'Menu item: /histoire', $address)
         ->assertTableColumnStateSet('subject', 'Redirect: /?p=2', $redirect);
 });
 
 it('shows a Menu item or a Redirect gone, or out of the User’s reach, by its id, and never the title of an Entry they may not view', function () {
-    $page = resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Secret', 'status' => 'published'], locale: 'fr');
+    $page = resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Secret'], locale: 'fr');
     $item = auditMenuItem(['entry' => $page]);
     $redirect = auditRedirect('/ancien');
 
@@ -238,20 +241,21 @@ it('shows a Menu item or a Redirect gone, or out of the User’s reach, by its i
 });
 
 it('reads the subjects in one query per type, however many events the page holds', function () {
-    $pages = array_map(fn (int $n): Entry => resolve(SaveEntry::class)->handle(Page::class, ['title' => "Page {$n}", 'status' => 'published'], locale: 'fr'), range(1, 3));
+    $pages = array_map(fn (int $n): Entry => resolve(SaveEntry::class)->handle(Page::class, ['title' => "Page {$n}"], locale: 'fr'), range(1, 3));
     $record = function (int $n) use ($pages): void {
         auditMenuItem(['entry' => $pages[$n]]);
         auditRedirect("/ancien-{$n}");
+        auditRecord('kami.media.deleted', resolve(SaveMedia::class)->handle(uploadedFixture('pixel.png', "photo-{$n}.png")));
     };
     $queries = function (): array {
         DB::enableQueryLog();
         DB::flushQueryLog();
-        auditLog()->assertSee('Menu item: Page 1');
+        auditLog()->assertSee(['Menu item: Page 1', 'Media: photo-0']);
         $queries = array_column(DB::getQueryLog(), 'query');
 
         return [count($queries), ...array_map(
             fn (string $table): int => count(array_filter($queries, fn (string $sql): bool => preg_match("/from [`\"]{$table}[`\"]/", $sql) === 1)),
-            ['kami_menu_items', 'kami_paths', 'kami_entries', 'kami_translations'],
+            ['kami_menu_items', 'kami_paths', 'kami_media', 'kami_entries', 'kami_translations'],
         )];
     };
     $record(0);
@@ -259,7 +263,7 @@ it('reads the subjects in one query per type, however many events the page holds
     $record(1);
     $record(2);
 
-    expect($one)->toBe([$one[0], 1, 1, 1, 1])
+    expect($one)->toBe([$one[0], 1, 1, 1, 1, 1])
         ->and($queries())->toBe($one);
 });
 

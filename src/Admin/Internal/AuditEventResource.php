@@ -179,11 +179,12 @@ final class AuditEventResource extends FilamentResource
         $titles = [];
 
         foreach (Entry::query()->withUnpublished()->withTrashed()->whereKey($entries)->with('translations')->get() as $entry) {
-            $titles[$entry->id] = in_array($entry->type, $readable, true) ? EntryTitles::of($entry) : __('kami::admin.fields.restricted');
-
             if (in_array($entry->type, $readable, true)) {
+                $titles[$entry->id] = EntryTitles::of($entry);
                 // One in the Trash has no edit page to link to, and one the User may not edit a page that would answer 403.
                 $described["entry:{$entry->id}"] = [self::subjectLabel('entry', EntryTitles::marked($entry)), $entry->trashed() ? null : EntryResource::withConfiguration($entry->type, fn (): ?string => EntryResource::editUrlIfAllowed($entry, null))];
+            } else {
+                $titles[$entry->id] = __('kami::admin.fields.restricted');
             }
         }
 

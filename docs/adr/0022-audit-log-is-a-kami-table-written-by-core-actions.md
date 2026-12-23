@@ -33,7 +33,7 @@ The truncated IP trades part of security's forensic value (principle 1) for priv
   - **Sensitive data**: Redirect changes, Media deletion, and Submissions exported or deleted.
   
   Saving a Draft is not recorded, and neither is reading Submissions.
-- Event names are `kami.<area>.<past participle>`, the subject stored under a short type name (`entry`, `media`, `user`, `preview-link`) so a renamed class never orphans a row (amended in #342):
+- Event names are `kami.<area>.<past participle>`, the subject stored under a short type name (`entry`, `media`, `menu-item`, `redirect`, `user`, `preview-link`) so a renamed class never orphans a row (amended in #342):
   - `kami.entries.published` when a Translation's status turns `published`, a Scheduled one included; `kami.entries.unpublished` when it turns back to `draft`; `kami.entries.publication-date-changed` when a published Translation's date moves (context: `locale`, and `from` and `to` for the date);
   - `kami.entries.trashed`, `kami.entries.restored`, `kami.entries.force-deleted`;
   - `kami.preview-links.created`, `kami.preview-links.revoked` (context: `entry`, `locale`, `expires_at`); a link deleted with its Translation or Entry records nothing of its own;
