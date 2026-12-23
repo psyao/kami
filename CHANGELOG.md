@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.11.0](https://github.com/psyao/kami/compare/v0.10.7...v0.11.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* `kami.media.max_pixels` applies to width × height × number of frames, so an animated image accepted until now may be refused, and every Conversion of an animated image is still. Animated Conversions already on disk keep their URLs: see UPGRADING.md to clear them.
+
+### Features
+
+* browse, manage and move Media by folder in the library ([#727](https://github.com/psyao/kami/issues/727)) ([#737](https://github.com/psyao/kami/issues/737)) ([fa442a4](https://github.com/psyao/kami/commit/fa442a4875743cc8d208baf9b47e23f1702f9e00))
+* build a gallery of hundreds of pictures from a folder in the grid ([#732](https://github.com/psyao/kami/issues/732)) ([#741](https://github.com/psyao/kami/issues/741)) ([70bb9ba](https://github.com/psyao/kami/commit/70bb9bad946d0b3ae36c9d4420dfbfd396711689))
+* crop images around a Focal point, at a new URL ([#728](https://github.com/psyao/kami/issues/728)) ([#744](https://github.com/psyao/kami/issues/744)) ([fa6a877](https://github.com/psyao/kami/commit/fa6a87782a07f5461d9cab9f3f722812c4a61c2e))
+* file Media in nested Media Folders from code ([#726](https://github.com/psyao/kami/issues/726)) ([#735](https://github.com/psyao/kami/issues/735)) ([5931493](https://github.com/psyao/kami/commit/5931493389c232f0fac35047da0002ee827a0b4a))
+* hold a page of 718 pictures to its own budget, with a cheaper x-kami::image ([#730](https://github.com/psyao/kami/issues/730)) ([#746](https://github.com/psyao/kami/issues/746)) ([49574f9](https://github.com/psyao/kami/commit/49574f90f036dccf12ecc105ee86ca9d8e03dde7))
+* order multiple Media Fields in a grid ([#731](https://github.com/psyao/kami/issues/731)) ([#738](https://github.com/psyao/kami/issues/738)) ([4738709](https://github.com/psyao/kami/commit/47387093f55c906556ec328d6660df3b21231223))
+* prove the library at 50,000 Media and index it newest first ([#733](https://github.com/psyao/kami/issues/733)) ([#742](https://github.com/psyao/kami/issues/742)) ([7ccb01e](https://github.com/psyao/kami/commit/7ccb01ef65d6ea376ff8ecac0ae8b36221661980))
+* set an image's Focal point on its edit page ([#729](https://github.com/psyao/kami/issues/729)) ([#745](https://github.com/psyao/kami/issues/745)) ([23e210f](https://github.com/psyao/kami/commit/23e210f6ff64bcec8e2200d5231f8ee01e938383))
+* show an animated image still, and count its frames towards the pixel limit ([#327](https://github.com/psyao/kami/issues/327)) ([#751](https://github.com/psyao/kami/issues/751)) ([4224155](https://github.com/psyao/kami/commit/42241557bb597d96538353503b4d1208011ede11))
+* tell same-name Media apart in the picker ([#340](https://github.com/psyao/kami/issues/340)) ([#739](https://github.com/psyao/kami/issues/739)) ([5f6b932](https://github.com/psyao/kami/commit/5f6b932268d1cace11bf12f82341080eebadfb4f))
+
+
+### Bug Fixes
+
+* keep making AVIF past 291 cropped pictures in one run ([#757](https://github.com/psyao/kami/issues/757)) ([#759](https://github.com/psyao/kami/issues/759)) ([a9d8ece](https://github.com/psyao/kami/commit/a9d8ece8c344700bf12d66b66617fe9c037c7629))
+* leave no core file after a Tick started from the web ([#758](https://github.com/psyao/kami/issues/758)) ([#761](https://github.com/psyao/kami/issues/761)) ([9339e91](https://github.com/psyao/kami/commit/9339e9169901a888343d5e50ed500111753f2f8a))
+* leave no orphan original after concurrent writes, and settle the upload modals ([#725](https://github.com/psyao/kami/issues/725)) ([#749](https://github.com/psyao/kami/issues/749)) ([43d23c3](https://github.com/psyao/kami/commit/43d23c394e55f980fbec7a0202ccaba79d361be8))
+* name Menu item, Redirect and failed import events in the Audit log ([#721](https://github.com/psyao/kami/issues/721)) ([#752](https://github.com/psyao/kami/issues/752)) ([64923d0](https://github.com/psyao/kami/commit/64923d08cf1fb71aa7e14881d9dba790807107a0))
+* refuse a Media Folder deleted or filled during the write, rather than answer 500 ([#754](https://github.com/psyao/kami/issues/754)) ([#755](https://github.com/psyao/kami/issues/755)) ([d2d96b0](https://github.com/psyao/kami/commit/d2d96b061fa2dba3546ccdbf4fdf078071f1e182))
+
 ## [0.10.7](https://github.com/psyao/kami/compare/v0.10.6...v0.10.7) (2026-12-22)
 
 
