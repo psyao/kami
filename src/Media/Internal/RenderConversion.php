@@ -23,7 +23,8 @@ final class RenderConversion
 {
     public function __invoke(string $media, string $version, string $file): BinaryFileResponse | RedirectResponse
     {
-        $model = Media::query()->find($media);
+        // Neither alt text nor caption is read here.
+        $model = Media::query()->without('translations')->find($media);
 
         if ($model instanceof Media && ! Conversion::isConvertible($model)) {
             return $this->file($model, "media/{$media}/{$version}/{$file}");

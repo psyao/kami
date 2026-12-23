@@ -121,6 +121,18 @@ it('saves each file of a multiple upload and reports a refused one with its reas
     expect(Storage::disk('public')->exists($thumbnail->path()))->toBeTrue();
 });
 
+it('says in a sentence that a type is refused, a single family accepted', function (string $locale, string $title, string $sentence) {
+    app()->setLocale($locale);
+    config(['kami.media.mimes' => ['image' => ['image/png']]]);
+
+    mediaLibrary(['kami.media.view', 'kami.media.create'])
+        ->callAction('upload', ['files' => [uploadedFixture('brochure.pdf')]])
+        ->assertNotified(Notification::make()->danger()->persistent()->title($title)->body("<ul><li><strong>brochure.pdf</strong>: {$sentence}</li></ul>"));
+})->with([
+    'English' => ['en', '1 file refused', 'Files of type application/pdf are not accepted.'],
+    'French' => ['fr', '1 fichier refusé', 'Les fichiers de type application/pdf ne sont pas acceptés.'],
+]);
+
 it('reports a file that fails to save for another reason without saying why, logging it', function () {
     $path = Storage::disk('local')->path('media');
     File::ensureDirectoryExists(dirname($path));

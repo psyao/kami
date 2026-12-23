@@ -8,13 +8,11 @@ use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Facades\Filament;
-use Filament\Forms\Components\FileUpload;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Number;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use LogicException;
@@ -124,20 +122,13 @@ final class EditMedia extends EditRecord
     /** A file of the same family, through `SaveMedia`: everything referencing the Media item keeps it, and its Conversions get new URLs. */
     private function replaceAction(): Action
     {
-        $limit = MediaResource::uploadLimit();
-
         return Action::make('replace')
             ->label(__('kami::admin.media.replace.label'))
             ->color('gray')
             ->modalDescription(__('kami::admin.media.replace.description'))
             ->schema([
-                FileUpload::make('file')
-                    ->label(__('kami::admin.media.replace.file'))
-                    ->helperText(__('kami::admin.media.picker.limit', ['size' => Number::fileSize($limit, 1)]))
-                    ->maxSize(intdiv($limit, 1024))
-                    ->when($this->getRecord()->isImage(), fn (FileUpload $upload): FileUpload => $upload->image())
-                    ->storeFiles(false)
-                    ->required(),
+                MediaResource::fileInput('file', $this->getRecord()->isImage() ? (string) __('kami::admin.media.refused.family.image') : null)
+                    ->label(__('kami::admin.media.replace.file')),
             ])
             ->modalSubmitActionLabel(__('kami::admin.media.replace.submit'))
             ->action(function (array $data): void {

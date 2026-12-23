@@ -292,6 +292,17 @@ describe('picker', function (): void {
             ->and($cover->getSearchResults('plage')[$photo->id])->toContain(MediaResource::thumbnail($photo)->url(), 'holiday-photo');
     });
 
+    it('says in a sentence that an upload for images takes nothing else', function (string $locale, string $sentence): void {
+        app()->setLocale($locale);
+
+        illustratedProject()
+            ->callAction(pickerUpload('cover'), ['file' => uploadedFixture('brochure.pdf')])
+            ->assertHasActionErrors(['file' => $sentence]);
+    })->with([
+        'English' => ['en', 'This field takes images only.'],
+        'French' => ['fr', 'Ce champ n’accepte que des images.'],
+    ]);
+
     it('labels a document with an icon, on a Field that takes documents', function (): void {
         $brochure = storedMedia('media/brochure.pdf');
         $label = MediaResource::picker(MediaField::make('file'))->getSearchResults('brochure')[$brochure->id];

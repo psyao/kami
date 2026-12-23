@@ -205,6 +205,18 @@ it('resets the Focal point a replacement does not suit, though the caller\'s cop
     expect([$replaced->focal_x, $replaced->focal_y])->toBe([null, null]);
 });
 
+it('compares a replacement with the dimensions stored now, not those of the caller\'s copy', function (UploadedFile $file, array $stored): void {
+    $stale = resolve(SaveMedia::class)->handle(bands(90, 30));
+    resolve(SaveMedia::class)->handle(bands(30, 90), ['focal' => ['x' => 0.1, 'y' => 0.2]], Media::query()->findOrFail($stale->id));
+
+    $replaced = resolve(SaveMedia::class)->handle($file, media: $stale);
+
+    expect([$replaced->focal_x, $replaced->focal_y])->toBe($stored);
+})->with([
+    'those of the stored file' => [fn (): UploadedFile => UploadedFile::fake()->image('retouched.png', 30, 90), [0.1, 0.2]],
+    'those of the caller\'s copy' => [fn (): UploadedFile => bands(90, 30), [null, null]],
+]);
+
 it('refuses a Focal point on a file never cropped, on its creation, its update and its replacement, changing nothing', function (string $fixture): void {
     $point = ['focal' => ['x' => 0.1, 'y' => 0.2]];
     $message = __('kami::admin.media.refused.not_cropped');

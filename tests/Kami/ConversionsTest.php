@@ -232,6 +232,18 @@ function logo(string $contents = '<svg xmlns="http://www.w3.org/2000/svg" viewBo
     return resolve(SaveMedia::class)->handle(UploadedFile::fake()->createWithContent('My Logo 2.svg', $contents));
 }
 
+it('reads no Translation on a first request: the Media item, then its checksum before and after writing', function (Closure $url): void {
+    $url = $url();
+
+    $this->expectsDatabaseQueryCount(3);
+
+    $this->get($url)->assertOk();
+})->with([
+    'a Conversion' => [fn (): string => rotatedPhoto()->url('card', 40, 'jpg')],
+    'a PDF' => [fn (): string => resolve(SaveMedia::class)->handle(fixture('media/brochure.pdf'))->url()],
+    'an SVG' => [fn (): string => logo()->url()],
+]);
+
 it('serves a document or an SVG unchanged on its first request, writes it, then serves the file on disk', function (Closure $media, string $file, string $type): void {
     $media = $media();
     $url = $media->url();

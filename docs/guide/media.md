@@ -34,7 +34,7 @@ An SVG is never decoded as a picture: its dimensions come from its `width` and `
 
 The original is kept on `kami.media.originals_disk`, private by default, with its metadata (EXIF, GPS) intact. Visitors are never served the original.
 
-`SaveMedia` writes the original last, once its row is saved. Called inside a transaction of your own, it deletes that original again if the transaction rolls back, for a new item and for a replacement alike, so a failed write leaves no file behind on `kami.media.originals_disk`. Nothing sweeps that disk for orphan originals.
+`SaveMedia` writes the original last, once its row is saved. Called inside a transaction of your own, it deletes that original again if the transaction rolls back, for a new item and for a replacement alike, so a failed write leaves no file behind on `kami.media.originals_disk`. Nothing sweeps that disk for orphan originals, so one stays there when PHP is killed between writing it and the commit, or between the commit and deleting the former one, or when the disk refuses that deletion.
 
 ## Alt text, caption and credit
 
@@ -85,7 +85,7 @@ use Psyao\Kami\Media\Actions\SaveMedia;
 $media = app(SaveMedia::class)->handle($request->file('photo'), media: $media, actor: $request->user());
 ```
 
-The new file goes through the same checks as an upload, and must be of the same family: an image replaces an image, a document a document. Another family is refused on `file`, changing nothing. Kami reads the name, type, size, dimensions and checksum from the new file, so the Conversions get new URLs ([URLs](#urls)): browsers and caches never keep the former picture. Once the change is committed, the former original and every former Conversion are deleted at once rather than left to `kami:media:prune`, so the former picture stops being served at its former URLs straight away. A file holding the same bytes as the current one changes nothing. A transaction rolled back around a replacement deletes the new original and keeps the former one, with its Conversions.
+The new file goes through the same checks as an upload, and must be of the same family: an image replaces an image, a document a document. Another family is refused on `file`, changing nothing. Kami reads the name, type, size, dimensions and checksum from the new file, so the Conversions get new URLs ([URLs](#urls)): browsers and caches never keep the former picture. Once the change is committed, the former original and every former Conversion are deleted at once rather than left to `kami:media:prune`, so the former picture stops being served at its former URLs straight away. A file holding the same bytes as the current one changes nothing. Two replacements of one item at once take turns, on shared hosting as on a server: each locks the item's row, then deletes the original the row names at that moment, so only the last one's is left. A deletion does the same. A transaction rolled back around a replacement deletes the new original and keeps the former one, with its Conversions.
 
 ## Focal point
 
@@ -189,7 +189,7 @@ It refuses while any Entry uses the item through a [Media Field](content-types.m
 
 The admin's **Media** page lists the whole library, whatever the folder, newest first, with a thumbnail of each raster image, or an SVG's own file, its name, type, size and alt text state: **Described**, **Missing** (an image, not decorative, with no alt text in the default Locale), **Decorative**, or **Not needed** for a document. A filter narrows it to images or documents. Opening it takes `kami.media.view` ([Users and roles](users-and-roles.md#permissions)).
 
-**Upload** takes up to 20 files at once, dropped onto the form or picked from the computer, under `kami.media.create`. Each one goes through `SaveMedia`: the files it accepts are saved, and those it refuses are listed with their reason in a message kept until dismissed, without costing the others. Twenty files per upload keeps the request within shared hosting's time limit, as each image is decoded in full to read its dimensions.
+**Upload** takes up to 20 files at once, dropped onto the form or picked from the computer, under `kami.media.create`. Each one goes through `SaveMedia`: the files it accepts are saved, and those it refuses are listed with their reason in a message kept until dismissed, without costing the others. Every image's preview takes the same height, 96 px, whatever its size or type. Twenty files per upload keeps the request within shared hosting's time limit, as each image is decoded in full to read its dimensions.
 
 Each file may weigh up to the lowest of PHP's `upload_max_filesize` and `post_max_size` and Livewire's rule for temporary uploads, `livewire.temporary_file_upload.rules`, whose default is 12 MB. The form states that limit, and refuses a larger file before it is sent. To let PHP's limit alone decide, publish Livewire's configuration and drop `max` from the rule:
 
@@ -240,7 +240,7 @@ Saving an image in the default Locale requires its alt text, unless it is marked
 
 **Back to the centre** puts it in the middle in one action. A screen reader hears the position as it changes, "30% from the left, 40% from the top". Nothing is written before **Save changes**, and a point the editor did not change is left as it is stored. After a change, the new `admin-thumb` is generated once the response is sent, on shared hosting as on a server, and the library shows it. The picture itself is the `kami-block` Conversion 640 pixels wide, generated the first time the page opens.
 
-**Replace file** takes a new file of the same family through `SaveMedia` ([Replacing a file](#replacing-a-file)). The form states the upload limit, and a file of another family is refused with its reason. The new `admin-thumb` is generated once the response is sent. The page then shows the Focal point as kept, or back at the centre.
+**Replace file** takes a new file of the same family through `SaveMedia` ([Replacing a file](#replacing-a-file)). The form states the upload limit, and a file of another family is refused with its reason, before it is uploaded when the item is an image. The new `admin-thumb` is generated once the response is sent. The page then shows the Focal point as kept, or back at the centre.
 
 **Used by** lists the first 50 Entries using the item, then how many more, each linked to its edit page. One in the Trash is marked and named without a link, as is one the editor may not edit, whose edit page would answer 403. Those of types the editor may not view, a type no longer declared included, are counted last, with no title. **Delete**, under `kami.media.delete`, goes through `DeleteMedia` ([Deleting a Media item](#deleting-a-media-item)): an item in use is refused on a message naming its Entries, and counting those the editor may not view.
 

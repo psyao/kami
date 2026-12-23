@@ -221,6 +221,17 @@ it('refuses a replacement of another family on the file it was given', function 
     expect(Media::query()->findOrFail($media->id)->checksum)->toBe($media->checksum);
 });
 
+it('says in a sentence that only another image replaces one', function (string $locale, string $sentence) {
+    app()->setLocale($locale);
+
+    mediaPage(resolve(SaveMedia::class)->handle(fixture('media/pixel.png')))
+        ->callAction('replace', ['file' => uploadedFixture('brochure.pdf')])
+        ->assertHasActionErrors(['file' => $sentence]);
+})->with([
+    'English' => ['en', 'Only another image can replace this one.'],
+    'French' => ['fr', 'Seule une autre image peut remplacer celle-ci.'],
+]);
+
 it('takes kami.media.update to edit', function () {
     $media = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'));
 
