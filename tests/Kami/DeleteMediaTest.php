@@ -2,13 +2,16 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Psyao\Kami\Audit\Events\AuditEventRecorded;
 use Psyao\Kami\Content\Actions\SaveEntry;
 use Psyao\Kami\Content\Actions\TrashEntry;
+use Psyao\Kami\Content\Internal\References;
 use Psyao\Kami\Media\Actions\DeleteMedia;
 use Psyao\Kami\Media\Actions\SaveMedia;
 use Psyao\Kami\Media\Events\MediaDeleted;
@@ -39,6 +42,39 @@ it('refuses to delete a Media item an Entry uses, naming them, those in the Tras
     expect(Media::query()->find($media->id)?->alt())->toBe('A pixel')
         ->and(Storage::disk('local')->exists($media->file))->toBeTrue();
     Event::assertNotDispatched(MediaDeleted::class);
+});
+
+it('refuses a Media item used since the action found it unused, naming the Entry as the actor may, and changes nothing', function (?string $permission, string $named): void {
+    $media = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'), ['alt' => 'A pixel']);
+    // A Conversion, as `RenderConversion` would have written it.
+    Storage::disk('public')->put($conversion = "media/{$media->id}/0123abcd/admin-thumb-320.png", 'thumbnail');
+    $entry = resolve(SaveEntry::class)->handle(Project::class, ['title' => 'Kami'], locale: 'fr');
+    $actor = $permission === null ? null : signInWith([$permission]);
+    $audit = auditEvents();
+    Event::fake([MediaDeleted::class, AuditEventRecorded::class]);
+    onceAfterQuery('/^select count.*kami_references/', fn () => References::replaceTargets($entry->id, 'cover', null, ['entries' => [], 'media' => [$media->id]]));
+
+    expect(fn () => resolve(DeleteMedia::class)->handle($media, $actor))->toThrow(ValidationException::class, trans_choice('kami::admin.media.delete.used', 1, ['entries' => $named]));
+
+    expect(Media::query()->find($media->id)?->alt())->toBe('A pixel')
+        ->and(Storage::disk('local')->exists($media->file))->toBeTrue()
+        ->and(Storage::disk('public')->exists($conversion))->toBeTrue()
+        ->and(auditEvents())->toBe($audit);
+    Event::assertNothingDispatched();
+})->with([
+    'no actor' => [null, 'Kami'],
+    'an actor who may view it' => ['kami.entries.project.view', 'Kami'],
+    'an actor who may not' => ['kami.media.delete', '1 restricted Entry'],
+]);
+
+it('gives any other database error on a deletion as it is, and keeps the files', function (): void {
+    $media = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'));
+    DB::beforeExecuting(function (string $query): void {
+        preg_match('/^delete from .kami_media/', $query) === 1 && throw new QueryException('testing', $query, [], new PDOException('disk full'));
+    });
+
+    expect(fn () => resolve(DeleteMedia::class)->handle($media))->toThrow(QueryException::class, 'disk full')
+        ->and(Storage::disk('local')->exists($media->file))->toBeTrue();
 });
 
 it('names a single Entry in the singular', function (): void {

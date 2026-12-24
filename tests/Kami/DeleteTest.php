@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Filament\Actions\Testing\TestAction;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -10,6 +11,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Validation\ValidationException;
 use Psyao\Kami\Admin\Internal\EntryResource\EditEntry;
 use Psyao\Kami\Admin\Internal\EntryResource\ListEntries;
+use Psyao\Kami\Audit\Events\AuditEventRecorded;
 use Psyao\Kami\Content\Actions\DeleteEntry;
 use Psyao\Kami\Content\Actions\DeleteTranslation;
 use Psyao\Kami\Content\Actions\SaveEntry;
@@ -19,6 +21,9 @@ use Psyao\Kami\Content\Events\EntryDeleted;
 use Psyao\Kami\Content\Events\TranslationDeleted;
 use Psyao\Kami\Content\Internal\PreviewLink;
 use Psyao\Kami\Facades\Kami;
+use Psyao\Kami\Menus\Actions\SaveMenuItem;
+use Psyao\Kami\Menus\Events\MenuItemDeleted;
+use Psyao\Kami\Menus\MenuItem;
 use Psyao\Kami\Routing\Internal\PageCache;
 use Psyao\Kami\Routing\Internal\Path;
 use Psyao\Kami\Routing\Internal\SyncPaths;
@@ -80,6 +85,33 @@ it('refuses a Parent with trashed children, naming them, and deletes nothing', f
     resolve(DeleteEntry::class)->handle($child);
     resolve(DeleteEntry::class)->handle($parent);
     expect(Entry::query()->withUnpublished()->withTrashed()->exists())->toBeFalse();
+});
+
+it('refuses a Parent given a child since the action found none, naming it and leaving everything as it was', function () {
+    $save = resolve(SaveEntry::class);
+    $parent = $save->handle(Page::class, ['title' => 'Parent', 'status' => 'published']);
+    $child = $save->handle(Page::class, ['title' => 'Child']);
+    resolve(SaveMenuItem::class)->handle('primary', ['entry' => $parent->id]);
+    resolve(TrashEntry::class)->handle($parent);
+    $stored = fn (): array => [Path::query()->orderBy('id')->pluck('status', 'path')->all(), MenuItem::query()->pluck('entry_id')->all(), auditEvents()];
+    $before = $stored();
+    Event::fake([EntryDeleted::class, MenuItemDeleted::class, AuditEventRecorded::class]);
+    onceAfterQuery('/^select exists.*parent_id/', fn () => DB::table('kami_entries')->where('id', $child->id)->update(['parent_id' => $parent->id]));
+
+    expect(fn () => resolve(DeleteEntry::class)->handle($parent))->toThrow(ValidationException::class, __('kami::admin.delete.children', ['children' => 'Child']));
+
+    expect(Entry::query()->withUnpublished()->withTrashed()->whereKey($parent->id)->exists())->toBeTrue()
+        ->and($stored())->toBe($before);
+    Event::assertNothingDispatched();
+});
+
+it('gives any other database error on a deletion as it is', function () {
+    $entry = trashedArticle();
+    DB::beforeExecuting(function (string $query): void {
+        preg_match('/^delete from .kami_entries/', $query) === 1 && throw new QueryException('testing', $query, [], new PDOException('disk full'));
+    });
+
+    expect(fn () => resolve(DeleteEntry::class)->handle($entry))->toThrow(QueryException::class, 'disk full');
 });
 
 it('refuses an Entry outside the Trash, and one replacing itself', function () {

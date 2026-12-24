@@ -158,11 +158,14 @@ final class References
     /**
      * What uses a Media item, in any state, the Trash included: "used by", and what keeps it from being deleted.
      *
+     * @param  bool  $locked  Whether the References are read with a lock, for `EntryTitles::lockedBlockers()`: InnoDB does not extend the Entries' to a subquery.
      * @return Builder<Entry>
      */
-    public static function mediaSources(string $media): Builder
+    public static function mediaSources(string $media, bool $locked = false): Builder
     {
-        return Entry::query()->withUnpublished()->withTrashed()->whereIn('id', DB::table(self::TABLE)->where('target_media_id', $media)->select('source_entry_id'))->orderBy('id');
+        $sources = DB::table(self::TABLE)->where('target_media_id', $media)->select('source_entry_id');
+
+        return Entry::query()->withUnpublished()->withTrashed()->whereIn('id', $locked ? $sources->sharedLock() : $sources)->orderBy('id');
     }
 
     /**
