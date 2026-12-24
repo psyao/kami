@@ -21,6 +21,15 @@ Kami supports SQLite, MySQL 8.4, MariaDB 10.11 and PostgreSQL 15 or later. The c
 
 On SQLite, the database file need not exist: `kami:install` creates it, as on a first deploy from git where `database.sqlite` is ignored. Its directory must exist and be writable by the user PHP runs as.
 
+Then set how it handles two writes at once, on the `sqlite` connection of `config/database.php`:
+
+```php
+'busy_timeout' => 5000,
+'transaction_mode' => 'IMMEDIATE',
+```
+
+With Laravel's defaults, one of two editors saving at the same moment can get an error, `database is locked`: SQLite refuses a transaction that reads, then writes after another one did. With `IMMEDIATE`, a transaction takes the write lock as it begins, so the second save waits for the first. `busy_timeout` bounds that wait, in milliseconds; left at `null`, it is 60 seconds, during which the save holds a PHP process. Both apply to every transaction of your application on that connection, so keep slow work, such as a call to another service, out of them. `kami:doctor` warns about a SQLite file without them. MySQL, MariaDB and PostgreSQL need neither.
+
 ## Creating a site
 
 A new site starts from the starter kit, a Laravel application already wired for Kami. On your machine, with PHP, Composer, Node and the [Laravel installer](https://laravel.com/docs/13.x/installation):

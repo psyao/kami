@@ -294,6 +294,38 @@ it('fails on a missing SQLite file whose directory is missing or not writable', 
         ->and(is_dir($directory))->toBe($exists);
 })->with(['missing directory' => false, 'unwritable directory' => true]);
 
+it('warns without failing about a SQLite file whose concurrent writes fail or wait a minute, naming both settings', function (array $settings, ?string $message) {
+    File::put($path = temporaryPath(), '');
+    config(['database.connections.testing' => [...config('database.connections.testing'), ...$settings]]);
+    withSqliteDatabase($path);
+
+    $doctor = $this->artisan('kami:doctor')->assertSuccessful();
+
+    if ($message === null) {
+        $doctor->doesntExpectOutputToContain('transaction_mode');
+    } else {
+        $doctor->expectsOutputToContain($message)
+            ->expectsOutputToContain("Fix: set 'transaction_mode' => 'IMMEDIATE' and 'busy_timeout' => 5000 on the connection testing in config/database.php")
+            ->expectsOutputToContain('docs/guide/installation.md#database');
+    }
+})->with([
+    "Laravel's defaults" => [['transaction_mode' => 'DEFERRED', 'busy_timeout' => null], 'one of two writes at once can fail with "database is locked"'],
+    'neither key' => [[], 'one of two writes at once can fail with "database is locked"'],
+    'the wait alone' => [['busy_timeout' => 5000], 'one of two writes at once can fail with "database is locked"'],
+    'the mode alone' => [['transaction_mode' => 'IMMEDIATE'], 'a write can wait 60 s for another'],
+    'both' => [['transaction_mode' => 'IMMEDIATE', 'busy_timeout' => 5000], null],
+    'both, set another way' => [['transaction_mode' => 'exclusive', 'pragmas' => ['busy_timeout' => 2000]], null],
+]);
+
+it('says nothing of the locks of an in-memory database, which has one connection, nor of another engine', function (array $connection) {
+    config(['database.connections.other' => $connection, 'database.default' => 'other']);
+
+    $this->artisan('kami:doctor')->doesntExpectOutputToContain('transaction_mode');
+})->with([
+    'in memory' => [['driver' => 'sqlite', 'database' => ':memory:']],
+    'MariaDB' => [['driver' => 'mariadb', 'host' => '127.0.0.1', 'port' => 1, 'database' => 'kami', 'username' => 'kami', 'password' => '']],
+]);
+
 it('fails when the database connection is not configured', function () {
     config(['database.default' => 'missing']);
 

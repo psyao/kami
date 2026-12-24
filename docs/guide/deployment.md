@@ -86,7 +86,7 @@ DB_PASSWORD='...'
 
 Keep the password in single quotes: unquoted, a `#` in it starts a comment and cuts it short, and the database refuses the connection. Single quotes keep every character as it is, where double quotes expand `${...}` and reject a lone `\`. A password holding `'` cannot be quoted this way: generate another one.
 
-On SQLite, keep `DB_CONNECTION=sqlite`: `kami:install` creates `database/database.sqlite`.
+On SQLite, keep `DB_CONNECTION=sqlite`: `kami:install` creates `database/database.sqlite`. Its connection needs two settings for concurrent writes ([Database](installation.md#database)).
 
 Once `php artisan optimize` has run, in [Install Kami](#install-kami) or a later deploy, the configuration is cached: an edit to `.env` changes nothing until `php artisan optimize` runs again.
 

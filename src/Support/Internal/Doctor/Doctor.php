@@ -12,6 +12,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -131,7 +132,7 @@ final readonly class Doctor
             ...$this->missingViews(),
             ...$this->undescribedTypes(),
             ...$this->missingLabels(),
-            ...array_filter([$this->lockStore(), $this->publicMedia(), $this->videoFacade(), $this->livewireAssets(), $this->pageCacheStorage(), $this->smtpTimeout()]),
+            ...array_filter([$this->sqliteLocks(), $this->lockStore(), $this->publicMedia(), $this->videoFacade(), $this->livewireAssets(), $this->pageCacheStorage(), $this->smtpTimeout()]),
             ...$this->searchEngines(),
             ...($paths ? [...$this->contentModel(), ...$this->undeclaredContent(), ...$this->unavailableBlocks(), ...array_filter([$this->hiddenPaths(), $this->hiddenRedirects()])] : []),
             ...($assignments ? [...$this->undeclaredRoles(), ...$this->usersWithoutRole($panels)] : []),
@@ -995,6 +996,35 @@ final readonly class Doctor
             'set CACHE_STORE to file or database in .env, as the starter kit does.',
             'hosting.md#conversions',
         ) : null;
+    }
+
+    /** Without the write lock taken as a transaction begins, SQLite refuses one that reads, then writes after another did, whatever the wait (ADR 0042). */
+    private function sqliteLocks(): ?Problem
+    {
+        $connection = rescue(fn (): Connection => DB::connection(), null, report: false);
+
+        // In memory, a database has one connection, so no concurrent write.
+        if ($connection?->getDriverName() !== 'sqlite' || $connection->getDatabaseName() === ':memory:') {
+            return null;
+        }
+
+        // Asked of the connection, as `pragmas` or a PDO option can set it too. An unreachable database is already an error, and a missing file has no writer yet.
+        $wait = rescue(fn (): mixed => $connection->scalar('pragma busy_timeout'), null, report: false);
+        $mode = $connection->getConfig('transaction_mode');
+        $problem = match (true) {
+            $wait === null => null,
+            ! is_string($mode) || ! in_array(strtoupper($mode), ['IMMEDIATE', 'EXCLUSIVE'], true) => 'one of two writes at once can fail with "database is locked".',
+            // PDO's own default.
+            $wait === 60000 => 'a write can wait 60 s for another, and hold a PHP process as long.',
+            default => null,
+        };
+
+        return $problem === null ? null : new Problem(
+            Severity::Warning,
+            "On the SQLite connection {$connection->getName()}, {$problem}",
+            "set 'transaction_mode' => 'IMMEDIATE' and 'busy_timeout' => 5000 on the connection {$connection->getName()} in config/database.php.",
+            'installation.md#database',
+        );
     }
 
     /** A page cache that cannot write stores nothing: every page then boots Laravel, and `Kami::remember()` caches nothing (ADR 0021). */

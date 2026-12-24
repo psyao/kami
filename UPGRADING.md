@@ -38,6 +38,14 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
    `kami:install` runs it at the next deploy, and every value, link and index is kept. Rename the handle too wherever your code writes it: `kami-types.php`, views, queries such as `whereField()`, your `EntryForm` and `EntryTable`, conditions, importers and seeders. A site with no such Field has nothing to do.
 3. **Breaking: four framework methods are internal.** `configurePackage()`, `packageRegistered()` and `packageBooted()` of `KamiServiceProvider`, and `terminate()` of `SecurityHeaders`, are called by the framework, never by a site. They still work and leave the reference, and a site has nothing to do.
 4. **The public contract is complete.** The head of this page now names everything a site may rely on, commands, middleware, table names and Audit events included, and what is not covered. A site has nothing to do.
+5. **Two settings for a site on SQLite.** With Laravel's defaults, one of two editors saving at the same moment could get an error, `database is locked`. `kami:doctor` now warns, so `--strict` fails, when the default connection is a SQLite file whose transactions do not take the write lock first, or whose wait is left at PHP's 60 seconds, in every environment. Set both on the `sqlite` connection of `config/database.php` ([Database](docs/guide/installation.md#database)):
+
+   ```php
+   'busy_timeout' => 5000,
+   'transaction_mode' => 'IMMEDIATE',
+   ```
+
+   A site on MySQL, MariaDB or PostgreSQL has nothing to do, nor do tests on an in-memory database.
 
 ## 0.11.2
 
