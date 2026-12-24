@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Psyao\Kami\Admin\Internal\EntryResource;
+use Psyao\Kami\Admin\Internal\MediaResource;
 use Psyao\Kami\Content\ContentType;
 use Psyao\Kami\Content\Fields\Field;
 use Psyao\Kami\Content\Fields\Select;
@@ -98,6 +100,10 @@ it('fails on an invalid declaration, naming the class and the handle', function 
     'reserved Field handle' => ['declared', [Text::make('published_at')], [Declared::class], 'Declared: the Field handle "published_at" is reserved'],
     'Field handle of a type table column' => ['declared', [Text::make('entry_id')], [Declared::class], 'Declared: the Field handle "entry_id" is reserved'],
     'Field handle of a planned SEO attribute' => ['declared', [Text::make('noindex')], [Declared::class], 'Declared: the Field handle "noindex" is reserved'],
+    'Field handle kept for V1, unpublished_at' => ['declared', [Text::make('unpublished_at')], [Declared::class], 'Declared: the Field handle "unpublished_at" is reserved'],
+    'Field handle kept for V1, revisions' => ['declared', [Text::make('revisions')], [Declared::class], 'Declared: the Field handle "revisions" is reserved'],
+    'Field handle kept for V1, version' => ['declared', [Text::make('version')], [Declared::class], 'Declared: the Field handle "version" is reserved'],
+    'Field handle kept for V1, references' => ['declared', [Text::make('references')], [Declared::class], 'Declared: the Field handle "references" is reserved'],
     'filterable text column' => ['declared', [Textarea::make('body')->filterable()], [Declared::class], 'Declared: the Field "body" cannot be filterable or sortable: no engine indexes its text column whole'],
     'sortable text column' => ['declared', [Textarea::make('body')->sortable()], [Declared::class], 'Declared: the Field "body" cannot be filterable or sortable'],
     'filterable json column of a site Field type' => ['declared', [Structured::make('data')->filterable()], [Declared::class], 'Declared: the Field "data" cannot be filterable or sortable: no engine indexes its json column whole'],
@@ -158,6 +164,13 @@ it('keeps Kami\'s other media defaults when a site declares only some of the med
     'some keys' => [['avif' => false], ['avif' => false]],
     'null' => [null, ['avif' => true]],
 ]);
+
+it('boots a site whose configuration still holds the resources key removed in 0.12.0', function () {
+    $this->bootConfig = ['kami.resources' => ['entry' => EntryResource::class, 'media' => MediaResource::class]];
+    $this->refreshApplication();
+
+    $this->get('/admin/login')->assertOk();
+});
 
 /** An Archive at the root, where every Path would sit under it. */
 final class RootArchive extends ContentType

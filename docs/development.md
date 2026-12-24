@@ -150,11 +150,16 @@ The same test fails when a migration mentions `Models\`: a migration uses the qu
 
 - classes outside `Internal`: kind, modifiers, parent and interfaces, then the members they declare themselves, with full signatures: public methods, properties and constants (protected ones too on a class that is not `final`), enum cases. A member marked `@internal` is left out;
 - `kami:*` commands, read from Kami's command classes rather than from Artisan, with their arguments and options;
-- the default keys of `config/kami.php`.
+- the default keys of `config/kami.php`;
+- the `kami` middleware group and Kami's middleware aliases;
+- the named routes `Kami::routes()` registers, with their methods and addresses;
+- the names of the `kami_` tables, read from the migrations;
+- `x-kami::` components, with their props, and the views of Kami's Blocks, with the data they receive;
+- `kami.*` Permissions, a Content Type's as a pattern.
 
-`x-kami::` components, `kami.*` Permissions and `kami_` table names have no collector until the first one exists: a guard test fails the day Kami registers a `kami` view or component namespace, defines a `kami.*` ability on the Gate, or adds a migration. The components and Permissions pages say "Nothing yet".
+The head of `UPGRADING.md` states the whole public contract, which also covers names no code lists, such as the `kami-*` classes and the Audit event names. A new kind of line in the snapshot is named there too.
 
-The same reflection generates `docs/reference/` (`api.md`, `commands.md`, `components.md`, `config.md`, `events.md`, `permissions.md`): signatures plus the first line of each PHPDoc or description. Event classes, in a `Psyao\Kami\<Module>\Events` namespace, go to `events.md` rather than `api.md`.
+The same reflection generates `docs/reference/` (`api.md`, `commands.md`, `components.md`, `config.md`, `events.md`, `middleware.md`, `permissions.md`, `routes.md`, `tables.md`): signatures plus the first line of each PHPDoc or description. Event classes, in a `Psyao\Kami\<Module>\Events` namespace, go to `events.md` rather than `api.md`.
 
 After a change to the public surface:
 

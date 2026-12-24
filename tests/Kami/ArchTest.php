@@ -193,3 +193,7 @@ it('makes every event final readonly (ADR 0029)', function () {
 
     expect($mutable->values()->all())->toBe([]);
 });
+
+it('names no internal class in the published configuration, which a rename inside Kami would break (ADR 0010)', function () {
+    expect(file_get_contents(dirname(__DIR__, 2) . '/config/kami.php'))->not->toContain('\\Internal\\');
+});

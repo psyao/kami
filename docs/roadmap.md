@@ -238,7 +238,7 @@ The MVP features that no reference site needs and that pass the four-condition d
 | 47 | Site interface strings edited in the admin | None needed: a database loader would overlay `lang/` |
 | 54(p) | Locale URLs by domain or subdomain (prefix stays MVP) | Current Locale resolved in one place; every URL generated through one routing API |
 | 67(p) | Designed default front theme | Provided Blade components accessible (WCAG 2.2 AA) and a minimal accessible starter layout |
-| 82 | Overridable or disableable core Resources | `KamiPlugin` registers its Resources by class name read from config |
+| 82 | Overridable or disableable core Resources | `KamiPlugin` registers its own Resources by class name: V1 can add a configuration key naming others without a break (ADR 0029) |
 
 ## Coverage
 

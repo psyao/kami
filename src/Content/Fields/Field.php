@@ -13,13 +13,14 @@ abstract class Field
     /**
      * Handles a Field may not take: Kami's own attributes of an Entry, its Translation and its type table, present or planned (ADR 0007).
      *
-     * A new one only arrives in a major version. A handle naming a method of `Entry`, Eloquent's included, is refused too, except `summary`, which `$entry->summary` reads as a Field and `$entry->summary()` as the type's hook.
+     * A new one only arrives in a major version, and so does a new method of `Entry` or `Term`, unless it takes a name already listed here (ADR 0029). A handle naming a method of `Entry`, Eloquent's included, is refused too, except `summary`, which `$entry->summary` reads as a Field and `$entry->summary()` as the type's hook.
      */
     public const array RESERVED_HANDLES = [
         'id', 'site', 'type', 'created_by', 'updated_by', 'created_at', 'updated_at',
         'title', 'slug', 'status', 'published_at', 'meta_title', 'meta_description', 'noindex', 'seo_image',
         'entry_id', 'locale',
         'parent', 'parent_id', 'position', 'deleted_at',
+        'unpublished_at', 'revisions', 'version', 'references',
     ];
 
     /** One value per Locale, or one Shared value for the whole Entry (ADR 0013). */

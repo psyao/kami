@@ -287,7 +287,7 @@ A value a Content Type stores, in a typed column of its `kami_type_<handle>` tab
 
 - `public protected(set) readonly string $handle`
 - `protected bool $translatable = true`: One value per Locale, or one Shared value for the whole Entry (ADR 0013).
-- `public const array RESERVED_HANDLES = array ( 0 => 'id', 1 => 'site', 2 => 'type', 3 => 'created_by', 4 => 'updated_by', 5 => 'created_at', 6 => 'updated_at', 7 => 'title', 8 => 'slug', 9 => 'status', 10 => 'published_at', 11 => 'meta_title', 12 => 'meta_description', 13 => 'noindex', 14 => 'seo_image', 15 => 'entry_id', 16 => 'locale', 17 => 'parent', 18 => 'parent_id', 19 => 'position', 20 => 'deleted_at', )`: Handles a Field may not take: Kami's own attributes of an Entry, its Translation and its type table, present or planned (ADR 0007).
+- `public const array RESERVED_HANDLES = array ( 0 => 'id', 1 => 'site', 2 => 'type', 3 => 'created_by', 4 => 'updated_by', 5 => 'created_at', 6 => 'updated_at', 7 => 'title', 8 => 'slug', 9 => 'status', 10 => 'published_at', 11 => 'meta_title', 12 => 'meta_description', 13 => 'noindex', 14 => 'seo_image', 15 => 'entry_id', 16 => 'locale', 17 => 'parent', 18 => 'parent_id', 19 => 'position', 20 => 'deleted_at', 21 => 'unpublished_at', 22 => 'revisions', 23 => 'version', 24 => 'references', )`: Handles a Field may not take: Kami's own attributes of an Entry, its Translation and its type table, present or planned (ADR 0007).
 - `final public function __construct(string $handle)`
 - `protected function baseRules(): array`: The rules every value of this Field type passes, before those of `->rules()`.
 - `protected function cast(mixed $value): mixed`: The value `$entry->handle` returns for what its column stores; never called with `null`.
@@ -608,10 +608,6 @@ What a site calls on Kami through the `Kami` facade.
 
 Registers Kami's core: config, translations, migrations and commands, and nothing global beyond UTC.
 
-- `public function configurePackage(Spatie\LaravelPackageTools\Package $package): void`
-- `public function packageBooted(): void`
-- `public function packageRegistered(): void`
-
 ## `Psyao\Kami\Media\Actions\DeleteMedia`
 
 `final class`
@@ -799,7 +795,6 @@ What the page's head says to search engines and networks, as `<x-kami::seo />` p
 Kami's Content Security Policy and companion headers (ADR 0018), on every response of its group, 4xx and 5xx included.
 
 - `public function handle(Illuminate\Http\Request $request, Closure $next, string $profile = 'front'): Symfony\Component\HttpFoundation\Response`
-- `public function terminate(Illuminate\Http\Request $request): void`: Puts back the Livewire settings the front profile changed, for a container that outlives the request (ADR 0040).
 
 ## `Psyao\Kami\Users\Actions\AssignRoles`
 
