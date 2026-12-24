@@ -7,16 +7,25 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Psyao\Kami\Content\Actions\DeleteEntry;
+use Psyao\Kami\Content\Actions\SaveEntry;
+use Psyao\Kami\Content\Actions\TrashEntry;
+use Psyao\Kami\Content\Entry;
+use Psyao\Kami\Content\Events\EntryDeleted;
 use Psyao\Kami\Media\Actions\DeleteMedia;
 use Psyao\Kami\Media\Actions\DeleteMediaFolder;
 use Psyao\Kami\Media\Actions\SaveMedia;
 use Psyao\Kami\Media\Actions\SaveMediaFolder;
+use Psyao\Kami\Media\Events\MediaDeleted;
 use Psyao\Kami\Media\Internal\MoveMedia;
 use Psyao\Kami\Media\Media;
 use Psyao\Kami\Media\MediaFolder;
+use Workbench\App\Content\Page;
+use Workbench\App\Content\Project;
 
 // Not RefreshDatabase: a second connection sees nothing of its transaction.
 uses(DatabaseMigrations::class);
@@ -150,3 +159,42 @@ it('refuses what another request made impossible since the action read the folde
     'a move of a folder' => [fn (Connection $other, MediaFolder $folder) => $other->table('kami_media_folders')->delete($folder->id), fn (MediaFolder $folder, Media $media, MediaFolder $moved) => resolve(SaveMediaFolder::class)->handle(['parent' => $folder->id], $moved), 'elsewhere'],
     'a deletion' => [fn (Connection $other, MediaFolder $folder, Media $media) => $other->table('kami_media')->where('id', $media->id)->update(['folder_id' => $folder->id]), fn (MediaFolder $folder) => resolve(DeleteMediaFolder::class)->handle($folder), 'not_empty'],
 ])->with(['alone' => [false], 'nested' => [true]]);
+
+it('refuses the deletion of what another request used after the transaction around it began, naming what uses it', function (Closure $prepare, string $lastRead, Closure $late, Closure $delete, string $refusal): void {
+    $deleted = $prepare();
+    $files = Storage::disk('local')->allFiles();
+    Event::fake([EntryDeleted::class, MediaDeleted::class]);
+    onceAfterQuery($lastRead, fn () => DB::usingConnection('other', fn () => $late($deleted)));
+
+    DB::transaction(function () use ($delete, $deleted, $refusal): void {
+        // Its first read: InnoDB answers every later plain one as of now.
+        Entry::query()->count();
+
+        expect(fn () => $delete($deleted))->toThrow(ValidationException::class, $refusal);
+    });
+
+    expect($deleted->newQueryWithoutScopes()->whereKey($deleted->getKey())->exists())->toBeTrue()
+        ->and(array_intersect(array_column(auditEvents(), 'event'), ['kami.entries.force-deleted', 'kami.media.deleted']))->toBeEmpty()
+        ->and(Storage::disk('local')->allFiles())->toBe($files);
+    Event::assertNothingDispatched();
+})->with([
+    'an Entry given a new child' => [
+        function (): Entry {
+            $parent = resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Parent']);
+            resolve(TrashEntry::class)->handle($parent);
+
+            return $parent;
+        },
+        '/^select exists.*parent_id/',
+        fn (Entry $parent) => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Late'])->forceFill(['parent_id' => $parent->id])->save(),
+        fn (Entry $parent) => resolve(DeleteEntry::class)->handle($parent),
+        'Delete its children first: Late.',
+    ],
+    'a Media item a new Entry uses' => [
+        fn (): Media => resolve(SaveMedia::class)->handle(fixture('media/pixel.png')),
+        '/^select count.*kami_references/',
+        fn (Media $media) => resolve(SaveEntry::class)->handle(Project::class, ['title' => 'Late', 'cover' => $media->id]),
+        fn (Media $media) => resolve(DeleteMedia::class)->handle($media),
+        'An Entry uses this item: Late.',
+    ],
+])->skip(fn (): bool => DB::getDriverName() === 'sqlite', 'SQLite refuses the write of a transaction that read before another wrote.');

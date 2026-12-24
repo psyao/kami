@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Psyao\Kami\Media\Actions;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -29,23 +30,30 @@ final class DeleteMedia
      */
     public function handle(Media $media, ?Authenticatable $actor = null): void
     {
-        // ponytail: read with no lock, so an Entry saved with it meanwhile reaches the caller as the foreign key's `QueryException`; V1 adds a lock if a friction shows it.
+        $refusal = fn (int $count, string $titles): ValidationException => ValidationException::withMessages(['media' => trans_choice('kami::admin.media.delete.used', $count, ['entries' => $titles])]);
         $sources = References::mediaSources($media->id);
 
         $count = $sources->count();
         if ($count > 0) {
-            throw ValidationException::withMessages(['media' => trans_choice('kami::admin.media.delete.used', $count, ['entries' => EntryTitles::listFor($sources, $actor)])]);
+            throw $refusal($count, EntryTitles::listFor($sources, $actor));
         }
 
-        // The Translations go with the row, by the foreign key.
-        $stored = DB::transaction(function () use ($media, $actor): Media {
-            // As stored now: a replacement may have changed it since the caller read it, and its original would be left on the disk.
-            $stored = LockedMedia::find($media->id) ?? $media;
-            $media->delete();
-            resolve(RecordAuditEvent::class)->handle('kami.media.deleted', $media, ['name' => $stored->name], $actor);
+        try {
+            // The Translations go with the row, by the foreign key.
+            $stored = DB::transaction(function () use ($media, $actor): Media {
+                // As stored now: a replacement may have changed it since the caller read it, and its original would be left on the disk.
+                $stored = LockedMedia::find($media->id) ?? $media;
+                $media->delete();
+                resolve(RecordAuditEvent::class)->handle('kami.media.deleted', $media, ['name' => $stored->name], $actor);
 
-            return $stored;
-        });
+                return $stored;
+            });
+        } catch (QueryException $exception) {
+            // An Entry saved with it since.
+            $late = EntryTitles::lockedBlockers(References::mediaSources($media->id, locked: true));
+
+            throw $late->isEmpty() ? $exception : $refusal($late->count(), EntryTitles::listRead($late, $actor));
+        }
 
         // Once committed, so a rollback keeps what the row still points to; at once, not at the next prune, so nothing of it stays served (Privacy, ADR 0017).
         DB::afterCommit(function () use ($stored): void {

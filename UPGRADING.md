@@ -46,6 +46,7 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
    ```
 
    A site on MySQL, MariaDB or PostgreSQL has nothing to do, nor do tests on an in-memory database.
+6. **Two deletions answer a refusal, not an error 500.** An Entry given a child, or a Media item used by an Entry, while another request deletes it: `DeleteEntry` and `DeleteMedia` let the database's error through. They now throw the `ValidationException` they already threw for a child or a use there from the start, naming the Entries ([Deleting for good](docs/guide/content-types.md#deleting-for-good), [Deleting a Media item](docs/guide/media.md#deleting-a-media-item)). As before, nothing is deleted. A site has nothing to do.
 
 ## 0.11.2
 

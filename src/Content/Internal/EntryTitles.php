@@ -6,12 +6,14 @@ namespace Psyao\Kami\Content\Internal;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Psyao\Kami\Content\Entry;
 use Psyao\Kami\Sites\Internal\Site;
 
 /**
- * Entries named for a person in a sentence: what a refusal or a warning lists.
+ * Entries named for a person in a sentence: what a refusal or a warning lists, and the locked read that finds them once the database has refused a deletion.
  *
  * @internal
  */
@@ -27,9 +29,8 @@ final class EntryTitles
     public static function list(Builder $entries): string
     {
         $count = $entries->count();
-        $titles = $entries->limit(self::SHOWN)->get()->map(self::marked(...))->implode(', ');
 
-        return $count > self::SHOWN ? trans_choice('kami::admin.titles.more', $count - self::SHOWN, ['titles' => $titles]) : $titles;
+        return self::sentence($entries->limit(self::SHOWN)->get(), $count);
     }
 
     /**
@@ -40,8 +41,50 @@ final class EntryTitles
     public static function listFor(Builder $entries, ?Authenticatable $reader): string
     {
         $restricted = self::withoutRestricted($entries, $reader);
-        $titles = self::list($entries);
 
+        return self::withCount(self::list($entries), $restricted);
+    }
+
+    /**
+     * As `listFor()`, for Entries already read: what `lockedBlockers()` gives.
+     *
+     * @param  Collection<int, Entry>  $entries
+     */
+    public static function listRead(Collection $entries, ?Authenticatable $reader = null): string
+    {
+        $types = array_values($entries->map(fn (Entry $entry): string => $entry->type)->unique()->all());
+        $viewable = $reader instanceof Authenticatable ? self::viewableTypes($reader, $types) : $types;
+        [$titled, $hidden] = $entries->partition(fn (Entry $entry): bool => in_array($entry->type, $viewable, true));
+
+        return self::withCount(
+            self::sentence($titled->take(self::SHOWN), $titled->count()),
+            $hidden->isEmpty() ? '' : trans_choice('kami::admin.titles.restricted', $hidden->count()),
+        );
+    }
+
+    /**
+     * What keeps a row from being deleted, read again after the database refused the deletion, as last committed: inside a longer transaction, a plain read on InnoDB gives the rows as that transaction first saw them.
+     * Every table it reads is locked, the Translations' titles included; a subquery takes its own lock. To count in PHP: PostgreSQL locks no aggregate.
+     *
+     * @param  Builder<Entry>  $entries
+     * @return Collection<int, Entry>
+     */
+    public static function lockedBlockers(Builder $entries): Collection
+    {
+        return $entries->with(['translations' => fn (Relation $translations) => $translations->sharedLock()])->sharedLock()->get();
+    }
+
+    /** @param  Collection<int, Entry>  $shown  The first of them. */
+    private static function sentence(Collection $shown, int $count): string
+    {
+        $titles = $shown->map(self::marked(...))->implode(', ');
+
+        return $count > self::SHOWN ? trans_choice('kami::admin.titles.more', $count - self::SHOWN, ['titles' => $titles]) : $titles;
+    }
+
+    /** Titles, then the Entries counted with no title; either may be ''. */
+    private static function withCount(string $titles, string $restricted): string
+    {
         return match (true) {
             $restricted === '' => $titles,
             $titles === '' => $restricted,
