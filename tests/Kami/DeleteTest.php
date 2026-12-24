@@ -105,8 +105,42 @@ it('refuses a Parent given a child since the action found none, naming it and le
     Event::assertNothingDispatched();
 });
 
-it('gives any other database error on a deletion as it is', function () {
+it('refuses an Entry given a Menu item since the action read them, and deletes it once tried again', function () {
+    $entry = resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Gone', 'status' => 'published']);
+    resolve(SaveMenuItem::class)->handle('primary', ['entry' => $entry->id]);
+    resolve(TrashEntry::class)->handle($entry);
+    onceAfterQuery('/^select .* from .kami_menu_items. where .entry_id/', fn () => MenuItem::query()->forceCreate(['site' => 'default', 'menu' => 'primary', 'position' => 2, 'entry_id' => $entry->id]));
+
+    expect(fn () => resolve(DeleteEntry::class)->handle($entry))->toThrow(function (ValidationException $exception): void {
+        expect($exception->errors())->toBe(['entry' => [__('kami::admin.delete.changed')]]);
+    });
+
+    resolve(DeleteEntry::class)->handle($entry);
+
+    expect(Entry::query()->withUnpublished()->withTrashed()->exists())->toBeFalse()
+        ->and(MenuItem::query()->exists())->toBeFalse();
+});
+
+it('refuses a replacement deleted for good since the caller read it, leaving everything as it was', function () {
     $entry = trashedArticle();
+    $replacement = trashedArticle('Salut', 'Hi');
+    resolve(DeleteEntry::class)->handle($replacement);
+    $stored = fn (): array => [Path::query()->orderBy('id')->get(['path', 'status', 'entry_id'])->toArray(), auditEvents()];
+    $before = $stored();
+    Event::fake([EntryDeleted::class]);
+
+    expect(fn () => resolve(DeleteEntry::class)->handle($entry, $replacement))->toThrow(function (ValidationException $exception): void {
+        expect($exception->errors())->toBe(['replacement' => ['The selected Replacement is invalid.']]);
+    });
+
+    expect($stored())->toBe($before);
+    Event::assertNothingDispatched();
+});
+
+it('gives any other database error on a deletion as it is, its own Menu items and addresses included', function () {
+    $entry = resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Gone', 'status' => 'published']);
+    resolve(SaveMenuItem::class)->handle('primary', ['entry' => $entry->id]);
+    resolve(TrashEntry::class)->handle($entry);
     DB::beforeExecuting(function (string $query): void {
         preg_match('/^delete from .kami_entries/', $query) === 1 && throw new QueryException('testing', $query, [], new PDOException('disk full'));
     });

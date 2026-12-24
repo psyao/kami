@@ -27,7 +27,7 @@ final class DeleteEntry
      * @param  Entry|null  $replacement  Where its addresses send visitors, at that Entry's current URL in the same Locale; null answers 410.
      * @param  Authenticatable|null  $actor  Null for imports and the CLI.
      *
-     * @throws ValidationException On `entry`: a Parent with children, which it names.
+     * @throws ValidationException On `entry`: a Parent with children, which it names, or an Entry given a Menu item or an address meanwhile, which a second call deletes; on `replacement`: one deleted for good meanwhile.
      */
     public function handle(Entry $entry, ?Entry $replacement = null, ?Authenticatable $actor = null): void
     {
@@ -47,10 +47,19 @@ final class DeleteEntry
             throw $refusal(EntryTitles::list($children));
         }
 
+        // What leads to the Entry, which `entry_id` keeps from going: anything else found once the deletion is refused arrived since.
+        $items = MenuItem::query()->where('entry_id', $entry->id)->get();
+        $paths = Path::query()->where('entry_id', $entry->id)->pluck('id');
+
         try {
-            DB::transaction(function () use ($entry, $replacement, $actor): void {
+            DB::transaction(function () use ($entry, $replacement, $actor, $items): void {
+                // Locked, so it stays until the addresses lead to it: gone already, it is refused as the admin refuses it.
+                if ($replacement instanceof Entry && DB::table('kami_entries')->where('id', $replacement->id)->sharedLock()->value('id') === null) {
+                    throw ValidationException::withMessages(['replacement' => __('validation.exists', ['attribute' => __('kami::admin.delete.replacement')])]);
+                }
+
                 // Its Menu items first, their children moving up one level: `entry_id` restricts, so no subtree goes silently (ADR 0025).
-                foreach (MenuItem::query()->where('entry_id', $entry->id)->get() as $item) {
+                foreach ($items as $item) {
                     resolve(DeleteMenuItem::class)->handle($item, $actor);
                 }
 
@@ -64,10 +73,15 @@ final class DeleteEntry
                 resolve(RecordAuditEvent::class)->handle('kami.entries.force-deleted', $entry, actor: $actor);
             });
         } catch (QueryException $exception) {
-            // A child saved since.
+            // A child, a Menu item or an address saved since. Read once the transaction has rolled back: PostgreSQL answers nothing before, and MariaDB, from 11.6, locks no row changed since it began.
             $late = EntryTitles::lockedBlockers($children);
 
-            throw $late->isEmpty() ? $exception : $refusal(EntryTitles::listRead($late));
+            throw match (true) {
+                $late->isNotEmpty() => $refusal(EntryTitles::listRead($late)),
+                MenuItem::query()->where('entry_id', $entry->id)->whereKeyNot($items->modelKeys())->sharedLock()->value('id') !== null,
+                Path::query()->where('entry_id', $entry->id)->whereKeyNot($paths)->sharedLock()->value('id') !== null => ValidationException::withMessages(['entry' => __('kami::admin.delete.changed')]),
+                default => $exception,
+            };
         }
 
         event(new EntryDeleted($entry->id, $entry->type, $entry->site, $replacement?->id, $actor));
