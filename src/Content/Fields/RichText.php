@@ -158,13 +158,13 @@ final class RichText extends Field
     /**
      * @internal
      *
-     * The document with these Entry ids gone from its offered Blocks' relation Fields: those trashed, read as absent, or deleted, dropped.
+     * The document with these ids gone from its offered Blocks' relation and Media Fields: those trashed, read as absent, or deleted, dropped.
      *
      * @param  array<mixed>  $document
      * @param  list<string>  $ids
      * @return array<mixed>
      */
-    public function withoutEntries(array $document, array $ids): array
+    public function withoutTargets(array $document, array $ids): array
     {
         if ($ids === [] || ! is_array($document['content'] ?? null)) {
             return $document;
@@ -176,7 +176,7 @@ final class RichText extends Field
             }
 
             foreach ($this->offered($handle)?->fields() ?? [] as $field) {
-                if ($field instanceof RelationField && is_array($data[$field->handle] ?? null)) {
+                if ($field->isReference() && is_array($data[$field->handle] ?? null)) {
                     $data[$field->handle] = array_values(array_diff(array_filter($data[$field->handle], is_string(...)), $ids)) ?: null;
                 }
             }
@@ -188,7 +188,7 @@ final class RichText extends Field
     /**
      * @internal
      *
-     * The document with its missing targets gone: deleted Entries from its Blocks' relation Fields, links to deleted Entries and missing Media items reduced to their text.
+     * The document with its missing targets gone: `$entries` from its Blocks' relation and Media Fields, links to `$entries` and `$media` reduced to their text.
      *
      * @param  array<mixed>  $document
      * @param  list<string>  $entries
@@ -197,7 +197,7 @@ final class RichText extends Field
      */
     public function withoutMissing(array $document, array $entries, array $media): array
     {
-        return Document::withoutLinks($this->withoutEntries($document, $entries), $entries, $media);
+        return Document::withoutLinks($this->withoutTargets($document, $entries), $entries, $media);
     }
 
     /** @internal */

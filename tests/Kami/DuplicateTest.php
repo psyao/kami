@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Validation\ValidationException;
 use Psyao\Kami\Admin\Internal\EntryResource\ListEntries;
+use Psyao\Kami\Content\Actions\DeleteEntry;
 use Psyao\Kami\Content\Actions\DuplicateEntry;
 use Psyao\Kami\Content\Actions\RestoreEntry;
 use Psyao\Kami\Content\Actions\SaveEntry;
@@ -17,6 +18,8 @@ use Psyao\Kami\Content\Entry;
 use Psyao\Kami\Content\Events\EntryDuplicated;
 use Psyao\Kami\Content\Events\EntryPublished;
 use Psyao\Kami\Content\Events\EntrySaved;
+use Psyao\Kami\Content\Fields\RichText;
+use Psyao\Kami\Content\RichText\Document;
 use Psyao\Kami\Facades\Kami;
 use Psyao\Kami\Routing\Internal\Path;
 use Workbench\App\Content\Article;
@@ -95,6 +98,23 @@ it('copies Field values and References, a trashed target\'s too, in their order'
     expect([$read->client, $read->links, $read->address])->toBe(['Ville', [['label' => 'Site', 'url' => 'https://example.test']], ['street' => null, 'city' => 'Vevey']])
         ->and($read->related->pluck('title')->all())->toBe(['Two', 'One'])
         ->and($read->tags->modelKeys())->toBe([$tag->id]);
+});
+
+it('leaves out a document\'s link to an Entry deleted for good, its text kept, one to a trashed Entry too, and changes nothing in the source', function () {
+    $save = resolve(SaveEntry::class);
+    [$gone, $trashed] = [$save->handle(Page::class, ['title' => 'Gone']), $save->handle(Page::class, ['title' => 'Trashed'])];
+    $source = $save->handle(Article::class, ['title' => 'Bonjour', 'author' => 'Ada', 'body' => Document::fromHtml("<p><a href=\"kami://entry/{$gone->id}\">Lire</a> et <a href=\"kami://entry/{$trashed->id}\">relire</a></p>", RichText::make('body'))]);
+    resolve(TrashEntry::class)->handle($trashed);
+    resolve(TrashEntry::class)->handle($gone);
+    resolve(DeleteEntry::class)->handle($gone);
+    $body = fn (Entry $entry): string => (string) DB::table('kami_type_article')->where(['entry_id' => $entry->id, 'locale' => 'fr'])->value('body');
+    $stored = $body($source);
+
+    $copy = resolve(DuplicateEntry::class)->handle($source);
+
+    expect($body($copy))->not->toContain($gone->id)->toContain('Lire', $trashed->id)
+        ->and(DB::table('kami_references')->where('source_entry_id', $copy->id)->pluck('target_entry_id')->all())->toBe([$trashed->id])
+        ->and($body($source))->toBe($stored)->toContain($gone->id);
 });
 
 it('sits last under the same Parent, without the children, with the actor as Creator', function () {

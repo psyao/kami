@@ -136,10 +136,10 @@ resolve(DeleteMenuItem::class)->handle($about);
 A key left out keeps its stored value. When every value stays the same, the item is returned as it is, once the refusals below have been checked, and the page cache stays. The item you pass takes the saved values; a refusal leaves it as it was. It refuses with a `ValidationException`, changing nothing:
 
 - on `target`, with no target or several;
-- on `entry`, for an Entry of another Site, in the Trash, or of a type with no address;
+- on `entry`, for an Entry of another Site, in the Trash, of a type with no address, or deleted for good, even while `SaveMenuItem` runs;
 - on `archive`, for a type with no Archive;
 - on `url.<locale>`, for an address outside the list above, a backslash included, or with no address in the default Locale;
-- on `parent`, for a Parent from another Menu, the item itself or one of its descendants, or a place deeper than the Menu's `depth`, counting the item's own descendants. These are checked when the item is created or changes Parent only: an item a lowered `depth` left too deep stays editable.
+- on `parent`, for a Parent from another Menu or deleted, even while `SaveMenuItem` runs, the item itself or one of its descendants, or a place deeper than the Menu's `depth`, counting the item's own descendants. These are checked when the item is created or changes Parent only: an item a lowered `depth` left too deep stays editable.
 
 An undeclared Menu, a Locale the Site does not declare, or an item of another Menu throws an `InvalidArgumentException`.
 

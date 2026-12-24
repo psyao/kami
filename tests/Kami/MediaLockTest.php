@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Database\Connection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
@@ -12,10 +13,12 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Psyao\Kami\Content\Actions\DeleteEntry;
+use Psyao\Kami\Content\Actions\DuplicateEntry;
 use Psyao\Kami\Content\Actions\SaveEntry;
 use Psyao\Kami\Content\Actions\TrashEntry;
 use Psyao\Kami\Content\Entry;
 use Psyao\Kami\Content\Events\EntryDeleted;
+use Psyao\Kami\Content\Events\EntryDuplicated;
 use Psyao\Kami\Content\Events\EntryPublished;
 use Psyao\Kami\Content\Events\EntrySaved;
 use Psyao\Kami\Content\Fields\RichText;
@@ -28,8 +31,10 @@ use Psyao\Kami\Media\Events\MediaDeleted;
 use Psyao\Kami\Media\Internal\MoveMedia;
 use Psyao\Kami\Media\Media;
 use Psyao\Kami\Media\MediaFolder;
+use Psyao\Kami\Menus\Actions\DeleteMenuItem;
 use Psyao\Kami\Menus\Actions\SaveMenuItem;
 use Psyao\Kami\Menus\Events\MenuItemDeleted;
+use Psyao\Kami\Menus\Events\MenuItemSaved;
 use Psyao\Kami\Menus\MenuItem;
 use Psyao\Kami\Routing\Internal\Path;
 use Workbench\App\Content\Article;
@@ -92,6 +97,20 @@ function trashedPage(): Entry
     resolve(TrashEntry::class)->handle($page);
 
     return $page;
+}
+
+/** As another request does: read again on its own connection. */
+function deleteForGood(Entry | Media $target): void
+{
+    if ($target instanceof Media) {
+        resolve(DeleteMedia::class)->handle(Media::query()->findOrFail($target->id));
+
+        return;
+    }
+
+    $entry = Entry::query()->withUnpublished()->findOrFail($target->id);
+    resolve(TrashEntry::class)->handle($entry);
+    resolve(DeleteEntry::class)->handle($entry);
 }
 
 it('locks the row before it reads which file to delete, and reads what another request committed', function (Closure $write, int $left): void {
@@ -286,17 +305,7 @@ it('refuses a save whose link another request deleted for good since the action 
 
     $refused = function () use ($target, $lastRead, $type, $values, $errors, $stored, &$before): void {
         onceAfterQuery($lastRead, function () use ($target, $stored, &$before): void {
-            DB::usingConnection('other', function () use ($target): void {
-                if ($target instanceof Media) {
-                    resolve(DeleteMedia::class)->handle(Media::query()->findOrFail($target->id));
-
-                    return;
-                }
-
-                $entry = Entry::query()->withUnpublished()->findOrFail($target->id);
-                resolve(TrashEntry::class)->handle($entry);
-                resolve(DeleteEntry::class)->handle($entry);
-            });
+            DB::usingConnection('other', fn () => deleteForGood($target));
             $before = DB::usingConnection('other', $stored);
         });
 
@@ -347,5 +356,149 @@ it('refuses a save whose link another request deleted for good since the action 
         Article::class,
         fn (string $id): array => ['author' => 'Ada', 'body' => ['type' => 'doc', 'content' => [['type' => 'block', 'attrs' => ['handle' => 'callout', 'data' => ['text' => 'Read', 'image' => [$id]]]]]]],
         ['body' => ['The selected body is invalid.']],
+    ],
+])->with(['alone' => [false], 'nested' => [true]]);
+
+it('duplicates an Entry without what another request deleted for good since the action read it, in a transaction around it too', function (Closure $target, string $type, string $lastRead, Closure $values, ?Closure $without, bool $nested): void {
+    if ($nested && DB::getDriverName() === 'sqlite') {
+        $this->markTestSkipped('SQLite refuses the write of a transaction that read before another wrote.');
+    }
+
+    $target = $target();
+    $source = resolve(SaveEntry::class)->handle($type, ['title' => 'Source', ...$values($target->id)]);
+    Event::fake([EntryDuplicated::class]);
+    onceAfterQuery($lastRead, fn () => DB::usingConnection('other', function () use ($target, $type, $source, $without): void {
+        // What the database keeps from going while the source uses it.
+        if ($without instanceof Closure) {
+            resolve(SaveEntry::class)->handle($type, $without(), Entry::query()->withUnpublished()->findOrFail($source->id));
+        }
+
+        deleteForGood($target);
+    }));
+
+    $copy = $nested ? DB::transaction(function () use ($source): Entry {
+        // Its first read: InnoDB answers every later plain one as of now.
+        Entry::query()->count();
+
+        return resolve(DuplicateEntry::class)->handle($source);
+    }) : resolve(DuplicateEntry::class)->handle($source);
+
+    expect($target->newQueryWithoutScopes()->whereKey($target->getKey())->exists())->toBeFalse()
+        // The Parent the source has now.
+        ->and($copy->parent_id)->toBe(DB::table('kami_entries')->where('id', $source->id)->value('parent_id'))
+        ->and($copy->parent_id === null)->toBe($type !== Page::class)
+        ->and(DB::table('kami_references')->where('source_entry_id', $copy->id)->count())->toBe(0)
+        ->and(DB::table("kami_type_{$source->type}")->where('entry_id', $copy->id)->get()->toJson())->not->toContain($target->id);
+    Event::assertDispatchedTimes(EntryDuplicated::class, 1);
+})->with([
+    'its Parent' => [
+        fn (): Entry => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Target']),
+        Page::class,
+        '/^select \* from .kami_type_page. where .entry_id. = /',
+        fn (string $id): array => ['parent' => $id],
+        fn (): array => ['parent' => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'New Parent'])->id],
+    ],
+    'an Entry of a relation Field' => [
+        fn (): Entry => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Target']),
+        Project::class,
+        '/^select \* from .kami_references. where/',
+        fn (string $id): array => ['related' => [$id]],
+        null,
+    ],
+    'an Entry gone once its transaction has begun' => [
+        fn (): Entry => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Target']),
+        Project::class,
+        '/^select .id., .parent_id. from .kami_entries. where/',
+        fn (string $id): array => ['related' => [$id]],
+        null,
+    ],
+    'a Media item' => [
+        fn (): Media => resolve(SaveMedia::class)->handle(fixture('media/pixel.png')),
+        Project::class,
+        '/^select \* from .kami_references. where/',
+        fn (string $id): array => ['cover' => $id],
+        fn (): array => ['cover' => null],
+    ],
+    'an Entry a rich text links to' => [
+        fn (): Entry => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Target']),
+        Article::class,
+        '/^select \* from .kami_type_article. where .entry_id. = /',
+        fn (string $id): array => ['author' => 'Ada', 'body' => Document::fromHtml("<p><a href=\"kami://entry/{$id}\">Read</a></p>", RichText::make('body'))],
+        null,
+    ],
+    'a Media item of a Block' => [
+        fn (): Media => resolve(SaveMedia::class)->handle(fixture('media/pixel.png')),
+        Article::class,
+        '/^select \* from .kami_type_article. where .entry_id. = /',
+        fn (string $id): array => ['author' => 'Ada', 'body' => ['type' => 'doc', 'content' => [['type' => 'block', 'attrs' => ['handle' => 'callout', 'data' => ['text' => 'Read', 'image' => [$id]]]]]]],
+        fn (): array => ['body' => null],
+    ],
+])->with(['alone' => [false], 'nested' => [true]]);
+
+it('makes no copy of an Entry another request deleted for good since the action read it, in a transaction around it too', function (bool $nested): void {
+    if ($nested && DB::getDriverName() === 'sqlite') {
+        $this->markTestSkipped('SQLite refuses the write of a transaction that read before another wrote.');
+    }
+
+    $source = resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Source', 'parent' => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Parent'])->id]);
+    Event::fake([EntryDuplicated::class]);
+    onceAfterQuery('/^select \* from .kami_type_page. where .entry_id. = /', fn () => DB::usingConnection('other', fn () => deleteForGood($source)));
+    $copy = fn (): Entry => resolve(DuplicateEntry::class)->handle($source);
+
+    expect(fn () => $nested ? DB::transaction(function () use ($copy): Entry {
+        // Its first read: InnoDB answers every later plain one as of now.
+        Entry::query()->count();
+
+        return $copy();
+    }) : $copy())->toThrow(ModelNotFoundException::class);
+
+    expect(DB::table('kami_entries')->count())->toBe(1);
+    Event::assertNotDispatched(EntryDuplicated::class);
+})->with(['alone' => [false], 'nested' => [true]]);
+
+it('refuses a Menu item whose target or Parent another request deleted for good since the action read it, in a transaction around it too', function (Closure $prepare, string $lastRead, Closure $late, Closure $values, array $errors, bool $nested): void {
+    if ($nested && DB::getDriverName() === 'sqlite') {
+        $this->markTestSkipped('SQLite refuses the write of a transaction that read before another wrote.');
+    }
+
+    $gone = $prepare();
+    $before = [];
+    Event::fake([MenuItemSaved::class]);
+
+    $refused = function () use ($gone, $lastRead, $late, $values, $errors, &$before): void {
+        onceAfterQuery($lastRead, function () use ($gone, $late, &$before): void {
+            $before = DB::usingConnection('other', function () use ($gone, $late): array {
+                $late($gone);
+
+                return [MenuItem::query()->count(), auditEvents()];
+            });
+        });
+
+        expect(fn () => resolve(SaveMenuItem::class)->handle('primary', $values($gone)))
+            ->toThrow(fn (ValidationException $exception) => expect($exception->errors())->toBe($errors));
+    };
+
+    $nested ? DB::transaction(function () use ($refused): void {
+        // Its first read: InnoDB answers every later plain one as of now.
+        Entry::query()->count();
+        $refused();
+    }) : $refused();
+
+    expect([MenuItem::query()->count(), auditEvents()])->toBe($before);
+    Event::assertNotDispatched(MenuItemSaved::class);
+})->with([
+    'its target' => [
+        fn (): Entry => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Target']),
+        '/^select \* from .kami_translations. where/',
+        fn (Entry $entry) => deleteForGood($entry),
+        fn (Entry $entry): array => ['entry' => $entry->id],
+        ['entry' => ['This Entry cannot be linked: it is gone, in the Trash, or has no address.']],
+    ],
+    'its Parent' => [
+        fn (): MenuItem => resolve(SaveMenuItem::class)->handle('primary', ['url' => '/parent']),
+        '/^select .id., .parent_id., .position. from .kami_menu_items./',
+        fn (MenuItem $item) => resolve(DeleteMenuItem::class)->handle(MenuItem::query()->findOrFail($item->id)),
+        fn (MenuItem $item): array => ['url' => '/child', 'parent' => $item->id],
+        ['parent' => ['The parent is not an item of this Menu.']],
     ],
 ])->with(['alone' => [false], 'nested' => [true]]);

@@ -396,7 +396,7 @@ final class SaveEntry
             $rules = [...$rules, ...$field->rulesAt($handle, $required)];
 
             if ($field instanceof RichText && is_array($data[$handle] ?? null)) {
-                ['data' => $blocks, 'rules' => $blockRules, 'names' => $names] = $field->blockValidation($handle, $field->withoutEntries($data[$handle], $trashedInBlocks), $publishing || ($publishedElsewhere && isset($heldDocuments[$handle])));
+                ['data' => $blocks, 'rules' => $blockRules, 'names' => $names] = $field->blockValidation($handle, $field->withoutTargets($data[$handle], $trashedInBlocks), $publishing || ($publishedElsewhere && isset($heldDocuments[$handle])));
                 $checked[$handle] = [...$data[$handle], 'blocks' => $blocks];
                 $rules = [...$rules, ...$blockRules];
                 $blockNames = [...$blockNames, ...$names];

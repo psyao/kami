@@ -1021,7 +1021,8 @@ The copy cannot go live by accident:
 - every Translation is a Draft with no date;
 - each title gains " (copy)" in its own Locale, from Kami's translation files, and each slug the first of `-copy`, `-copy-2`… free in its Locales. An address held by a Redirect or a 410 counts as taken, so a copy never replaces one. A title or slug too long to take its mark is shortened to fit in 255 characters, and a blank one stays blank;
 - it sits last under the same Parent, without the children or the [Preview links](publishing.md#preview-links);
-- links to an Entry in the [Trash](#the-trash) are copied too, as a save keeps them, so restoring that Entry brings them back on both.
+- links to an Entry in the [Trash](#the-trash) are copied too, as a save keeps them, so restoring that Entry brings them back on both;
+- what the source links is copied only if it still exists. A document's link to an Entry [deleted for good](#deleting-for-good), long before or while `DuplicateEntry` runs, is left out of the copy, which keeps its text; so is a Media item deleted meanwhile. The source does not change.
 
 It writes directly, without `SaveEntry`, so it dispatches `EntryDuplicated` only ([Reacting to content](publishing.md#reacting-to-content)). A [Singleton](#singletons) or a [Global Set](#global-sets) is refused with a `ValidationException` on `entry`, as a Site holds only one; an Entry in the Trash is an `InvalidArgumentException`.
 
