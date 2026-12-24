@@ -337,6 +337,19 @@ it('renders a Block through its view in a page, an unavailable one as nothing, w
         ->and(DB::getQueryLog())->toHaveCount(9);
 });
 
+it('renders a Block\'s view once per Block, two with the same data included', function () {
+    $renders = 0;
+    ViewFactory::composer('kami.blocks.callout', function () use (&$renders): void {
+        $renders++;
+    });
+    $entry = saveCalloutArticle(['body' => bodyOf(callout(['text' => 'Same']), callout(['text' => 'Same']))]);
+
+    $html = Entry::query()->findOrFail($entry->id)->body->toHtml();
+
+    expect(substr_count($html, '<p>Same</p>'))->toBe(2)
+        ->and($renders)->toBe(2);
+});
+
 it('gives a Block\'s view its data typed as an Entry reads it, Entries visible in the page\'s Locale only', function () {
     Declaring::$declared = [Entries::make('related')->of(Page::class), RichText::make('note'), Date::make('day'), MediaField::make('gallery')->multiple()];
     BlockProse::$declared = [RichText::make('body')->blocks([Declaring::class])];

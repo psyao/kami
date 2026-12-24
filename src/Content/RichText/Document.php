@@ -37,6 +37,7 @@ use Tiptap\Nodes\ListItem;
 use Tiptap\Nodes\OrderedList;
 use Tiptap\Nodes\Paragraph;
 use Tiptap\Nodes\Text;
+use WeakMap;
 
 /** A `RichText` Field's value, rendered at read time. `{{ $entry->body }}` outputs its HTML. */
 final readonly class Document implements Htmlable
@@ -332,13 +333,20 @@ final readonly class Document implements Htmlable
             /** @var string */
             public static $name = 'block';
 
+            /** @var WeakMap<object, string> */
+            private readonly WeakMap $rendered;
+
             /** @param  Closure(string, array<mixed>): string  $render */
             public function __construct(private readonly Closure $render)
             {
                 parent::__construct();
+
+                $this->rendered = new WeakMap;
             }
 
             /**
+             * tiptap-php asks twice for each node, to open it and to close it: the view renders once, two equal Blocks being two nodes.
+             *
              * @param  object  $node
              * @return array{content: string}
              */
@@ -349,7 +357,7 @@ final readonly class Document implements Htmlable
                 // tiptap-php hands its nodes over as objects.
                 $data = json_decode(json_encode(data_get($node, 'attrs.data', []), JSON_THROW_ON_ERROR), true);
 
-                return ['content' => ($this->render)(is_string($handle) ? $handle : '', is_array($data) ? $data : [])];
+                return ['content' => $this->rendered[$node] ??= ($this->render)(is_string($handle) ? $handle : '', is_array($data) ? $data : [])];
             }
         };
     }

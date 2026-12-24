@@ -114,7 +114,7 @@ A Block's Media items and Entries are recorded in `kami_references` under the `R
 </aside>
 ```
 
-A document's Blocks read their Media items and Entries in one batch, one query each with their Translations, whatever the number of Blocks.
+A document's Blocks read their Media items and Entries in one batch, one query each with their Translations, whatever the number of Blocks. Each view renders once, so a query it makes itself runs once per Block.
 
 ## Kami's Blocks
 
