@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Psyao\Kami\Content\Actions\DeleteEntry;
 use Psyao\Kami\Content\Actions\SaveEntry;
@@ -24,6 +25,8 @@ use Psyao\Kami\Media\Events\MediaDeleted;
 use Psyao\Kami\Media\Internal\MoveMedia;
 use Psyao\Kami\Media\Media;
 use Psyao\Kami\Media\MediaFolder;
+use Psyao\Kami\Menus\MenuItem;
+use Psyao\Kami\Routing\Internal\Path;
 use Workbench\App\Content\Page;
 use Workbench\App\Content\Project;
 
@@ -73,6 +76,14 @@ function anotherCanWrite(Media $media): bool
     }
 
     return true;
+}
+
+function trashedPage(): Entry
+{
+    $page = resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Gone']);
+    resolve(TrashEntry::class)->handle($page);
+
+    return $page;
 }
 
 it('locks the row before it reads which file to delete, and reads what another request committed', function (Closure $write, int $left): void {
@@ -160,7 +171,7 @@ it('refuses what another request made impossible since the action read the folde
     'a deletion' => [fn (Connection $other, MediaFolder $folder, Media $media) => $other->table('kami_media')->where('id', $media->id)->update(['folder_id' => $folder->id]), fn (MediaFolder $folder) => resolve(DeleteMediaFolder::class)->handle($folder), 'not_empty'],
 ])->with(['alone' => [false], 'nested' => [true]]);
 
-it('refuses the deletion of what another request used after the transaction around it began, naming what uses it', function (Closure $prepare, string $lastRead, Closure $late, Closure $delete, string $refusal): void {
+it('refuses a deletion another request made impossible after the transaction around it began', function (Closure $prepare, string $lastRead, Closure $late, Closure $delete, string $refusal): void {
     $deleted = $prepare();
     $files = Storage::disk('local')->allFiles();
     Event::fake([EntryDeleted::class, MediaDeleted::class]);
@@ -179,16 +190,40 @@ it('refuses the deletion of what another request used after the transaction arou
     Event::assertNothingDispatched();
 })->with([
     'an Entry given a new child' => [
-        function (): Entry {
-            $parent = resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Parent']);
-            resolve(TrashEntry::class)->handle($parent);
-
-            return $parent;
-        },
+        trashedPage(...),
         '/^select exists.*parent_id/',
         fn (Entry $parent) => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Late'])->forceFill(['parent_id' => $parent->id])->save(),
         fn (Entry $parent) => resolve(DeleteEntry::class)->handle($parent),
         'Delete its children first: Late.',
+    ],
+    'an Entry given a Menu item' => [
+        trashedPage(...),
+        '/^select .* from .kami_menu_items. where .entry_id/',
+        fn (Entry $entry) => MenuItem::query()->forceCreate(['site' => 'default', 'menu' => 'primary', 'position' => 1, 'entry_id' => $entry->id]),
+        fn (Entry $entry) => resolve(DeleteEntry::class)->handle($entry),
+        'A Menu item or an address was just added to this Entry.',
+    ],
+    'an Entry given an address' => [
+        trashedPage(...),
+        '/^update .kami_paths/',
+        // On this connection: InnoDB keeps any other out of the rows the action has just written.
+        fn (Entry $entry) => $entry->getConnection()->table('kami_paths')->insert(['id' => (string) Str::ulid(), 'site' => 'default', 'locale' => 'en', 'path' => 'late', 'status' => 200, 'entry_id' => $entry->id]),
+        fn (Entry $entry) => resolve(DeleteEntry::class)->handle($entry),
+        'A Menu item or an address was just added to this Entry.',
+    ],
+    'an Entry whose replacement is gone' => [
+        function (): Entry {
+            resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Replacement']);
+
+            return trashedPage();
+        },
+        '/^select exists.*parent_id/',
+        function (): void {
+            Path::query()->whereIn('entry_id', Entry::query()->withUnpublished()->select('id'))->delete();
+            DB::table('kami_entries')->whereNull('deleted_at')->delete();
+        },
+        fn (Entry $entry) => resolve(DeleteEntry::class)->handle($entry, Entry::query()->withUnpublished()->sole()),
+        'The selected Replacement is invalid.',
     ],
     'a Media item a new Entry uses' => [
         fn (): Media => resolve(SaveMedia::class)->handle(fixture('media/pixel.png')),

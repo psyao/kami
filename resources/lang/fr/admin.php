@@ -86,6 +86,7 @@ return [
     'delete' => [
         'heading' => 'Supprimer définitivement :title',
         'children' => 'Supprimez d’abord ses enfants : :children.',
+        'changed' => 'Un élément de menu ou une adresse vient d’être ajouté à cette Entry. Rien n’a été supprimé : réessayez.',
         'description' => 'Elle est supprimée définitivement, dans toutes les langues. Ses adresses envoient les visiteurs vers la remplaçante, ou indiquent que la page n’existe plus.',
         'replacement' => 'Remplaçante',
         'gone' => 'Aucune : la page n’existe plus (410)',

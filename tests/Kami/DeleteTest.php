@@ -105,6 +105,44 @@ it('refuses a Parent given a child since the action found none, naming it and le
     Event::assertNothingDispatched();
 });
 
+it('refuses an Entry given a Menu item or an address since the action read them, leaving everything as it was, and deletes it once tried again', function (string $lastRead, Closure $late) {
+    $entry = resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Gone', 'status' => 'published']);
+    resolve(SaveMenuItem::class)->handle('primary', ['entry' => $entry->id]);
+    resolve(TrashEntry::class)->handle($entry);
+    $stored = fn (): array => [Path::query()->orderBy('id')->pluck('status', 'path')->all(), MenuItem::query()->pluck('entry_id')->all(), auditEvents()];
+    $before = $stored();
+    Event::fake([EntryDeleted::class, MenuItemDeleted::class, AuditEventRecorded::class]);
+    onceAfterQuery($lastRead, fn () => $late($entry));
+
+    expect(fn () => resolve(DeleteEntry::class)->handle($entry))->toThrow(ValidationException::class, __('kami::admin.delete.changed'));
+
+    expect($stored())->toBe($before);
+    Event::assertNothingDispatched();
+
+    resolve(DeleteEntry::class)->handle($entry);
+
+    expect(Entry::query()->withUnpublished()->withTrashed()->exists())->toBeFalse();
+})->with([
+    'a Menu item' => ['/^select .* from .kami_menu_items. where .entry_id/', fn (Entry $entry) => MenuItem::query()->forceCreate(['site' => 'default', 'menu' => 'primary', 'position' => 2, 'entry_id' => $entry->id])],
+    'an address' => ['/^update .kami_paths/', fn (Entry $entry) => Path::query()->forceCreate(['site' => 'default', 'locale' => 'en', 'path' => 'late', 'status' => 200, 'entry_id' => $entry->id])],
+]);
+
+it('refuses a replacement deleted for good since the caller read it, leaving everything as it was', function () {
+    $entry = trashedArticle();
+    $replacement = trashedArticle('Salut', 'Hi');
+    resolve(DeleteEntry::class)->handle($replacement);
+    $stored = fn (): array => [Path::query()->orderBy('id')->get(['path', 'status', 'entry_id'])->toArray(), auditEvents()];
+    $before = $stored();
+    Event::fake([EntryDeleted::class]);
+
+    expect(fn () => resolve(DeleteEntry::class)->handle($entry, $replacement))->toThrow(function (ValidationException $exception): void {
+        expect($exception->errors())->toBe(['replacement' => ['The selected Replacement is invalid.']]);
+    });
+
+    expect($stored())->toBe($before);
+    Event::assertNothingDispatched();
+});
+
 it('gives any other database error on a deletion as it is', function () {
     $entry = trashedArticle();
     DB::beforeExecuting(function (string $query): void {

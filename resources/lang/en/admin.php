@@ -86,6 +86,7 @@ return [
     'delete' => [
         'heading' => 'Delete :title for good',
         'children' => 'Delete its children first: :children.',
+        'changed' => 'A Menu item or an address was just added to this Entry. Nothing was deleted: try again.',
         'description' => 'It is deleted for good, in every language. Its addresses send visitors to the replacement, or say the page is gone.',
         'replacement' => 'Replacement',
         'gone' => 'None: the page is gone (410)',
