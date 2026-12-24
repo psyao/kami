@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.12.0](https://github.com/psyao/kami/compare/v0.11.2...v0.12.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* `TrashEntry`, `RestoreEntry` and `SaveMenuItem` throw `ModelNotFoundException` for a row deleted since the caller read it, where they returned as if they had written it.
+* `kami.resources` is no longer read; delete the key and its imports from `config/kami.php`. A Content Type can no longer declare a Field named `unpublished_at`, `revisions`, `version` or `references`; rename it with `ContentMigrator::renameField()`. `KamiServiceProvider::configurePackage()`, `packageRegistered()`, `packageBooted()` and `SecurityHeaders::terminate()` are internal.
+
+### Features
+
+* settle the public surface and write its contract before 1.0 ([#793](https://github.com/psyao/kami/issues/793)) ([#802](https://github.com/psyao/kami/issues/802)) ([1320723](https://github.com/psyao/kami/commit/1320723f0cc160840df2dffe2b7624ec4afe2508))
+
+
+### Bug Fixes
+
+* a shipped migration no longer calls a deprecated method ([#795](https://github.com/psyao/kami/issues/795)) ([#808](https://github.com/psyao/kami/issues/808)) ([1630218](https://github.com/psyao/kami/commit/163021895ef882462dbf43236aa45b11e85d7559))
+* answer properly when another request deletes the row being written ([#813](https://github.com/psyao/kami/issues/813)) ([#815](https://github.com/psyao/kami/issues/815)) ([c4e59e3](https://github.com/psyao/kami/commit/c4e59e3f221b336aeade343f9fef79a09ca4cf7e))
+* delete the row a second run finds, and keep a Menu item given another target ([#819](https://github.com/psyao/kami/issues/819)) ([#820](https://github.com/psyao/kami/issues/820)) ([96d99ce](https://github.com/psyao/kami/commit/96d99cedf5af2370bcc4bbf3a73a7e5d836f32fc))
+* finish what the actions answer when another request gets ahead of them ([#809](https://github.com/psyao/kami/issues/809), [#810](https://github.com/psyao/kami/issues/810), [#811](https://github.com/psyao/kami/issues/811)) ([#814](https://github.com/psyao/kami/issues/814)) ([dd12e0d](https://github.com/psyao/kami/commit/dd12e0d483113c32175fdc3c484ddc2b7b797035))
+* kami:bench says that the page cache is off ([#789](https://github.com/psyao/kami/issues/789)) ([#817](https://github.com/psyao/kami/issues/817)) ([8eb6fad](https://github.com/psyao/kami/commit/8eb6fadb3f47065ed87df69dd2304faa0ec24da5))
+* kami:doctor asks a SQLite site for the settings that make concurrent writes wait ([#750](https://github.com/psyao/kami/issues/750)) ([#804](https://github.com/psyao/kami/issues/804)) ([db19173](https://github.com/psyao/kami/commit/db19173ce59532d1f63d129fc63ceb42d63bd9b5))
+* refuse a deletion or a save when another request got in between ([#805](https://github.com/psyao/kami/issues/805), [#806](https://github.com/psyao/kami/issues/806)) ([#812](https://github.com/psyao/kami/issues/812)) ([6d2a59c](https://github.com/psyao/kami/commit/6d2a59ca552970f09c5b3559d1c818fa91f34ba1))
+* refuse the deletion of an Entry or a Media item used meanwhile ([#762](https://github.com/psyao/kami/issues/762)) ([#807](https://github.com/psyao/kami/issues/807)) ([115e505](https://github.com/psyao/kami/commit/115e505184aea0f79393188491f401c3b375297f))
+
 ## [0.11.2](https://github.com/psyao/kami/compare/v0.11.1...v0.11.2) (2026-12-24)
 
 
