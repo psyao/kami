@@ -87,7 +87,7 @@ it('records no Cached median for a page the page cache does not serve, and says 
         ->toContain('a route of the site', 'Kami::withoutPageCache()', 'Authorization header', 'global middleware')
         ->not->toContain('kami.page_cache.enabled')
         ->toMatch('/Uncached\W+150\.0 ms/')
-        ->not->toContain('60.0 ms', '30 ms budget');
+        ->not->toContain('60.0 ms')->not->toContain('30 ms budget');
 
     expect(json_decode((string) file_get_contents(BenchCommand::resultPath()), true))
         ->toMatchArray(['cached_ms' => null, 'uncached_ms' => 150.0]);

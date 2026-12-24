@@ -229,7 +229,7 @@ it('answers a file a built sitemap does not have with a 404, building nothing', 
 });
 
 it('keeps the sitemap routes out of the page cache and the session', function (string $uri) {
-    expect(Route::getRoutes()->match(Request::create($uri))->gatherMiddleware())->not->toContain('kami', 'web');
+    expect(Route::getRoutes()->match(Request::create($uri))->gatherMiddleware())->not->toContain('kami')->not->toContain('web');
 })->with(['/sitemap.xml', '/sitemaps/fr-1.xml']);
 
 it('leaves out an Entry under a non-visible ancestor, checking ancestors per batch', function () {

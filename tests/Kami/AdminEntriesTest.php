@@ -931,7 +931,7 @@ it('renders every Kami admin page in English and French with no raw translation 
         foreach (["/admin/{$slug}", "/admin/{$slug}/create", "/admin/{$slug}/{$entry->id}/edit", ...($type === 'label' ? [] : ["/admin/{$slug}/{$entry->id}/edit/en"])] as $url) {
             $html = (string) $this->get($url)->assertOk()->getContent();
 
-            expect($html)->not->toContain('kami::', $url)->not->toContain('kami-types.', $url);
+            expect(Str::contains($html, ['kami::', 'kami-types.']))->toBeFalse("{$url} shows a raw translation key");
         }
     }
 
@@ -944,7 +944,7 @@ it('renders every Kami admin page in English and French with no raw translation 
     // A Submission with a delivery, unread so the navigation counts it.
     $submission = resolve(StoreSubmission::class)->handle('contact', ['name' => 'Ada', 'email' => 'ada@example.com', 'message' => 'Hi'], 'fr');
     foreach (['/admin/submissions', "/admin/submissions/{$submission->id}"] as $url) {
-        expect((string) $this->get($url)->assertOk()->getContent())->not->toContain('kami::', $url);
+        expect(str_contains((string) $this->get($url)->assertOk()->getContent(), 'kami::'))->toBeFalse("{$url} shows a raw translation key");
     }
 })->with(['en', 'fr']);
 

@@ -69,7 +69,7 @@ beforeEach(function () {
 it('accepts sound declarations', function () {
     Declared::$declared = [Text::make('summary'), Text::make('cover_alt_2')];
 
-    expect(fn () => runWithTypes(Declared::class))->not->toThrow(InvalidArgumentException::class);
+    expect(fn () => runWithTypes(Declared::class))->not->toThrow(Throwable::class);
 });
 
 it('boots with an invalid declaration, so Composer\'s package:discover can install the fix', function () {

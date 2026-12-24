@@ -263,7 +263,7 @@ describe('renameType', function () {
 
         expect(DB::table('kami_entries')->where('id', $entry)->value('type'))->toBe('note')
             ->and(column($entry, 'summary', 'kami_type_note'))->toBe(['fr' => 'Bonjour'])
-            ->and($names('kami_type_note'))->not->toContain(MakeMigrationCommand::indexName('kami_type_memo', 'entry_id', MakeMigrationCommand::FOREIGN_KEY_PREFIX), MakeMigrationCommand::indexName('kami_type_memo', 'entry_id.locale'));
+            ->and($names('kami_type_note'))->not->toContain(MakeMigrationCommand::indexName('kami_type_memo', 'entry_id', MakeMigrationCommand::FOREIGN_KEY_PREFIX))->not->toContain(MakeMigrationCommand::indexName('kami_type_memo', 'entry_id.locale'));
 
         DB::table('kami_entries')->where('id', $entry)->delete();
 

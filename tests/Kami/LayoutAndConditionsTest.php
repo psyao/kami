@@ -92,7 +92,7 @@ it('accepts a target declared after the Field, in another tab', function () {
     Arranged::$declared = [Tab::make('one', [Text::make('note')->visibleWhen('active', true)]), Tab::make('two', [Section::make('inner', [Boolean::make('active')])])];
     config(['kami.types' => [Arranged::class]]);
 
-    expect(fn () => $this->artisan('kami:doctor')->run())->not->toThrow(InvalidArgumentException::class);
+    expect(fn () => $this->artisan('kami:doctor')->run())->not->toThrow(Throwable::class);
 });
 
 it('reads tab and section titles from kami-types by handle, or humanises the handle in sentence case', function () {

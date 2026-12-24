@@ -18,6 +18,6 @@ it('has an Unreleased section above a section for the current release', function
 
 it('installs released versions in the guides', function (): void {
     foreach (File::allFiles(dirname(__DIR__, 2) . '/docs/guide') as $guide) {
-        expect($guide->getContents())->not->toContain('dev-main', $guide->getFilename());
+        expect(str_contains($guide->getContents(), 'dev-main'))->toBeFalse("{$guide->getFilename()} installs dev-main");
     }
 });
