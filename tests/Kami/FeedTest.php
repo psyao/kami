@@ -101,7 +101,7 @@ it('serves a type\'s 20 latest visible Entries as RSS 2.0', function () {
         ->and((string) $xml->channel->item[0]->link)->toBe('http://localhost/articles/billet-1')
         ->and((string) $xml->channel->item[0]->pubDate)->toBe(now()->subDay()->toRssString())
         ->and((string) $xml->channel->item[19]->title)->toBe('Billet 20')
-        ->and(items($xml))->not->toContain('Brouillon', 'Premier');
+        ->and(items($xml))->not->toContain('Brouillon')->not->toContain('Premier');
 });
 
 it('identifies an item by its ULID across a slug change, and describes it by its summary', function () {

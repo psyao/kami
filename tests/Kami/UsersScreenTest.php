@@ -168,7 +168,7 @@ it('renders the Users screen in English and French with no raw translation key',
     signInWith('administrator');
 
     foreach (['/admin/users', '/admin/users/create', "/admin/users/{$grace->getKey()}/edit"] as $url) {
-        expect((string) $this->get($url)->assertOk()->getContent())->not->toContain('kami::', $url)->not->toContain('kami-roles.', $url);
+        expect(Str::contains((string) $this->get($url)->assertOk()->getContent(), ['kami::', 'kami-roles.']))->toBeFalse("{$url} shows a raw translation key");
     }
 })->with(['en', 'fr']);
 

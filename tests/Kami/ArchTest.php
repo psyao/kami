@@ -2,7 +2,14 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
+use PhpParser\Node;
+use PhpParser\Node\Expr\MethodCall;
+use PhpParser\Node\Expr\PropertyFetch;
+use PhpParser\Node\Identifier;
+use PhpParser\NodeFinder;
+use PhpParser\ParserFactory;
 use Psyao\Kami\Admin\EntryForm;
 use Psyao\Kami\Admin\EntryTable;
 use Psyao\Kami\Content\Entry;
@@ -196,4 +203,28 @@ it('makes every event final readonly (ADR 0029)', function () {
 
 it('names no internal class in the published configuration, which a rename inside Kami would break (ADR 0010)', function () {
     expect(file_get_contents(dirname(__DIR__, 2) . '/config/kami.php'))->not->toContain('\\Internal\\');
+});
+
+// With several, Pest fails it only when every one is present: `toContain()` stops at the first one missing, which the negation takes for a pass.
+it('gives a negated toContain() one value', function () {
+    $parser = (new ParserFactory)->createForHostVersion();
+    $several = [];
+
+    foreach (File::allFiles(dirname(__DIR__)) as $file) {
+        if ($file->getExtension() !== 'php') {
+            continue;
+        }
+
+        $calls = (new NodeFinder)->find($parser->parse($file->getContents()) ?? [], fn (Node $node): bool => $node instanceof MethodCall
+            && $node->name instanceof Identifier && in_array($node->name->name, ['toContain', 'toContainEqual'], true)
+            && ($node->var instanceof PropertyFetch || $node->var instanceof MethodCall)
+            && $node->var->name instanceof Identifier && $node->var->name->name === 'not'
+            && (count($node->args) > 1 || ($node->args[0]->unpack ?? false)));
+
+        foreach ($calls as $call) {
+            $several[] = "{$file->getRelativePathname()}:{$call->name->getStartLine()}";
+        }
+    }
+
+    expect($several)->toBe([]);
 });

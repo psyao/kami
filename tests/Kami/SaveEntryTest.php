@@ -271,7 +271,7 @@ it('checks nothing without an updated_at, and saves over the one stored', functi
     $this->travel(5)->minutes();
     save(['title' => 'Salut'], $entry);
 
-    expect(fn () => resolve(SaveEntry::class)->handle(Article::class, ['title' => 'Coucou'], $entry, updatedAt: Entry::query()->withUnpublished()->find($entry->id)?->updated_at))->not->toThrow(ValidationException::class)
+    expect(fn () => resolve(SaveEntry::class)->handle(Article::class, ['title' => 'Coucou'], $entry, updatedAt: Entry::query()->withUnpublished()->find($entry->id)?->updated_at))->not->toThrow(Throwable::class)
         ->and(Entry::query()->withUnpublished()->find($entry->id)?->title)->toBe('Coucou');
 });
 
