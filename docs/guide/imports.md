@@ -182,6 +182,8 @@ Each item is written in one transaction: the Entry, all its Translations and Fie
 
 An exception of your importer's own, between items, such as a source it cannot read, does not go through `Import`: catch it and hand it to `abort()`, as above. `abort()` stops the run, records the `kami.import.failed` summary and throws the exception again; after a failed item it only throws it again, as the summary is already recorded. A run left neither finished nor aborted records no summary for the items it committed.
 
+Stop at what your importer has no rule for, and name the item: an unknown shortcode or embed, a missing cover, a link that leads nowhere, one former address claimed by two items. A source keeps changing until the switch-over, so the next dump can hold a case today's lacks. Skipped in silence, its content is lost, and the report still reads as a success.
+
 Read the source in chunks, as above, so memory stays bounded however large it is.
 
 ## The report
