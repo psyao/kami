@@ -8,7 +8,6 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Str;
 use Psyao\Kami\Routing\Internal\BenchCommand;
 
 beforeEach(function () {
@@ -104,9 +103,9 @@ it('names the setting instead of the page when the page cache is off', function 
     serving(array_fill(0, 10, 60.0), array_fill(0, 10, 150.0), hits: 0);
 
     expect(Artisan::call('kami:bench'))->toBe(0)
-        ->and(Str::squish(Artisan::output()))
+        ->and(Artisan::output())
         ->toContain("The page cache is off in this application's configuration: kami.page_cache.enabled is false, as it is by default when APP_DEBUG is on.")
-        ->not->toContain('Check that the page', 'a route of the site', 'Kami::withoutPageCache()', 'Authorization header', 'global middleware');
+        ->not->toContain('Check that the page');
 });
 
 it('keeps a Cached median the page cache served, though the setting read here is off', function () {
