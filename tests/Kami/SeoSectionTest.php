@@ -157,6 +157,31 @@ it('counts the characters of the Meta title and description in the browser, neve
         ->assertHasNoFormErrors();
 });
 
+/** The texts the Meta title's counter hands the browser, for 0, 1 and several characters. */
+function counterForms(): array
+{
+    $hint = seoPage('article')->instance()->getSchema('form')->getComponent('meta_title')->getHint()->toHtml();
+    preg_match_all('/u0022([^\\\\]+)\\\\+u0022/', $hint, $forms);
+
+    return $forms[1];
+}
+
+it('gives the counter a singular and a plural', function (string $locale, array $forms) {
+    app()->setLocale($locale);
+
+    expect(counterForms())->toBe($forms);
+})->with([
+    'English' => ['en', [':count characters, about 60 shown', ':count character, about 60 shown', ':count characters, about 60 shown']],
+    'French, where 0 is singular' => ['fr', [':count caractère, environ 60 affichés', ':count caractère, environ 60 affichés', ':count caractères, environ 60 affichés']],
+]);
+
+it('prints a site\'s own counter of a single form whatever the count', function () {
+    __('kami::seo.counter'); // Loads the file's other lines first.
+    app('translator')->addLines(['seo.counter' => 'Length: :count of :max'], 'en', 'kami');
+
+    expect(counterForms())->toBe(array_fill(0, 3, 'Length: :count of 60'));
+});
+
 it('marks the Social image as shared, on a translatable type only', function () {
     $entry = resolve(SaveEntry::class)->handle(Article::class, ['title' => 'Bonjour', 'author' => 'Ada']);
 

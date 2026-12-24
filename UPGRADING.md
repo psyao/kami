@@ -11,6 +11,7 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
 ## Unreleased
 
 1. **A Block's view renders once.** `{{ $entry->body }}` rendered the view of each Block twice and kept one result: a view that reads the database ran its queries twice, and what it pushes with `@push` reached the page's stack twice. Both now happen once ([Rendering](docs/guide/blocks.md#rendering)). The document's HTML does not change, and a site has nothing to do.
+2. **The SEO counter has a singular.** Under the Meta title and the Meta description, it reads "1 character" where it read "1 characters", and "0 caractère" and "1 caractère" in French. The string `kami::seo.counter` now holds a singular and a plural, separated by `|`. A site that overrides it with a single form keeps its text, and has nothing to do.
 
 ## 0.11.1
 

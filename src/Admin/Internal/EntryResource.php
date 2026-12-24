@@ -1288,9 +1288,11 @@ final class EntryResource extends FilamentResource
     /** The input's length against what search results show of it, about `$shown` characters: advice counted in the browser as one types, never a limit. */
     private static function counter(string $input, int $shown): JsContent
     {
-        $text = Js::from((string) __('kami::seo.counter', ['max' => $shown]));
+        // ponytail: three forms, for 0, 1 and 2 or more, as the count changes without a request. A language with more (Polish: 2 "znaki", 5 "znaków") reads wrong past 2; V1 lifts it if a site needs one.
+        $forms = Js::from(array_map(fn (int $count): string => trans_choice('kami::seo.counter', $count, ['count' => ':count', 'max' => $shown]), [0, 1, 2]));
+        $length = "[...(\$get('{$input}') ?? '')].length";
 
-        return JsContent::make("{$text}.replace(':count', [...(\$get('{$input}') ?? '')].length)");
+        return JsContent::make("{$forms}[Math.min({$length}, 2)].replace(':count', {$length})");
     }
 
     /** A Shared Field's input, marked and locked as such; on an untranslatable type every value is its one, unmarked. */
