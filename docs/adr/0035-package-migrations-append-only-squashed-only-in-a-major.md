@@ -19,7 +19,7 @@ Velox squashed its migrations three times in 0.x (its ADR 0012: floors 0.11, 0.1
 
 ## Consequences
 
-- A squash release names its floor in `CHANGELOG.md` and `UPGRADING.md`, and is a `feat!:` commit. Before 1.0, `!` bumps the minor; at 1.0 and after, it bumps the major.
+- A squash release names its floor in `CHANGELOG.md` and `UPGRADING.md`, and is a `feat!:` commit, so a major.
 - `kami:doctor` knows the name of the newest migration of the floor version. An install that has already recorded `kami_` migrations but lacks that one is below the floor, and the blocking check fails with "update to <floor> first". A fresh install passes.
 - `database/migrations.sha256` lists each shipped migration with its SHA-256, and a test fails when a listed file changes or disappears, or when a migration is not listed: a new one appends its line, and the exception above replaces one, so the rule is checked, not only stated (amended in #549).
 - New columns ship in a migration of their own, additive and non-destructive (brief, principle 5). A data move goes through a migration, never through `kami:install` code.
