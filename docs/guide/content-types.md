@@ -903,7 +903,7 @@ Four things to know:
 
 ### Bulk actions
 
-Selecting rows offers **Move to Trash**, **Publish** and **Unpublish**, and in the Trash **Restore** and **Delete selected for good**, but not **Publish** or **Unpublish**, which would refuse every row. Each row is authorised as its own action would be, so a bulk action grants nothing a single one would not, then written by the core action: `TrashEntry`, `RestoreEntry`, `DeleteEntry`, or `SaveEntry` with a `status`. A refused row stops nothing: the report gives how many succeeded, then each reason with its count, such as a required Field missing, a row the User may not change, or one already in the wanted state, left untouched. **Publish** and **Unpublish** ask for the Locale on a translatable type, and refuse a row with no Translation in it. **Delete selected for good** takes no replacement: every address answers 410, and the row's own action offers one.
+Selecting rows offers **Move to Trash**, **Publish** and **Unpublish**, and in the Trash **Restore** and **Delete selected for good**, but not **Publish** or **Unpublish**, which would refuse every row. Each row is authorised as its own action would be, so a bulk action grants nothing a single one would not, then written by the core action: `TrashEntry`, `RestoreEntry`, `DeleteEntry`, or `SaveEntry` with a `status`. A refused row stops nothing: the report gives how many succeeded, then each reason with its count, such as a required Field missing, a row the User may not change, one deleted for good meanwhile, or one already in the wanted state, left untouched. **Publish** and **Unpublish** ask for the Locale on a translatable type, and refuse a row with no Translation in it. **Delete selected for good** takes no replacement: every address answers 410, and the row's own action offers one.
 
 A selection stays within the page shown, at most 50 rows, so a request fits shared hosting's time limit.
 
@@ -1052,6 +1052,8 @@ Each refusal is a `ValidationException` on `entry` naming its reason:
 - a Parent whose children are outside the Trash, the first ten named: trash or move them first;
 - a restore under a Parent still in the Trash, named: restore it first.
 
+An Entry deleted for good since you read it is neither trashed nor restored: both throw Laravel's `ModelNotFoundException`.
+
 Eloquent's own `$entry->delete()` and `restore()` move the row too, with none of these checks, events or the next visibility change: call the actions.
 
 In the admin, **Move to Trash** on a row takes the type's `delete` Permission and lists first what links to the Entry, as those relations will read it as absent. The table's Trash filter shows **In the Trash**, where **Restore** takes `restore`, and `publish` too when a Translation is published, since restoring makes it visible. A trashed Entry has no edit page: its address answers 404, and so does an edit page left open when it went.
@@ -1071,7 +1073,7 @@ app(DeleteEntry::class)->handle($trashed, replacement: $home, actor: $request->u
 
 A Redirect sends visitors to the replacement's current URL in the same Locale, read at each request, so it follows a later change of slug. Where the replacement is not visible, a Draft or a Locale it has no Translation in, the former address answers 404 until it is, so a Draft's address never leaks. Deleting the replacement in turn rewrites those Redirects the same way. A new Entry may take an address left as a Redirect or a 410.
 
-`DeleteEntry` refuses, with a `ValidationException` on `entry`, a Parent that still has children, the first ten named: delete them first. A child saved just before its Parent goes, once `DeleteEntry` has found none, has the deletion refused in the same way. So has a Menu item or an address added to the Entry while `DeleteEntry` runs, with another message: nothing is deleted, and calling it again deletes the Entry. A replacement deleted for good since you read it is refused on `replacement`. An Entry outside the Trash is an `InvalidArgumentException`. Nothing is kept to undo it.
+`DeleteEntry` refuses, with a `ValidationException` on `entry`, a Parent that still has children, the first ten named: delete them first. A child saved just before its Parent goes, once `DeleteEntry` has found none, has the deletion refused in the same way. So has a Menu item or an address added to the Entry while `DeleteEntry` runs, with another message: nothing is deleted, and calling it again deletes the Entry. A replacement deleted for good since you read it is refused on `replacement`. An Entry that another request deleted first is left at that: `DeleteEntry` returns, with no second Audit event or `EntryDeleted`. An Entry outside the Trash is an `InvalidArgumentException`. Nothing is kept to undo it.
 
 In the admin, **Delete for good** on a row in the Trash takes the type's `force-delete` Permission and asks for a replacement among the type's Entries outside the Trash, or none for a 410.
 
@@ -1086,7 +1088,7 @@ use Psyao\Kami\Content\Actions\DeleteTranslation;
 app(DeleteTranslation::class)->handle($entry, 'en', $request->user());
 ```
 
-A Translation published at least once, Scheduled or unpublished since included, or an Entry's only Translation, is refused with a `ValidationException` on `locale`: unpublish it, or move the Entry to the Trash. In the admin, **Delete translation** on the edit page of that Locale takes the type's `delete` Permission.
+A Translation published at least once, Scheduled or unpublished since included, or an Entry's only Translation, is refused with a `ValidationException` on `locale`: unpublish it, or move the Entry to the Trash. One that another request deletes while `DeleteTranslation` runs, alone or with its Entry, is left at that, with no `TranslationDeleted`. In the admin, **Delete translation** on the edit page of that Locale takes the type's `delete` Permission.
 
 ## Reading Entries
 

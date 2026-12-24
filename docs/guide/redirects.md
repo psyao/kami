@@ -67,7 +67,7 @@ Other parameters are ignored, as is every pair past the 20 that sort first; a so
 
 - `source`: an Entry's current address, which the error names, since that Entry is where to change it; an address Kami answers itself (`media/…`, `sitemap.xml`…), an Archive's or a Feed's; in the default Locale, one starting with another Locale's code; a character no URL carries there, such as a space; more than 500 characters; one a concurrent save takes first: an Entry's on every engine, a Redirect's on PostgreSQL and SQLite. On MySQL and MariaDB the later of two saves at a new source changes the first one's Redirect instead, as saving a source again does.
 - `status`: anything but 301, 302 or 410.
-- `target`: none for a 301 or 302, one for a 410; an Entry in the Trash, of another Site or with no URL; an address that is not `https://`, `http://` or `/…`, such as `//host` or `javascript:`; a relative address that is itself a Redirect source in that Locale, or the source itself.
+- `target`: none for a 301 or 302, one for a 410; an Entry in the Trash, of another Site, with no URL, or deleted for good, even while `SaveRedirect` runs; an address that is not `https://`, `http://` or `/…`, such as `//host` or `javascript:`; a relative address that is itself a Redirect source in that Locale, or the source itself.
 
 The last rule keeps visitors to one Redirect: point to the destination instead. An Entry target never chains, as it is read at request time. Kami does not compare an absolute URL, and a Redirect written later at a target's address adds one step: delete or change one of the two.
 

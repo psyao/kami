@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -277,6 +278,13 @@ it('dates a Redirect whose status or target changes, with an Audit event and an 
         ->and(array_column(auditEvents(), 'event'))->toBe(['kami.redirects.created', 'kami.redirects.updated']);
     Event::assertDispatchedTimes(RedirectSaved::class, 1);
 })->with(['status' => [302, '/articles'], 'target' => [301, '/news']]);
+
+it('lets a database error go on when its target is there', function (): void {
+    $page = redirectedPage();
+    onceAfterQuery('/^insert into .kami_paths./', fn () => throw new QueryException('testing', 'insert', [], new PDOException('Disk full')));
+
+    expect(fn () => saveRedirect('/old', 301, $page))->toThrow(QueryException::class, 'Disk full');
+});
 
 it('refuses an unchanged Redirect whose Entry is now in the Trash', function (): void {
     $page = redirectedPage();

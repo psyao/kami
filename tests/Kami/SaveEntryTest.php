@@ -585,5 +585,8 @@ it('gives any other database error on a save as it is, links to nothing gone inc
         preg_match('/^insert into .kami_references/', $query) === 1 && throw new QueryException('testing', $query, [], new PDOException('disk full'));
     });
 
-    expect(fn () => $save->handle(Project::class, ['title' => 'Source', 'related' => [$target->id]]))->toThrow(QueryException::class, 'disk full');
+    $source = $save->handle(Project::class, ['title' => 'Source']);
+
+    expect(fn () => $save->handle(Project::class, ['title' => 'New', 'related' => [$target->id]]))->toThrow(QueryException::class, 'disk full')
+        ->and(fn () => $save->handle(Project::class, ['related' => [$target->id]], $source))->toThrow(QueryException::class, 'disk full');
 });

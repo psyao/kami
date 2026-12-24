@@ -17,7 +17,7 @@ use Psyao\Kami\Routing\Internal\SyncPaths;
 use Psyao\Kami\Sites\Internal\Site;
 
 /**
- * Deletes a Translation that was never published, with its Field values, References and Preview links in that Locale, and frees its Paths; Shared values stay with the Entry. It does not authorise: the caller checks the actor's `delete` Permission first (ADR 0011).
+ * Deletes a Translation that was never published, with its Field values, References and Preview links in that Locale, and frees its Paths; Shared values stay with the Entry. One another request deleted meanwhile, with its Entry or alone, is left at that: nothing is dispatched. It does not authorise: the caller checks the actor's `delete` Permission first (ADR 0011).
  */
 final class DeleteTranslation
 {
@@ -44,8 +44,12 @@ final class DeleteTranslation
             throw ValidationException::withMessages(['locale' => __('kami::admin.delete_translation.last')]);
         }
 
-        DB::transaction(function () use ($entry, $locale, $translation, $actor): void {
-            $translation->delete();
+        $deleted = DB::transaction(function () use ($entry, $locale, $translation, $actor): bool {
+            // The count says whether another request deleted it first.
+            if (Translation::query()->whereKey($translation->id)->delete() === 0) {
+                return false;
+            }
+
             DB::table("kami_type_{$entry->type}")->where(['entry_id' => $entry->id, 'locale' => $locale])->delete();
             DB::table('kami_references')->where(['source_entry_id' => $entry->id, 'locale' => $locale])->delete();
             PreviewLink::query()->where(['entry_id' => $entry->id, 'locale' => $locale])->delete();
@@ -58,8 +62,12 @@ final class DeleteTranslation
                 resolve(SyncPaths::class)->sync(Site::current(), $type, SyncPaths::subtree($entry->id), [$locale]);
             }
             $entry->forceFill(['updated_by' => $actor?->getAuthIdentifier(), 'updated_at' => $entry->freshTimestamp()])->save();
+
+            return true;
         });
 
-        event(new TranslationDeleted($entry->id, $entry->type, $entry->site, $locale, $actor));
+        if ($deleted) {
+            event(new TranslationDeleted($entry->id, $entry->type, $entry->site, $locale, $actor));
+        }
     }
 }

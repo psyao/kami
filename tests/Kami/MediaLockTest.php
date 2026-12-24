@@ -13,16 +13,24 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Psyao\Kami\Content\Actions\DeleteEntry;
+use Psyao\Kami\Content\Actions\DeleteTranslation;
 use Psyao\Kami\Content\Actions\DuplicateEntry;
+use Psyao\Kami\Content\Actions\RestoreEntry;
 use Psyao\Kami\Content\Actions\SaveEntry;
 use Psyao\Kami\Content\Actions\TrashEntry;
 use Psyao\Kami\Content\Entry;
 use Psyao\Kami\Content\Events\EntryDeleted;
 use Psyao\Kami\Content\Events\EntryDuplicated;
 use Psyao\Kami\Content\Events\EntryPublished;
+use Psyao\Kami\Content\Events\EntryRestored;
 use Psyao\Kami\Content\Events\EntrySaved;
+use Psyao\Kami\Content\Events\EntryTrashed;
+use Psyao\Kami\Content\Events\TranslationDeleted;
 use Psyao\Kami\Content\Fields\RichText;
 use Psyao\Kami\Content\RichText\Document;
+use Psyao\Kami\Forms\Actions\StoreSubmission;
+use Psyao\Kami\Forms\Events\SubmissionStored;
+use Psyao\Kami\Forms\Submission;
 use Psyao\Kami\Media\Actions\DeleteMedia;
 use Psyao\Kami\Media\Actions\DeleteMediaFolder;
 use Psyao\Kami\Media\Actions\SaveMedia;
@@ -36,6 +44,9 @@ use Psyao\Kami\Menus\Actions\SaveMenuItem;
 use Psyao\Kami\Menus\Events\MenuItemDeleted;
 use Psyao\Kami\Menus\Events\MenuItemSaved;
 use Psyao\Kami\Menus\MenuItem;
+use Psyao\Kami\Redirects\Actions\SaveRedirect;
+use Psyao\Kami\Redirects\Events\RedirectSaved;
+use Psyao\Kami\Redirects\Redirect;
 use Psyao\Kami\Routing\Internal\Path;
 use Workbench\App\Content\Article;
 use Workbench\App\Content\Page;
@@ -129,6 +140,26 @@ function deleteForGood(Entry | Media $target): void
     $entry = Entry::query()->withUnpublished()->findOrFail($target->id);
     resolve(TrashEntry::class)->handle($entry);
     resolve(DeleteEntry::class)->handle($entry);
+}
+
+/** What the actions of these tests announce, faked by name: the races listen to the queries, which a fake of every event would silence. */
+const CONTENT_EVENTS = [EntrySaved::class, EntryPublished::class, EntryTrashed::class, EntryRestored::class, EntryDeleted::class, TranslationDeleted::class, MediaDeleted::class, MenuItemSaved::class];
+
+/** Another request deletes the row for good, with what keeps it: at once, or after the first query matching the pattern. */
+function rowGone(Entry | Media | MenuItem $row, ?string $lastRead = null): void
+{
+    $delete = function () use ($row): void {
+        $other = DB::connection('other');
+
+        if ($row instanceof Entry) {
+            $other->table('kami_menu_items')->where('entry_id', $row->id)->delete();
+            $other->table('kami_paths')->where('entry_id', $row->id)->delete();
+        }
+
+        $other->table($row->getTable())->where('id', $row->id)->delete();
+    };
+
+    $lastRead === null ? $delete() : onceAfterQuery($lastRead, $delete);
 }
 
 it('locks the row before it reads which file to delete, and reads what another request committed', function (Closure $write, int $left): void {
@@ -510,6 +541,154 @@ it('refuses a Menu item whose target or Parent another request deleted for good 
         ['parent' => ['The parent is not an item of this Menu.']],
     ],
 ])->with(['alone' => [false], 'nested' => [true]]);
+
+it('answers that a row another request deleted for good is not found, recording and announcing nothing, in a transaction around it too', function (Closure $prepare, ?string $lastRead, Closure $write, bool $nested): void {
+    raceBench($nested);
+
+    $gone = $prepare();
+    $before = auditEvents();
+    Event::fake(CONTENT_EVENTS);
+
+    $refused = function () use ($gone, $lastRead, $write): void {
+        rowGone($gone, $lastRead);
+
+        expect(fn () => $write($gone))->toThrow(ModelNotFoundException::class);
+    };
+
+    $nested ? DB::transaction(function () use ($refused): void {
+        // Its first read: InnoDB answers every later plain one as of now.
+        Entry::query()->count();
+        $refused();
+    }) : $refused();
+
+    expect(auditEvents())->toBe($before);
+    Event::assertNothingDispatched();
+})->with([
+    'an Entry published, its Translation read' => [
+        fn (): Entry => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Gone']),
+        '/^select \* from .kami_references./',
+        fn (Entry $entry) => resolve(SaveEntry::class)->handle(Page::class, ['status' => 'published'], $entry),
+    ],
+    'an Entry saved, its Translation not read yet' => [
+        fn (): Entry => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Gone']),
+        null,
+        fn (Entry $entry) => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Late'], $entry),
+    ],
+    'an Entry whose type has columns' => [
+        fn (): Entry => resolve(SaveEntry::class)->handle(Article::class, ['title' => 'Gone', 'author' => 'Ada']),
+        '/^select \* from .kami_type_article./',
+        fn (Entry $entry) => resolve(SaveEntry::class)->handle(Article::class, ['status' => 'published'], $entry),
+    ],
+    'an Entry moved to the Trash' => [
+        fn (): Entry => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Gone']),
+        '/^select exists.*parent_id/',
+        fn (Entry $entry) => resolve(TrashEntry::class)->handle($entry),
+    ],
+    'an Entry restored' => [
+        trashedPage(...),
+        null,
+        fn (Entry $entry) => resolve(RestoreEntry::class)->handle($entry),
+    ],
+    'a Menu item changed' => [
+        fn (): MenuItem => resolve(SaveMenuItem::class)->handle('primary', ['url' => '/gone']),
+        '/^select .id., .parent_id., .position. from .kami_menu_items./',
+        fn (MenuItem $item) => resolve(SaveMenuItem::class)->handle('primary', ['label' => ['fr' => 'Late']], $item),
+    ],
+    'a Menu item saved unchanged' => [
+        fn (): MenuItem => resolve(SaveMenuItem::class)->handle('primary', ['url' => '/gone']),
+        null,
+        fn (MenuItem $item) => resolve(SaveMenuItem::class)->handle('primary', ['url' => '/gone'], $item),
+    ],
+])->with(['alone' => [false], 'nested' => [true]]);
+
+it('deletes nothing twice when another request deleted it first, recording and announcing nothing, in a transaction around it too', function (Closure $prepare, ?string $lastRead, Closure $delete, bool $nested): void {
+    raceBench($nested);
+
+    $gone = $prepare();
+    $before = auditEvents();
+    Event::fake(CONTENT_EVENTS);
+
+    $deleted = function () use ($gone, $lastRead, $delete): void {
+        rowGone($gone, $lastRead);
+        $delete($gone);
+    };
+
+    $nested ? DB::transaction(function () use ($deleted): void {
+        // Its first read: InnoDB answers every later plain one as of now.
+        Entry::query()->count();
+        $deleted();
+    }) : $deleted();
+
+    expect(auditEvents())->toBe($before);
+    Event::assertNothingDispatched();
+})->with([
+    'an Entry' => [
+        trashedPage(...),
+        '/^select .id. from .kami_paths/',
+        fn (Entry $entry) => resolve(DeleteEntry::class)->handle($entry),
+    ],
+    'a Media item' => [
+        fn (): Media => resolve(SaveMedia::class)->handle(fixture('media/pixel.png')),
+        '/^select count.*kami_references/',
+        fn (Media $media) => resolve(DeleteMedia::class)->handle($media),
+    ],
+    'a Translation, with its Entry' => [
+        fn (): Entry => resolve(SaveEntry::class)->handle(Project::class, ['title' => 'Gone'], resolve(SaveEntry::class)->handle(Project::class, ['title' => 'Disparu']), 'en'),
+        '/^select \* from .kami_translations. where .entry_id./',
+        fn (Entry $entry) => resolve(DeleteTranslation::class)->handle($entry, 'en'),
+    ],
+])->with(['alone' => [false], 'nested' => [true]]);
+
+it('refuses a Redirect whose target another request deleted for good since the action found it, in a transaction around it too', function (bool $stored, bool $nested): void {
+    raceBench($nested);
+
+    $target = resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Target']);
+    if ($stored) {
+        resolve(SaveRedirect::class)->handle('/old', 410);
+    }
+    $before = [Redirect::query()->pluck('status')->all(), auditEvents()];
+    Event::fake([RedirectSaved::class]);
+
+    $refused = function () use ($target): void {
+        rowGone($target, '/^select \* from .kami_entries. where .*.site./');
+
+        expect(fn () => resolve(SaveRedirect::class)->handle('/old', 301, $target))
+            ->toThrow(fn (ValidationException $exception) => expect($exception->errors())->toBe(['target' => ['This Entry cannot be a target: it is gone, in the Trash, or has no address.']]));
+    };
+
+    $nested ? DB::transaction(function () use ($refused): void {
+        // Its first read: InnoDB answers every later plain one as of now.
+        Entry::query()->count();
+        $refused();
+    }) : $refused();
+
+    expect([Redirect::query()->pluck('status')->all(), auditEvents()])->toBe($before);
+    Event::assertNotDispatched(RedirectSaved::class);
+})->with(['new' => [false], 'changed' => [true]])->with(['alone' => [false], 'nested' => [true]]);
+
+it('keeps the message a visitor sent from a page another request deleted for good, in a transaction around it too', function (bool $nested): void {
+    raceBench($nested);
+
+    $page = resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Contact', 'status' => 'published']);
+    Event::fake([SubmissionStored::class]);
+
+    $store = function () use ($page): Submission {
+        rowGone($page);
+
+        return resolve(StoreSubmission::class)->handle('contact', ['name' => 'Ada', 'email' => 'ada@example.test', 'message' => 'Hello'], 'fr', $page);
+    };
+
+    $submission = $nested ? DB::transaction(function () use ($store): Submission {
+        // Its first read: InnoDB answers every later plain one as of now.
+        Entry::query()->count();
+
+        return $store();
+    }) : $store();
+
+    expect(Submission::query()->sole())->id->toBe($submission->id)->entry_id->toBeNull()->data->toEqual(['name' => 'Ada', 'email' => 'ada@example.test', 'message' => 'Hello'])
+        ->and(DB::table('kami_form_deliveries')->where('submission_id', $submission->id)->exists())->toBeTrue();
+    Event::assertDispatchedTimes(SubmissionStored::class, 1);
+})->with(['alone' => [false], 'nested' => [true]]);
 
 it('ends in the usual refusal when a transaction with several attempts runs again, on a MariaDB that locks no row changed since the transaction first read', function (Closure $prepare, string $lastRead, Closure $late, Closure $act, string $refusal): void {
     snapshotIsolation();

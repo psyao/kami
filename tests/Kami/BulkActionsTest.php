@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Filament\Actions\Testing\TestAction;
 use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Psyao\Kami\Admin\Internal\EntryResource\ListEntries;
 use Psyao\Kami\Content\Actions\SaveEntry;
 use Psyao\Kami\Content\Actions\TrashEntry;
@@ -48,6 +49,21 @@ it('trashes the selected rows one by one, and reports the refused one with its r
         ->assertNotified(partialReport(1, 2, [__('kami::admin.trash.children', ['children' => 'Kept']) => 1]));
 
     expect(Entry::query()->withUnpublished()->pluck('id')->sort()->values()->all())->toBe(collect([$parent->id, $child->id])->sort()->values()->all());
+});
+
+it('trashes the other rows when another request deletes one for good meanwhile, and reports it', function () {
+    [$first, $gone, $last] = array_map(fn (string $title): Entry => bulkArticle($title), ['First', 'Gone', 'Last']);
+    $page = entriesPage(ListEntries::class)->selectTableRecords([$first->id, $gone->id, $last->id]);
+    // Between two rows: the page read all three as it began.
+    onceAfterQuery('/^insert into .kami_audit_events./', function () use ($gone): void {
+        DB::table('kami_paths')->where('entry_id', $gone->id)->delete();
+        DB::table('kami_entries')->where('id', $gone->id)->delete();
+    });
+
+    $page->callAction(bulk('delete'))
+        ->assertNotified(partialReport(2, 3, [__('kami::admin.bulk.gone') => 1]));
+
+    expect(Entry::query()->withUnpublished()->onlyTrashed()->get()->map->title->sort()->values()->all())->toBe(['First', 'Last']);
 });
 
 function bulkArticle(string $title, string $status = 'draft'): Entry

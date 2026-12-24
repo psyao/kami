@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
@@ -527,6 +528,14 @@ it('stores the validated keys of rules() only, a nested rule keeping its parent 
         ->and($form->summary($submission))->toBe('')
         ->and($form->retention()?->totalMonths)->toBe(12.0)
         ->and(fn () => resolve(StoreSubmission::class)->handle($form, [], 'de'))->toThrow(InvalidArgumentException::class, 'The Locale [de] is not one of the Site\'s.');
+});
+
+it('lets a database error go on when the page is there, storing nothing', function () {
+    $home = resolve(SaveEntry::class)->handle(Home::class, ['title' => 'Accueil', 'status' => 'published']);
+    onceAfterQuery('/^insert into .kami_form_submissions./', fn () => throw new QueryException('testing', 'insert', [], new PDOException('Disk full')));
+
+    expect(fn () => resolve(StoreSubmission::class)->handle('contact', ['name' => 'Ada', 'email' => 'ada@example.test', 'message' => 'Hi'], 'fr', $home))->toThrow(QueryException::class, 'Disk full')
+        ->and(Submission::query()->count())->toBe(0);
 });
 
 it('summarises a Submission by its first text value in the order of rules(), truncated', function () {

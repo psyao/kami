@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Psyao\Kami\Content\Actions;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
@@ -14,6 +15,7 @@ use Psyao\Kami\Content\Events\EntryPublished;
 use Psyao\Kami\Content\Events\EntryRestored;
 use Psyao\Kami\Content\Internal\AnnouncePublicationsCommand;
 use Psyao\Kami\Content\Internal\EntryTitles;
+use Psyao\Kami\Content\Internal\LockedEntry;
 use Psyao\Kami\Content\Internal\Translation;
 
 /**
@@ -25,6 +27,7 @@ final class RestoreEntry
      * @param  Entry  $entry  A trashed Entry, read with `withTrashed()`.
      * @param  Authenticatable|null  $actor  Recorded as the Last modifier; null for imports and the CLI.
      *
+     * @throws ModelNotFoundException For an Entry deleted for good since the caller read it.
      * @throws ValidationException On `entry`: its Parent is in the Trash, which it names.
      */
     public function handle(Entry $entry, ?Authenticatable $actor = null): void
@@ -54,6 +57,7 @@ final class RestoreEntry
                 'updated_at' => $entry->freshTimestamp(),
                 'deleted_at' => null,
             ])->save();
+            LockedEntry::findOrFail($entry->id);
             resolve(RecordAuditEvent::class)->handle('kami.entries.restored', $entry, actor: $actor);
         });
 

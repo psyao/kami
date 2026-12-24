@@ -69,6 +69,7 @@ return [
         'forbidden' => 'Not allowed for you',
         'trashed' => 'In the Trash',
         'not_trashed' => 'Not in the Trash',
+        'gone' => 'Deleted for good meanwhile',
         'no_translation' => 'No :locale translation',
         'already_published' => 'Already published or scheduled',
         'already_draft' => 'Already a Draft',

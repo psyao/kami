@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Psyao\Kami\Menus\Actions;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -39,6 +40,7 @@ final class SaveMenuItem
      * @param  Authenticatable|null  $actor  Null for imports and the CLI.
      *
      * @throws InvalidArgumentException For a Menu not declared, an item from another Menu, or an undeclared Locale.
+     * @throws ModelNotFoundException For an item deleted since the caller read it.
      * @throws ValidationException
      */
     public function handle(string $menu, array $values, ?MenuItem $item = null, ?Authenticatable $actor = null): MenuItem
@@ -115,9 +117,12 @@ final class SaveMenuItem
         $this->checkTarget($item, $site);
 
         $created = ! $item->exists;
+        // Locking reads: inside a longer transaction, a plain one on InnoDB would still find a row deleted since.
+        $isGone = fn (string $table, ?string $id): bool => $id !== null && DB::table($table)->where('id', $id)->sharedLock()->value('id') === null;
+        $notFound = new ModelNotFoundException()->setModel(MenuItem::class, $item->id);
 
         try {
-            $changed = DB::transaction(function () use ($item, $values, $depth, $created, $actor): bool {
+            $changed = DB::transaction(function () use ($item, $values, $depth, $created, $actor, $isGone, $notFound): bool {
                 // ponytail: no lock on the Menu's tree, so two saves at once could nest a pair under each other; V1 locks the tree if a friction shows it.
                 $tree = MenuTree::of($item->site, $item->menu);
                 $parent = array_key_exists('parent', $values) ? (is_string($values['parent']) ? $values['parent'] : null) : $item->parent_id;
@@ -144,20 +149,26 @@ final class SaveMenuItem
                 }
 
                 // `label` and `url` keep the stored order of their Locales, whatever the order given, so MySQL's reordered json compares equal.
-                if (! $created && ! $item->isDirty()) {
+                $changed = $created || $item->isDirty();
+                $item->save();
+
+                // Once written, as an update of a row that is gone says nothing.
+                if (! $created && $isGone('kami_menu_items', $item->id)) {
+                    throw $notFound;
+                }
+
+                if (! $changed) {
                     return false;
                 }
 
-                $item->save();
                 resolve(RecordAuditEvent::class)->handle($created ? 'kami.menu-items.created' : 'kami.menu-items.updated', $item, ['menu' => $item->menu], $actor);
 
                 return true;
             });
         } catch (QueryException $exception) {
-            // Its target or its Parent deleted for good since it was found. Locking reads, once the transaction has rolled back: inside a longer one, a plain read on InnoDB would still find them, and PostgreSQL answers nothing before.
-            $isGone = fn (string $table, ?string $id): bool => $id !== null && DB::table($table)->where('id', $id)->sharedLock()->value('id') === null;
-
+            // The item, its target or its Parent deleted for good since it was found. Read once the transaction has rolled back, as PostgreSQL answers nothing before.
             throw match (true) {
+                ! $created && $isGone('kami_menu_items', $item->id) => $notFound,
                 $isGone('kami_entries', $item->entry_id) => ValidationException::withMessages(['entry' => __('kami::admin.menus.entry')]),
                 $isGone('kami_menu_items', $item->parent_id) => ValidationException::withMessages(['parent' => __('kami::admin.menus.parent_elsewhere')]),
                 default => $exception,
