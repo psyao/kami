@@ -410,7 +410,7 @@ Kami ships four presets, whose handles yours cannot take:
 ```php
 $media->url('card', 640);   // https://example.com/media/01jd…/3f9a0c1e/card-640.jpg
 $media->url('card', 640, 'avif');   // …/card-640.avif, where this host encodes AVIF
-$media->url('card');        // the preset's largest width
+$media->url('card');        // the preset's largest width, whatever the original's
 $media->url();              // the original preset
 ```
 
@@ -444,7 +444,7 @@ A Conversion costs its first visitor the time to generate it. After a migration 
 php artisan kami:media:warm
 ```
 
-It writes every declared Conversion of every Media item, at each width, in each format this host encodes, and copies each document's and SVG's own file, with a progress bar. A file already there is skipped, so a run cut short resumes where it stopped when you start it again. So does a run that ends with failures: it lists them, and the next run tries those files again. It ends with a count: `4 Media items: 12 files written, 0 already there.`
+It writes the Conversions `<x-kami::image>` offers for every Media item, in each preset and each format this host encodes, and copies each document's and SVG's own file, with a progress bar. A width above what the original reaches is left out, unless it is the preset's smallest and none fits ([Showing an image](#showing-an-image)); `url('card', 1280)` on such a picture, or `url('card')` when 1280 is the preset's largest width, still answers, its file made on the first request. A file already there is skipped, so a run cut short resumes where it stopped when you start it again. So does a run that ends with failures: it lists them, and the next run tries those files again. It ends with a count: `4 Media items: 12 files written, 0 already there.`
 
 | Option | Effect |
 | --- | --- |

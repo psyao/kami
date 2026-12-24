@@ -49,7 +49,7 @@ final readonly class Conversion
     }
 
     /**
-     * Every Conversion of the Media item in these presets, at each width, in each format this host offers: what `kami:media:warm` writes.
+     * Every Conversion of the Media item a page offers in these presets, in each format this host encodes: what `kami:media:warm` writes.
      *
      * @param  list<ImagePreset>  $presets
      * @return list<self>
@@ -58,12 +58,12 @@ final readonly class Conversion
     {
         $registry = resolve(ImagePresets::class);
 
-        return self::each($registry, $media, $presets, $registry->formats(...));
+        return self::each($media, $presets, fn (ImagePreset $preset, Media $media): array => array_keys(self::offeredWidths($preset, $media)), $registry->formats(...));
     }
 
     /**
-     * Every path the Media item's files may sit at on the public disk, in every preset and in any format a host may offer:
-     * what `kami:media:prune` keeps.
+     * Every path the Media item's files may sit at on the public disk, in every preset, at every declared width, as `url()` takes
+     * one no page offers, and in any format a host may offer: what `kami:media:prune` keeps.
      *
      * @return list<string>
      */
@@ -75,20 +75,21 @@ final readonly class Conversion
 
         $registry = resolve(ImagePresets::class);
 
-        return array_map(fn (self $conversion): string => $conversion->path(), self::each($registry, $media, array_values($registry->all()), $registry->keptFormats(...)));
+        return array_map(fn (self $conversion): string => $conversion->path(), self::each($media, array_values($registry->all()), $registry->widths(...), $registry->keptFormats(...)));
     }
 
     /**
      * @param  list<ImagePreset>  $presets
+     * @param  Closure(ImagePreset, Media): list<int>  $widths
      * @param  Closure(ImagePreset, Media): list<string>  $formats
      * @return list<self>
      */
-    private static function each(ImagePresets $registry, Media $media, array $presets, Closure $formats): array
+    private static function each(Media $media, array $presets, Closure $widths, Closure $formats): array
     {
         $conversions = [];
 
         foreach ($presets as $preset) {
-            foreach ($registry->widths($preset, $media) as $width) {
+            foreach ($widths($preset, $media) as $width) {
                 foreach ($formats($preset, $media) as $format) {
                     $conversions[] = new self($media, $preset, max(1, $width), $format);
                 }
@@ -206,6 +207,21 @@ final readonly class Conversion
         return $width * $ratioHeight > $height * $ratioWidth
             ? [max(1, (int) round($height * $ratioWidth / $ratioHeight)), $height]
             : [$width, max(1, (int) round($width * $ratioHeight / $ratioWidth))];
+    }
+
+    /**
+     * The declared widths a page offers the Media item at, each with the width its file has: those the cropped original reaches, as
+     * none is upscaled, or the smallest alone when it reaches none.
+     *
+     * @return non-empty-array<int, int>
+     */
+    public static function offeredWidths(ImagePreset $preset, Media $media): array
+    {
+        [$widest] = self::cropped($preset, $media);
+        /** @var non-empty-list<int> $widths A preset declares one at least. */
+        $widths = resolve(ImagePresets::class)->widths($preset, $media);
+
+        return array_filter(array_combine($widths, $widths), fn (int $width): bool => $width <= $widest) ?: [min($widths) => $widest];
     }
 
     /** On `kami.media.public_disk`, which `kami:install` links `public/media` to: Apache serves the file once written. */

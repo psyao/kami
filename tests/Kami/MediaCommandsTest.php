@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
 use Psyao\Kami\Content\Actions\SaveEntry;
 use Psyao\Kami\Content\Actions\TrashEntry;
+use Psyao\Kami\Facades\Kami;
 use Psyao\Kami\Media\Actions\SaveMedia;
 use Psyao\Kami\Media\Actions\SaveMediaFolder;
 use Psyao\Kami\Media\ImagePreset;
@@ -52,22 +53,36 @@ function diskPath(string $url): string
 describe('warm', function (): void {
     beforeEach(fn () => failingToEncode('avif', 'webp'));
 
-    it('writes every declared Conversion of every image, and each document\'s and SVG\'s own file', function (): void {
+    it('writes the Conversions of every image, and each document\'s and SVG\'s own file', function (): void {
         $photo = mediaFixture('rotated-gps.jpg');
         $pixel = mediaFixture('pixel.png');
         $brochure = mediaFixture('brochure.pdf');
         $logo = mediaFixture('logo.svg');
 
         $this->artisan('kami:media:warm')
-            ->expectsOutputToContain('4 Media items: 18 files written, 0 already there.')
+            ->expectsOutputToContain('4 Media items: 13 files written, 0 already there.')
             ->assertSuccessful();
 
         // Stored 60 × 40 with EXIF Orientation 6, so 40 pixels wide once oriented.
-        expect(servedFiles($photo))->toBe(['admin-thumb-320.jpg', 'card-20.jpg', 'card-40.jpg', 'kami-block-1280.jpg', 'kami-block-1920.jpg', 'kami-block-640.jpg', 'kami-social-1200.jpg', 'original-40.jpg'])
-            ->and(servedFiles($pixel))->toBe(['admin-thumb-320.png', 'card-20.png', 'card-40.png', 'kami-block-1280.png', 'kami-block-1920.png', 'kami-block-640.png', 'kami-social-1200.png', 'original-20.png'])
+        expect(servedFiles($photo))->toBe(['admin-thumb-320.jpg', 'card-20.jpg', 'card-40.jpg', 'kami-block-640.jpg', 'kami-social-1200.jpg', 'original-40.jpg'])
+            ->and(servedFiles($pixel))->toBe(['admin-thumb-320.png', 'card-20.png', 'kami-block-640.png', 'kami-social-1200.png', 'original-20.png'])
             ->and(servedFiles($brochure))->toBe(['brochure.pdf'])
             ->and(servedFiles($logo))->toBe(['logo.svg']);
         Storage::disk('public')->assertExists([diskPath($photo->url('card', 40)), diskPath($brochure->url())]);
+    });
+
+    it('writes the widths a page offers only: up to the widest the original gives once cropped, or the smallest alone', function (): void {
+        config(['kami.media.presets' => [
+            ImagePreset::make('content')->widths([20, 30, 80]),
+            ImagePreset::make('hero')->widths([80, 160]),
+            ImagePreset::make('tall')->ratio(1, 3)->widths([10, 20, 40]),
+        ]]);
+        // Shown 40 × 60, so 20 × 60 once cropped to 1:3.
+        $photo = mediaFixture('rotated-gps.jpg');
+
+        $this->artisan('kami:media:warm', ['--preset' => ['content', 'hero', 'tall']])->expectsOutputToContain('1 Media item: 5 files written, 0 already there.')->assertSuccessful();
+
+        expect(servedFiles($photo))->toBe(['content-20.jpg', 'content-30.jpg', 'hero-80.jpg', 'tall-10.jpg', 'tall-20.jpg']);
     });
 
     it('skips the files already there, so running it again resumes', function (): void {
@@ -75,8 +90,8 @@ describe('warm', function (): void {
         $card = diskPath($photo->url('card', 40));
         Storage::disk('public')->put($card, 'on disk');
 
-        $this->artisan('kami:media:warm')->expectsOutputToContain('1 Media item: 7 files written, 1 already there.')->assertSuccessful();
-        $this->artisan('kami:media:warm')->expectsOutputToContain('1 Media item: 0 files written, 8 already there.')->assertSuccessful();
+        $this->artisan('kami:media:warm')->expectsOutputToContain('1 Media item: 5 files written, 1 already there.')->assertSuccessful();
+        $this->artisan('kami:media:warm')->expectsOutputToContain('1 Media item: 0 files written, 6 already there.')->assertSuccessful();
 
         expect(Storage::disk('public')->get($card))->toBe('on disk');
     });
@@ -124,10 +139,10 @@ describe('warm', function (): void {
 
         expect([servedFiles($deep), servedFiles($loose)])->toBe([['card-20.jpg', 'card-40.jpg'], []]);
 
-        $this->artisan('kami:media:warm', ['--folder' => $events->id])->expectsOutputToContain('2 Media items: 7 files written, 2 already there.')->assertSuccessful();
+        $this->artisan('kami:media:warm', ['--folder' => $events->id])->expectsOutputToContain('2 Media items: 5 files written, 2 already there.')->assertSuccessful();
 
         expect(servedFiles($direct))->toBe(['brochure.pdf'])
-            ->and(servedFiles($deep))->toHaveCount(8)
+            ->and(servedFiles($deep))->toHaveCount(6)
             ->and([servedFiles($elsewhere), servedFiles($loose)])->toBe([[], []]);
     });
 
@@ -187,11 +202,11 @@ describe('warm', function (): void {
 
         $this->artisan('kami:media:warm', ['--preset' => ['card']])
             ->expectsOutputToContain("Media [{$photo->id}] card 20 jpg: No encoder for jpg.")
-            ->expectsOutputToContain('2 Media items: 2 files written, 0 already there, 2 failed.')
+            ->expectsOutputToContain('2 Media items: 1 files written, 0 already there, 2 failed.')
             ->assertFailed();
 
         expect(servedFiles($photo))->toBe([])
-            ->and(servedFiles($pixel))->toBe(['card-20.png', 'card-40.png']);
+            ->and(servedFiles($pixel))->toBe(['card-20.png']);
         Exceptions::assertReported(ImageException::class);
     });
 });
@@ -265,22 +280,38 @@ describe('prune', function (): void {
             ->not->toContain("media/{$pixel->id}");
     });
 
+    it('keeps a width no page offers, made on the request that asked for it by hand', function (): void {
+        Kami::routes();
+        failingToEncode('avif', 'webp');
+        $photo = mediaFixture('rotated-gps.jpg');
+        $this->artisan('kami:media:warm')->assertSuccessful();
+        // The preset's largest declared width, 1920, for an original 40 pixels wide.
+        $asked = $photo->url('kami-block');
+        Storage::disk('public')->assertMissing(diskPath($asked));
+
+        $this->get($asked)->assertOk();
+        $this->artisan('kami:media:prune')->expectsOutputToContain('Deleted 0 files.')->assertSuccessful();
+
+        expect($asked)->toEndWith('/kami-block-1920.jpg');
+        Storage::disk('public')->assertExists(diskPath($asked));
+    });
+
     it('deletes the crops around a former Focal point, and keeps the current ones and the Conversions never cropped', function (): void {
         failingToEncode('avif', 'webp');
         $photo = mediaFixture('rotated-gps.jpg');
-        $this->artisan('kami:media:warm')->expectsOutputToContain('8 files written, 0 already there.')->assertSuccessful();
+        $this->artisan('kami:media:warm')->expectsOutputToContain('6 files written, 0 already there.')->assertSuccessful();
         $former = array_map(fn (string $preset): string => diskPath($photo->url($preset)), ['card', 'admin-thumb', 'kami-social']);
-        $whole = array_map(fn (string $preset): string => diskPath($photo->url($preset)), ['original', 'kami-block']);
+        $whole = [diskPath($photo->url('original')), diskPath($photo->url('kami-block', 640))];
 
         $photo = resolve(SaveMedia::class)->handle(null, ['focal' => ['x' => 0.5, 'y' => 0.1]], $photo);
         // Both widths of `card`, `admin-thumb` and `kami-social`; `original` and `kami-block` keep their files.
-        $this->artisan('kami:media:warm')->expectsOutputToContain('4 files written, 4 already there.')->assertSuccessful();
+        $this->artisan('kami:media:warm')->expectsOutputToContain('4 files written, 2 already there.')->assertSuccessful();
         $current = array_map(fn (string $preset): string => diskPath($photo->url($preset)), ['card', 'admin-thumb', 'kami-social']);
 
         $this->artisan('kami:media:prune')->expectsOutputToContain('Deleted 4 files.')->assertSuccessful();
 
         Storage::disk('public')->assertMissing($former)->assertExists([...$current, ...$whole]);
-        $this->artisan('kami:media:warm')->expectsOutputToContain('0 files written, 8 already there.')->assertSuccessful();
+        $this->artisan('kami:media:warm')->expectsOutputToContain('0 files written, 6 already there.')->assertSuccessful();
     });
 
     it('keeps AVIF while kami.media.avif allows it', function (): void {
@@ -334,5 +365,5 @@ it('runs both commands within a small, steady memory over a library of fixture i
         expect(memory_get_peak_usage() - $before)->toBeLessThan(32 * 1024 * 1024);
     }
 
-    expect(Storage::disk('public')->allFiles('media'))->toHaveCount(226);
+    expect(Storage::disk('public')->allFiles('media'))->toHaveCount(156);
 });
