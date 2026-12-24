@@ -130,7 +130,7 @@ final class References
         $errors = [];
 
         foreach ($links as $key => $targets) {
-            if (self::isGone('kami_entries', $targets['entries']) || self::isGone('kami_media', $targets['media'])) {
+            if (self::missing($targets) !== []) {
                 $errors[$key] = __('validation.exists', ['attribute' => $names[$key] ?? $key]);
             }
         }
@@ -139,15 +139,21 @@ final class References
     }
 
     /**
-     * Whether a row is missing, as last committed: inside a longer transaction, a plain read on InnoDB would still find it. Counted in PHP, as PostgreSQL locks no aggregate.
+     * The ids with no row, as last committed: inside a longer transaction, a plain read on InnoDB would still find them. The rows found stay locked until the end of the transaction.
      *
-     * @param  array<string>  $ids
+     * @param  array{entries: array<string>, media: array<string>}  $targets
+     * @return list<string> Of both kinds: two ULIDs never meet.
      */
-    private static function isGone(string $table, array $ids): bool
+    public static function missing(array $targets): array
     {
-        $found = $ids === [] ? [] : DB::table($table)->whereIn('id', $ids)->sharedLock()->pluck('id')->all();
+        $missing = [];
 
-        return count($found) < count(array_unique($ids));
+        foreach (['kami_entries' => $targets['entries'], 'kami_media' => $targets['media']] as $table => $ids) {
+            $found = $ids === [] ? [] : DB::table($table)->whereIn('id', $ids)->sharedLock()->pluck('id')->all();
+            array_push($missing, ...array_diff($ids, array_filter($found, is_string(...))));
+        }
+
+        return $missing;
     }
 
     /**

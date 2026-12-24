@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Psyao\Kami\Menus\Actions;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -23,7 +24,7 @@ use Psyao\Kami\Sites\Internal\Site;
 /**
  * Creates or changes a Menu item of the current Site: its target, Parent, labels, addresses and `new_tab`. The one way items are written, from the admin, seeders or imports alike (ADR 0025). An item whose values stay the same is returned as it is, nothing written, recorded or dispatched. It does not authorise: the caller checks the actor's `kami.menus.manage` Permission first (ADR 0011).
  *
- * Refusals throw Laravel's `ValidationException`, changing nothing: on `target` with no target or several, on `entry`, `archive` or `url` for a target that cannot be linked, on `parent` for a Parent from another Menu, under the item itself, or nesting deeper than the Menu's `depth`.
+ * Refusals throw Laravel's `ValidationException`, changing nothing: on `target` with no target or several, on `entry`, `archive` or `url` for a target that cannot be linked, an Entry deleted meanwhile included, on `parent` for a Parent from another Menu or deleted meanwhile, under the item itself, or nesting deeper than the Menu's `depth`.
  */
 final class SaveMenuItem
 {
@@ -115,42 +116,53 @@ final class SaveMenuItem
 
         $created = ! $item->exists;
 
-        $changed = DB::transaction(function () use ($item, $values, $depth, $created, $actor): bool {
-            // ponytail: no lock on the Menu's tree, so two saves at once could nest a pair under each other; V1 locks the tree if a friction shows it.
-            $tree = MenuTree::of($item->site, $item->menu);
-            $parent = array_key_exists('parent', $values) ? (is_string($values['parent']) ? $values['parent'] : null) : $item->parent_id;
+        try {
+            $changed = DB::transaction(function () use ($item, $values, $depth, $created, $actor): bool {
+                // ponytail: no lock on the Menu's tree, so two saves at once could nest a pair under each other; V1 locks the tree if a friction shows it.
+                $tree = MenuTree::of($item->site, $item->menu);
+                $parent = array_key_exists('parent', $values) ? (is_string($values['parent']) ? $values['parent'] : null) : $item->parent_id;
 
-            // Checked where the item goes only: an item left too deep by a lowered `depth` stays editable, hidden on the front.
-            if ($created || $parent !== $item->parent_id) {
-                if ($parent !== null && ! $tree->has($parent)) {
-                    throw ValidationException::withMessages(['parent' => __('kami::admin.menus.parent_elsewhere')]);
+                // Checked where the item goes only: an item left too deep by a lowered `depth` stays editable, hidden on the front.
+                if ($created || $parent !== $item->parent_id) {
+                    if ($parent !== null && ! $tree->has($parent)) {
+                        throw ValidationException::withMessages(['parent' => __('kami::admin.menus.parent_elsewhere')]);
+                    }
+
+                    if ($parent !== null && $item->exists && in_array($item->id, [$parent, ...$tree->ancestors($parent)], true)) {
+                        throw ValidationException::withMessages(['parent' => __('kami::admin.menus.parent_inside')]);
+                    }
+
+                    $level = $parent === null ? 1 : count($tree->ancestors($parent)) + 2;
+                    $height = $item->exists ? $tree->height($item->id) : 1;
+
+                    if ($level + $height - 1 > $depth) {
+                        throw ValidationException::withMessages(['parent' => trans_choice('kami::admin.menus.depth', $depth, ['depth' => $depth])]);
+                    }
+
+                    $item->parent_id = $parent;
+                    $item->position = $tree->nextPosition($parent);
                 }
 
-                if ($parent !== null && $item->exists && in_array($item->id, [$parent, ...$tree->ancestors($parent)], true)) {
-                    throw ValidationException::withMessages(['parent' => __('kami::admin.menus.parent_inside')]);
+                // `label` and `url` keep the stored order of their Locales, whatever the order given, so MySQL's reordered json compares equal.
+                if (! $created && ! $item->isDirty()) {
+                    return false;
                 }
 
-                $level = $parent === null ? 1 : count($tree->ancestors($parent)) + 2;
-                $height = $item->exists ? $tree->height($item->id) : 1;
+                $item->save();
+                resolve(RecordAuditEvent::class)->handle($created ? 'kami.menu-items.created' : 'kami.menu-items.updated', $item, ['menu' => $item->menu], $actor);
 
-                if ($level + $height - 1 > $depth) {
-                    throw ValidationException::withMessages(['parent' => trans_choice('kami::admin.menus.depth', $depth, ['depth' => $depth])]);
-                }
+                return true;
+            });
+        } catch (QueryException $exception) {
+            // Its target or its Parent deleted for good since it was found. Locking reads, once the transaction has rolled back: inside a longer one, a plain read on InnoDB would still find them, and PostgreSQL answers nothing before.
+            $isGone = fn (string $table, ?string $id): bool => $id !== null && DB::table($table)->where('id', $id)->sharedLock()->value('id') === null;
 
-                $item->parent_id = $parent;
-                $item->position = $tree->nextPosition($parent);
-            }
-
-            // `label` and `url` keep the stored order of their Locales, whatever the order given, so MySQL's reordered json compares equal.
-            if (! $created && ! $item->isDirty()) {
-                return false;
-            }
-
-            $item->save();
-            resolve(RecordAuditEvent::class)->handle($created ? 'kami.menu-items.created' : 'kami.menu-items.updated', $item, ['menu' => $item->menu], $actor);
-
-            return true;
-        });
+            throw match (true) {
+                $isGone('kami_entries', $item->entry_id) => ValidationException::withMessages(['entry' => __('kami::admin.menus.entry')]),
+                $isGone('kami_menu_items', $item->parent_id) => ValidationException::withMessages(['parent' => __('kami::admin.menus.parent_elsewhere')]),
+                default => $exception,
+            };
+        }
 
         if ($original instanceof MenuItem) {
             $original->setRawAttributes($item->getAttributes(), true);

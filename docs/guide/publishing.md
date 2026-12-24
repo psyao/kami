@@ -23,6 +23,34 @@ Deleting a User leaves both `null` on the Entries they touched.
 
 The admin names both as the panel names Users: under the edit page's heading, and in the **Created by** and **Last modified by** columns, hidden until shown from the table's column menu. A save from code, or a User deleted since, shows as nobody. The columns load every row's Users in one query each, and only while shown; on a panel whose Users are not Eloquent models they are left out. The admin reads them through `creator` and `lastModifier` relations it adds to `Entry`: they are not public, so read the keys above in your own code.
 
+## Inside your own transaction
+
+Each core action runs in a transaction of its own. When another request got ahead of it, a Parent deleted meanwhile or a Media item just used for instance, most answer the refusal they give when it was so from the start. To make several writes succeed or fail together, in an import or a command, call the actions inside your own `DB::transaction()`, with several attempts:
+
+<!-- kami:example article -->
+```php
+use App\Content\Article;
+use Illuminate\Support\Facades\DB;
+use Psyao\Kami\Content\Actions\SaveEntry;
+use Psyao\Kami\Content\Entry;
+
+// Both Translations, or neither.
+DB::transaction(function () use ($id): void {
+    $entry = Entry::query()->withUnpublished()->findOrFail($id);
+
+    app(SaveEntry::class)->handle(Article::class, ['title' => 'Bonjour'], $entry, 'fr');
+    app(SaveEntry::class)->handle(Article::class, ['title' => 'Hello'], $entry, 'en');
+}, attempts: 3);
+```
+
+- **Why several attempts.** The database may stop a transaction that another one got ahead of, and only running the whole of it again answers. MariaDB does so by default from 11.6.2 on, where `innodb_snapshot_isolation` is on: writing or locking a row that changed since the transaction first read ends it with error 1020, `Record has changed since last read`. A deadlock on MySQL, MariaDB or PostgreSQL does the same. With one attempt, your code gets that database error in place of the refusal. With several, Laravel runs the closure again, which reads what the other request wrote: the write succeeds, or ends in the usual `ValidationException`.
+- **Read your models inside the closure**, as above. A model read before it keeps what a run that was rolled back left on it: a second run could then skip a move under another Parent, or leave in place an Entry it was to delete, with no error.
+- **Catch such an error outside the transaction**, never inside: the transaction is over by then, and what your closure writes next would no longer be part of it. A `ValidationException` can be caught inside.
+- **Put the attempts on the outermost transaction.** Laravel runs no nested one again.
+- **Keep other effects out of the closure**, such as a mail or a call to another service: it can run more than once. Content events wait for the commit, so your listeners hear only of the run that succeeded.
+
+This depends on the database and its version, not on the hosting: shared hosting and a server behave the same. A call with no transaction around it, as in the admin, needs none of this.
+
 ## Concurrent edits
 
 Pass the Entry's `updated_at` as you loaded it, and `SaveEntry` refuses to save over a change made since, by anyone and in any Locale: the Entry is compared, and every save touches it. The `ValidationException` is on `updated_at`; its message names the Last modifier, as the panel names Users, and the time in the Site's time zone. A save from code, or by a User deleted since, names nobody.
@@ -97,7 +125,7 @@ Expired links stay in `kami_preview_links` until `Kami::schedule()`'s daily `mod
 
 ## Validation
 
-Invalid values throw Laravel's `Illuminate\Validation\ValidationException`, with each error on the value it concerns, as a form request would. The admin shows them on their Field; your code catches them like any other validation error. Nothing is written when a save fails.
+Invalid values throw Laravel's `Illuminate\Validation\ValidationException`, with each error on the value it concerns, as a form request would. The admin shows them on their Field; your code catches them like any other validation error. Nothing is written when a save fails, and the Entry you passed holds what it held before the call, so you can correct the values and pass it again.
 
 On every save, Drafts included:
 
@@ -154,7 +182,7 @@ The core actions dispatch Content events, in `Psyao\Kami\Content\Events`, so you
 - `entry` is the Entry as saved, with its Translations and Field values loaded; `locale` is the Locale written, or `'*'` for an untranslatable type and a Shared-only call. `created` is `true` when the save created the Entry, not when it added a Locale. `actor` is the User passed to `SaveEntry`, `null` for imports and the CLI.
 - `EntryDeleted` and `TranslationDeleted` carry values rather than models, as the rows are gone: a queued listener has nothing to reload. `replacementId` is `null` when the addresses answer 410.
 - Scheduling a Translation dispatches `EntrySaved` only. Its `EntryPublished` comes with the first Tick after its moment, from `kami:announce-publications`, every minute in `Kami::schedule()` ([Scheduler](scheduler.md)), with `scheduled` `true` and `actor` `null`. The page is visible at its moment whether or not a Tick runs: only the event waits. A save after its moment, before the command announced it, dispatches it instead, with `scheduled` `true` and the save's `actor`. So does `RestoreEntry`, with the restoring `actor`, for a Translation Scheduled when its Entry went to the Trash and whose moment the command passed meanwhile; one whose moment the command has yet to reach is left to it. Each Translation is announced once. The command's first run announces nothing and starts from then; it remembers its last run in `storage/framework/kami/announced-at`, written once it has read the window: a run whose database read fails leaves the window to the next one. A listener that throws there is reported, the command exits with a failure that `kami:doctor` shows, and that announcement is not retried.
-- Events are dispatched once the write is committed. When you call a core action inside your own `DB::transaction()`, they wait for that transaction to commit and are dropped if it rolls back, so a listener never sees a write that did not happen.
+- Events are dispatched once the write is committed. When you call a core action inside your own `DB::transaction()`, they wait for that transaction to commit and are dropped if it rolls back ([Inside your own transaction](#inside-your-own-transaction)), so a listener never sees a write that did not happen.
 - An exception thrown by a listener reaches the caller, after the write is committed: a failed side effect is visible, never silent.
 
 Listen to them as to any Laravel event, for instance in a service provider's `boot()`:

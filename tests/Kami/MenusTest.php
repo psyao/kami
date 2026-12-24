@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Filament\Actions\Testing\TestAction;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
@@ -165,6 +166,13 @@ it('leaves the caller\'s item as it was when a save is refused, and gives it the
     expect($saved)->toBe($item)
         ->and($item->label)->toBe(['fr' => 'B'])
         ->and($item->isDirty())->toBeFalse();
+});
+
+it('lets a database error go on when its target and its Parent are there', function (): void {
+    $parent = menuItem(['url' => '/a']);
+    onceAfterQuery('/^insert into .kami_menu_items./', fn () => throw new QueryException('testing', 'insert', [], new PDOException('Disk full')));
+
+    expect(fn () => menuItem(['entry' => menuPage('Page')->id, 'parent' => $parent->id]))->toThrow(QueryException::class, 'Disk full');
 });
 
 it('writes nothing when an item is saved again unchanged', function (Closure $values, ?Closure $again = null): void {

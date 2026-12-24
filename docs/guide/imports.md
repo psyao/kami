@@ -184,6 +184,8 @@ An exception of your importer's own, between items, such as a source it cannot r
 
 Stop at what your importer has no rule for, and name the item: an unknown shortcode or embed, a missing cover, a link that leads nowhere, one former address claimed by two items. A source keeps changing until the switch-over, so the next dump can hold a case today's lacks. Skipped in silence, its content is lost, and the report still reads as a success.
 
+An item's transaction runs once. On a database that stops one another request got ahead of, as MariaDB does by default from 11.6.2 on, an editor who saves an item while the importer writes it makes that item fail, with the database's error as its cause: run the importer again. Code of your own that writes with the actions rather than `Import`, inside a transaction, gives it several attempts ([Inside your own transaction](publishing.md#inside-your-own-transaction)).
+
 Read the source in chunks, as above, so memory stays bounded however large it is.
 
 ## The report

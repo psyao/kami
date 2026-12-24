@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Database\Connection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
@@ -12,10 +13,12 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Psyao\Kami\Content\Actions\DeleteEntry;
+use Psyao\Kami\Content\Actions\DuplicateEntry;
 use Psyao\Kami\Content\Actions\SaveEntry;
 use Psyao\Kami\Content\Actions\TrashEntry;
 use Psyao\Kami\Content\Entry;
 use Psyao\Kami\Content\Events\EntryDeleted;
+use Psyao\Kami\Content\Events\EntryDuplicated;
 use Psyao\Kami\Content\Events\EntryPublished;
 use Psyao\Kami\Content\Events\EntrySaved;
 use Psyao\Kami\Content\Fields\RichText;
@@ -28,8 +31,10 @@ use Psyao\Kami\Media\Events\MediaDeleted;
 use Psyao\Kami\Media\Internal\MoveMedia;
 use Psyao\Kami\Media\Media;
 use Psyao\Kami\Media\MediaFolder;
+use Psyao\Kami\Menus\Actions\DeleteMenuItem;
 use Psyao\Kami\Menus\Actions\SaveMenuItem;
 use Psyao\Kami\Menus\Events\MenuItemDeleted;
+use Psyao\Kami\Menus\Events\MenuItemSaved;
 use Psyao\Kami\Menus\MenuItem;
 use Psyao\Kami\Routing\Internal\Path;
 use Workbench\App\Content\Article;
@@ -94,7 +99,41 @@ function trashedPage(): Entry
     return $page;
 }
 
+/** As MariaDB is by default since 11.6.2: it locks no row changed since the transaction first read. */
+function snapshotIsolation(): void
+{
+    DB::statement('set session innodb_snapshot_isolation = on');
+}
+
+/** Alone, each action answers the same on a recent MariaDB. Inside a transaction, only its caller can: see the last tests. */
+function raceBench(bool $nested): void
+{
+    if ($nested && DB::getDriverName() === 'sqlite') {
+        test()->markTestSkipped('SQLite refuses the write of a transaction that read before another wrote.');
+    }
+
+    if (! $nested && DB::getDriverName() === 'mariadb') {
+        snapshotIsolation();
+    }
+}
+
+/** As another request does: read again on its own connection. */
+function deleteForGood(Entry | Media $target): void
+{
+    if ($target instanceof Media) {
+        resolve(DeleteMedia::class)->handle(Media::query()->findOrFail($target->id));
+
+        return;
+    }
+
+    $entry = Entry::query()->withUnpublished()->findOrFail($target->id);
+    resolve(TrashEntry::class)->handle($entry);
+    resolve(DeleteEntry::class)->handle($entry);
+}
+
 it('locks the row before it reads which file to delete, and reads what another request committed', function (Closure $write, int $left): void {
+    raceBench(nested: false);
+
     $media = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'));
     $reads = [];
 
@@ -151,9 +190,7 @@ it('reads the file another request committed after the transaction around it beg
 })->skip(fn (): bool => DB::getDriverName() === 'sqlite', 'SQLite refuses the write of a transaction that read before another wrote.');
 
 it('refuses what another request made impossible since the action read the folders, in a transaction around it too', function (Closure $meanwhile, Closure $write, string $refusal, bool $nested): void {
-    if ($nested && DB::getDriverName() === 'sqlite') {
-        $this->markTestSkipped('SQLite refuses the write of a transaction that read before another wrote.');
-    }
+    raceBench($nested);
 
     $folder = resolve(SaveMediaFolder::class)->handle(['name' => 'Spring']);
     $moved = resolve(SaveMediaFolder::class)->handle(['name' => 'Moved']);
@@ -180,9 +217,7 @@ it('refuses what another request made impossible since the action read the folde
 ])->with(['alone' => [false], 'nested' => [true]]);
 
 it('refuses a deletion another request made impossible since the action read, leaving everything as it was, in a transaction around it too', function (Closure $prepare, string $lastRead, Closure $late, Closure $delete, string $refusal, bool $nested): void {
-    if ($nested && DB::getDriverName() === 'sqlite') {
-        $this->markTestSkipped('SQLite refuses the write of a transaction that read before another wrote.');
-    }
+    raceBench($nested);
 
     $deleted = $prepare();
     $files = Storage::disk('local')->allFiles();
@@ -267,17 +302,15 @@ it('refuses a deletion another request made impossible since the action read, le
 ])->with(['alone' => [false], 'nested' => [true]]);
 
 it('names a child saved once the deletion has begun, on a MariaDB that locks no row changed since the transaction first read', function (): void {
-    DB::statement('set session innodb_snapshot_isolation = on');
+    snapshotIsolation();
     $parent = trashedPage();
     onceAfterQuery('/^select .id., .parent_id., .position. from .kami_menu_items./', fn () => DB::usingConnection('other', fn () => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Late'])->forceFill(['parent_id' => $parent->id])->save()));
 
     expect(fn () => resolve(DeleteEntry::class)->handle($parent))->toThrow(ValidationException::class, 'Delete its children first: Late.');
-})->skip(fn (): bool => DB::getDriverName() !== 'mariadb', 'The default since MariaDB 11.6, which no other engine has.');
+})->skip(fn (): bool => DB::getDriverName() !== 'mariadb', 'A setting of MariaDB alone.');
 
 it('refuses a save whose link another request deleted for good since the action found it, in a transaction around it too', function (Closure $target, string $lastRead, string $type, Closure $values, array $errors, bool $nested): void {
-    if ($nested && DB::getDriverName() === 'sqlite') {
-        $this->markTestSkipped('SQLite refuses the write of a transaction that read before another wrote.');
-    }
+    raceBench($nested);
 
     $target = $target();
     $stored = fn (): array => array_map(fn (string $table): int => DB::table($table)->count(), ['kami_entries', 'kami_translations', 'kami_paths', 'kami_references', 'kami_type_article', 'kami_type_project']);
@@ -286,17 +319,7 @@ it('refuses a save whose link another request deleted for good since the action 
 
     $refused = function () use ($target, $lastRead, $type, $values, $errors, $stored, &$before): void {
         onceAfterQuery($lastRead, function () use ($target, $stored, &$before): void {
-            DB::usingConnection('other', function () use ($target): void {
-                if ($target instanceof Media) {
-                    resolve(DeleteMedia::class)->handle(Media::query()->findOrFail($target->id));
-
-                    return;
-                }
-
-                $entry = Entry::query()->withUnpublished()->findOrFail($target->id);
-                resolve(TrashEntry::class)->handle($entry);
-                resolve(DeleteEntry::class)->handle($entry);
-            });
+            DB::usingConnection('other', fn () => deleteForGood($target));
             $before = DB::usingConnection('other', $stored);
         });
 
@@ -349,3 +372,208 @@ it('refuses a save whose link another request deleted for good since the action 
         ['body' => ['The selected body is invalid.']],
     ],
 ])->with(['alone' => [false], 'nested' => [true]]);
+
+it('duplicates an Entry without what another request deleted for good since the action read it, in a transaction around it too', function (Closure $target, string $type, string $lastRead, Closure $values, ?Closure $without, bool $nested): void {
+    raceBench($nested);
+
+    $target = $target();
+    $source = resolve(SaveEntry::class)->handle($type, ['title' => 'Source', ...$values($target->id)]);
+    Event::fake([EntryDuplicated::class]);
+    onceAfterQuery($lastRead, fn () => DB::usingConnection('other', function () use ($target, $type, $source, $without): void {
+        // What the database keeps from going while the source uses it.
+        if ($without instanceof Closure) {
+            resolve(SaveEntry::class)->handle($type, $without(), Entry::query()->withUnpublished()->findOrFail($source->id));
+        }
+
+        deleteForGood($target);
+    }));
+
+    $copy = $nested ? DB::transaction(function () use ($source): Entry {
+        // Its first read: InnoDB answers every later plain one as of now.
+        Entry::query()->count();
+
+        return resolve(DuplicateEntry::class)->handle($source);
+    }) : resolve(DuplicateEntry::class)->handle($source);
+
+    expect($target->newQueryWithoutScopes()->whereKey($target->getKey())->exists())->toBeFalse()
+        // The Parent the source has now.
+        ->and($copy->parent_id)->toBe(DB::table('kami_entries')->where('id', $source->id)->value('parent_id'))
+        ->and($copy->parent_id === null)->toBe($type !== Page::class)
+        ->and(DB::table('kami_references')->where('source_entry_id', $copy->id)->count())->toBe(0)
+        ->and(DB::table("kami_type_{$source->type}")->where('entry_id', $copy->id)->get()->toJson())->not->toContain($target->id);
+    Event::assertDispatchedTimes(EntryDuplicated::class, 1);
+})->with([
+    'its Parent' => [
+        fn (): Entry => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Target']),
+        Page::class,
+        '/^select \* from .kami_type_page. where .entry_id. = /',
+        fn (string $id): array => ['parent' => $id],
+        fn (): array => ['parent' => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'New Parent'])->id],
+    ],
+    'an Entry of a relation Field' => [
+        fn (): Entry => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Target']),
+        Project::class,
+        '/^select \* from .kami_references. where/',
+        fn (string $id): array => ['related' => [$id]],
+        null,
+    ],
+    'an Entry gone once its transaction has begun' => [
+        fn (): Entry => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Target']),
+        Project::class,
+        '/^select .id., .parent_id. from .kami_entries. where/',
+        fn (string $id): array => ['related' => [$id]],
+        null,
+    ],
+    'a Media item' => [
+        fn (): Media => resolve(SaveMedia::class)->handle(fixture('media/pixel.png')),
+        Project::class,
+        '/^select \* from .kami_references. where/',
+        fn (string $id): array => ['cover' => $id],
+        fn (): array => ['cover' => null],
+    ],
+    'an Entry a rich text links to' => [
+        fn (): Entry => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Target']),
+        Article::class,
+        '/^select \* from .kami_type_article. where .entry_id. = /',
+        fn (string $id): array => ['author' => 'Ada', 'body' => Document::fromHtml("<p><a href=\"kami://entry/{$id}\">Read</a></p>", RichText::make('body'))],
+        null,
+    ],
+    'a Media item of a Block' => [
+        fn (): Media => resolve(SaveMedia::class)->handle(fixture('media/pixel.png')),
+        Article::class,
+        '/^select \* from .kami_type_article. where .entry_id. = /',
+        fn (string $id): array => ['author' => 'Ada', 'body' => ['type' => 'doc', 'content' => [['type' => 'block', 'attrs' => ['handle' => 'callout', 'data' => ['text' => 'Read', 'image' => [$id]]]]]]],
+        fn (): array => ['body' => null],
+    ],
+])->with(['alone' => [false], 'nested' => [true]]);
+
+it('makes no copy of an Entry another request deleted for good since the action read it, in a transaction around it too', function (bool $nested): void {
+    raceBench($nested);
+
+    $source = resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Source', 'parent' => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Parent'])->id]);
+    Event::fake([EntryDuplicated::class]);
+    onceAfterQuery('/^select \* from .kami_type_page. where .entry_id. = /', fn () => DB::usingConnection('other', fn () => deleteForGood($source)));
+    $copy = fn (): Entry => resolve(DuplicateEntry::class)->handle($source);
+
+    expect(fn () => $nested ? DB::transaction(function () use ($copy): Entry {
+        // Its first read: InnoDB answers every later plain one as of now.
+        Entry::query()->count();
+
+        return $copy();
+    }) : $copy())->toThrow(ModelNotFoundException::class);
+
+    expect(DB::table('kami_entries')->count())->toBe(1);
+    Event::assertNotDispatched(EntryDuplicated::class);
+})->with(['alone' => [false], 'nested' => [true]]);
+
+it('refuses a Menu item whose target or Parent another request deleted for good since the action read it, in a transaction around it too', function (Closure $prepare, string $lastRead, Closure $late, Closure $values, array $errors, bool $nested): void {
+    raceBench($nested);
+
+    $gone = $prepare();
+    $before = [];
+    Event::fake([MenuItemSaved::class]);
+
+    $refused = function () use ($gone, $lastRead, $late, $values, $errors, &$before): void {
+        onceAfterQuery($lastRead, function () use ($gone, $late, &$before): void {
+            $before = DB::usingConnection('other', function () use ($gone, $late): array {
+                $late($gone);
+
+                return [MenuItem::query()->count(), auditEvents()];
+            });
+        });
+
+        expect(fn () => resolve(SaveMenuItem::class)->handle('primary', $values($gone)))
+            ->toThrow(fn (ValidationException $exception) => expect($exception->errors())->toBe($errors));
+    };
+
+    $nested ? DB::transaction(function () use ($refused): void {
+        // Its first read: InnoDB answers every later plain one as of now.
+        Entry::query()->count();
+        $refused();
+    }) : $refused();
+
+    expect([MenuItem::query()->count(), auditEvents()])->toBe($before);
+    Event::assertNotDispatched(MenuItemSaved::class);
+})->with([
+    'its target' => [
+        fn (): Entry => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Target']),
+        '/^select \* from .kami_translations. where/',
+        fn (Entry $entry) => deleteForGood($entry),
+        fn (Entry $entry): array => ['entry' => $entry->id],
+        ['entry' => ['This Entry cannot be linked: it is gone, in the Trash, or has no address.']],
+    ],
+    'its Parent' => [
+        fn (): MenuItem => resolve(SaveMenuItem::class)->handle('primary', ['url' => '/parent']),
+        '/^select .id., .parent_id., .position. from .kami_menu_items./',
+        fn (MenuItem $item) => resolve(DeleteMenuItem::class)->handle(MenuItem::query()->findOrFail($item->id)),
+        fn (MenuItem $item): array => ['url' => '/child', 'parent' => $item->id],
+        ['parent' => ['The parent is not an item of this Menu.']],
+    ],
+])->with(['alone' => [false], 'nested' => [true]]);
+
+it('ends in the usual refusal when a transaction with several attempts runs again, on a MariaDB that locks no row changed since the transaction first read', function (Closure $prepare, string $lastRead, Closure $late, Closure $act, string $refusal): void {
+    snapshotIsolation();
+    $given = $prepare();
+    $stored = fn (): array => [DB::table('kami_entries')->count(), DB::table('kami_media')->count(), auditEvents()];
+    $before = [];
+    onceAfterQuery($lastRead, function () use ($given, $late, $stored, &$before): void {
+        $before = DB::usingConnection('other', function () use ($given, $late, $stored): array {
+            $late($given);
+
+            return $stored();
+        });
+    });
+    $runs = 0;
+
+    expect(function () use ($given, $act, &$runs): void {
+        DB::transaction(function () use ($given, $act, &$runs): void {
+            $runs++;
+            // Its first read, which every later one answers as of.
+            Entry::query()->count();
+            $act($given);
+        }, attempts: 3);
+    })->toThrow(ValidationException::class, $refusal)
+        // The first run ends in the database's error, the second in the refusal.
+        ->and($runs)->toBe(2)
+        ->and($stored())->toBe($before);
+})->with([
+    'a deletion of an Entry given a child' => [
+        trashedPage(...),
+        '/^select exists.*parent_id/',
+        fn (Entry $parent) => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Late'])->forceFill(['parent_id' => $parent->id])->save(),
+        fn (Entry $parent) => resolve(DeleteEntry::class)->handle(Entry::query()->withUnpublished()->withTrashed()->findOrFail($parent->id)),
+        'Delete its children first: Late.',
+    ],
+    'a deletion of a Media item now used' => [
+        fn (): Media => resolve(SaveMedia::class)->handle(fixture('media/pixel.png')),
+        '/^select count.*kami_references/',
+        fn (Media $media) => resolve(SaveEntry::class)->handle(Project::class, ['title' => 'Late', 'cover' => $media->id]),
+        fn (Media $media) => resolve(DeleteMedia::class)->handle(Media::query()->findOrFail($media->id)),
+        'An Entry uses this item: Late.',
+    ],
+    'a save under a Parent now gone' => [
+        fn (): Entry => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Parent']),
+        '/^select exists.*kami_entries/',
+        fn (Entry $parent) => deleteForGood($parent),
+        fn (Entry $parent) => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Child', 'parent' => $parent->id]),
+        'The selected parent is invalid.',
+    ],
+])->skip(fn (): bool => DB::getDriverName() !== 'mariadb', 'A setting of MariaDB alone.');
+
+it('moves an Entry on the second run of a transaction, the first having failed in SaveEntry once its row was written', function (): void {
+    snapshotIsolation();
+    $parent = resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Parent']);
+    $entry = resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Child']);
+    // The Translation, which `SaveEntry` writes after the Entry.
+    onceAfterQuery('/^select exists.*kami_entries/', fn () => DB::connection('other')->table('kami_translations')->where('entry_id', $entry->id)->update(['meta_title' => 'Late']));
+    $runs = 0;
+
+    DB::transaction(function () use ($parent, $entry, &$runs): void {
+        $runs++;
+        Entry::query()->count();
+        resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Moved', 'parent' => $parent->id], $entry);
+    }, attempts: 3);
+
+    expect($runs)->toBe(2)
+        ->and(Entry::query()->withUnpublished()->findOrFail($entry->id))->parent_id->toBe($parent->id)->title->toBe('Moved')->meta_title->toBe('Late');
+})->skip(fn (): bool => DB::getDriverName() !== 'mariadb', 'A setting of MariaDB alone.');
