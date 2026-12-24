@@ -73,7 +73,7 @@ final class DeleteEntry
                 resolve(RecordAuditEvent::class)->handle('kami.entries.force-deleted', $entry, actor: $actor);
             });
         } catch (QueryException $exception) {
-            // A child, a Menu item or an address saved since. Read once the transaction has rolled back: PostgreSQL answers nothing before, and MariaDB, from 11.6, locks no row changed since it began.
+            // A child, a Menu item or an address saved since. Read once the transaction has rolled back: PostgreSQL answers nothing before, and MariaDB, from 11.6.2 by default, locks no row changed since it began.
             $late = EntryTitles::lockedBlockers($children);
 
             throw match (true) {
