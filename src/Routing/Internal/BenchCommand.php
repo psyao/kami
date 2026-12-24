@@ -67,7 +67,10 @@ final class BenchCommand extends Command
             }
         }
 
-        if ($medians['cached'] === null) {
+        if ($medians['cached'] === null && ! PageCache::enabled()) {
+            // "This application's": an APP_URL naming another installation measures that one, while the setting is read here.
+            $this->components->warn("No cached time is measured. The page cache is off in this application's configuration: kami.page_cache.enabled is false, as it is by default when APP_DEBUG is on.");
+        } elseif ($medians['cached'] === null) {
             $this->components->warn('No cached time is measured. Check that the page:');
             $this->components->bulletList([
                 'is a Kami page, not a route of the site',
