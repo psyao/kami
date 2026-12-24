@@ -16,6 +16,7 @@ use Psyao\Kami\Content\Events\EntryDuplicated;
 use Psyao\Kami\Content\Fields\Field;
 use Psyao\Kami\Content\Fields\RichText;
 use Psyao\Kami\Content\Internal\EntrySnapshot;
+use Psyao\Kami\Content\Internal\LockedEntry;
 use Psyao\Kami\Content\Internal\References;
 use Psyao\Kami\Content\Internal\ReorderEntries;
 use Psyao\Kami\Content\Internal\Translation;
@@ -73,7 +74,7 @@ final class DuplicateEntry
         // Run again once as the outermost transaction: its locking reads can deadlock with another copy's insert on InnoDB, and SQLite refuses a write after one another request made since they read.
         $id = DB::transaction(function () use ($type, $source, $snapshot, $site, $actor, $relations, $documents, $linked): string {
             // Locked first, so nothing the copy links goes before it does. The Parent is the one the source has now, which the source keeps from going; a target gone, just now or long before, is left out. A source gone is not found, as above.
-            $parent = Entry::query()->withUnpublished()->withTrashed()->without('translations')->sharedLock()->findOrFail($source->id, ['id', 'parent_id'])->parent_id;
+            $parent = LockedEntry::findOrFail($source->id)->parent_id;
             $missing = References::missing($linked);
             $copy = (new Entry)->forceFill([
                 'site' => $site->handle,

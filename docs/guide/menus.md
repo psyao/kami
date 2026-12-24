@@ -141,7 +141,7 @@ A key left out keeps its stored value. When every value stays the same, the item
 - on `url.<locale>`, for an address outside the list above, a backslash included, or with no address in the default Locale;
 - on `parent`, for a Parent from another Menu or deleted, even while `SaveMenuItem` runs, the item itself or one of its descendants, or a place deeper than the Menu's `depth`, counting the item's own descendants. These are checked when the item is created or changes Parent only: an item a lowered `depth` left too deep stays editable.
 
-An undeclared Menu, a Locale the Site does not declare, or an item of another Menu throws an `InvalidArgumentException`.
+An undeclared Menu, a Locale the Site does not declare, or an item of another Menu throws an `InvalidArgumentException`. An item deleted since you read it throws Laravel's `ModelNotFoundException`: nothing is written, recorded or dispatched.
 
 `MoveMenuItem::handle($item, $position, $actor = null)` gives the item that rank among its siblings, from 1, renumbering the others; a rank out of range is brought back within it. The admin's up and down actions pass the rank above or below. Its Parent changes through `SaveMenuItem`.
 

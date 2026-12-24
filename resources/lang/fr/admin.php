@@ -69,6 +69,7 @@ return [
         'forbidden' => 'Non autorisé pour vous',
         'trashed' => 'Dans la corbeille',
         'not_trashed' => 'Hors de la corbeille',
+        'gone' => 'Supprimée définitivement entre-temps',
         'no_translation' => 'Pas de traduction :locale',
         'already_published' => 'Déjà publiée ou programmée',
         'already_draft' => 'Déjà en brouillon',

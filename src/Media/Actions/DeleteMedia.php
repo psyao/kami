@@ -19,7 +19,7 @@ use Psyao\Kami\Media\Internal\LockedMedia;
 use Psyao\Kami\Media\Media;
 
 /**
- * Deletes a Media item for good, with its Translations, its original and every file served from it; there is no Media trash. It refuses while any Entry uses it, one in the Trash too. It does not authorise: the caller checks the actor's `kami.media.delete` Permission first (ADR 0011).
+ * Deletes a Media item for good, with its Translations, its original and every file served from it; there is no Media trash. It refuses while any Entry uses it, one in the Trash too. One already gone is left at that: nothing is recorded or dispatched. It does not authorise: the caller checks the actor's `kami.media.delete` Permission first (ADR 0011).
  */
 final class DeleteMedia
 {
@@ -40,9 +40,15 @@ final class DeleteMedia
 
         try {
             // The Translations go with the row, by the foreign key.
-            $stored = DB::transaction(function () use ($media, $actor): Media {
+            $stored = DB::transaction(function () use ($media, $actor): ?Media {
                 // As stored now: a replacement may have changed it since the caller read it, and its original would be left on the disk.
-                $stored = LockedMedia::find($media->id) ?? $media;
+                $stored = LockedMedia::find($media->id);
+
+                // Another request deleted it, with its files, and recorded it.
+                if (! $stored instanceof Media) {
+                    return null;
+                }
+
                 $media->delete();
                 resolve(RecordAuditEvent::class)->handle('kami.media.deleted', $media, ['name' => $stored->name], $actor);
 
@@ -53,6 +59,10 @@ final class DeleteMedia
             $late = EntryTitles::lockedBlockers(References::mediaSources($media->id, locked: true));
 
             throw $late->isEmpty() ? $exception : $refusal($late->count(), EntryTitles::listRead($late, $actor));
+        }
+
+        if (! $stored instanceof Media) {
+            return;
         }
 
         // Once committed, so a rollback keeps what the row still points to; at once, not at the next prune, so nothing of it stays served (Privacy, ADR 0017).

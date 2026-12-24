@@ -95,7 +95,7 @@ Groups the Audit events of a long run, such as an import, into one summary event
 
 `final class`
 
-Deletes an Entry from the Trash for good, with its Translations, Field values, References and Preview links, and its Menu items through `DeleteMenuItem`. Its addresses, in every Locale, become 301s to a replacement Entry, or 410s, so none falls silently to a 404 (ADR 0008). It does not authorise: the caller checks the actor's `force-delete` Permission first (ADR 0011).
+Deletes an Entry from the Trash for good, with its Translations, Field values, References and Preview links, and its Menu items through `DeleteMenuItem`. Its addresses, in every Locale, become 301s to a replacement Entry, or 410s, so none falls silently to a 404 (ADR 0008). One already gone is left at that: nothing is recorded or dispatched. It does not authorise: the caller checks the actor's `force-delete` Permission first (ADR 0011).
 
 - `public function handle(Psyao\Kami\Content\Entry $entry, ?Psyao\Kami\Content\Entry $replacement = NULL, ?Illuminate\Contracts\Auth\Authenticatable $actor = NULL): void`
 
@@ -103,7 +103,7 @@ Deletes an Entry from the Trash for good, with its Translations, Field values, R
 
 `final class`
 
-Deletes a Translation that was never published, with its Field values, References and Preview links in that Locale, and frees its Paths; Shared values stay with the Entry. It does not authorise: the caller checks the actor's `delete` Permission first (ADR 0011).
+Deletes a Translation that was never published, with its Field values, References and Preview links in that Locale, and frees its Paths; Shared values stay with the Entry. One another request deleted meanwhile, with its Entry or alone, is left at that: nothing is dispatched. It does not authorise: the caller checks the actor's `delete` Permission first (ADR 0011).
 
 - `public function handle(Psyao\Kami\Content\Entry $entry, string $locale, ?Illuminate\Contracts\Auth\Authenticatable $actor = NULL): void`
 
@@ -612,7 +612,7 @@ Registers Kami's core: config, translations, migrations and commands, and nothin
 
 `final class`
 
-Deletes a Media item for good, with its Translations, its original and every file served from it; there is no Media trash. It refuses while any Entry uses it, one in the Trash too. It does not authorise: the caller checks the actor's `kami.media.delete` Permission first (ADR 0011).
+Deletes a Media item for good, with its Translations, its original and every file served from it; there is no Media trash. It refuses while any Entry uses it, one in the Trash too. One already gone is left at that: nothing is recorded or dispatched. It does not authorise: the caller checks the actor's `kami.media.delete` Permission first (ADR 0011).
 
 - `public function handle(Psyao\Kami\Media\Media $media, ?Illuminate\Contracts\Auth\Authenticatable $actor = NULL): void`
 

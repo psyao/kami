@@ -53,6 +53,7 @@ use Illuminate\Contracts\Auth\UserProvider;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -640,6 +641,14 @@ final class EntryResource extends FilamentResource
                 }
             } catch (ValidationException $exception) {
                 $reason = $exception->validator->errors()->first();
+            } catch (ModelNotFoundException $exception) {
+                // Another model is a listener's of the site, whose error goes on.
+                if ($exception->getModel() !== Entry::class || $exception->getIds() !== [$record->id]) {
+                    throw $exception;
+                }
+
+                // Deleted for good since the table read it: the rows after it are still written.
+                $reason = (string) __('kami::admin.bulk.gone');
             }
 
             if ($reason !== null) {

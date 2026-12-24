@@ -25,7 +25,7 @@ The admin names both as the panel names Users: under the edit page's heading, an
 
 ## Inside your own transaction
 
-Each core action runs in a transaction of its own. When another request got ahead of it, a Parent deleted meanwhile or a Media item just used for instance, most answer the refusal they give when it was so from the start. To make several writes succeed or fail together, in an import or a command, call the actions inside your own `DB::transaction()`, with several attempts:
+Each core action runs in a transaction of its own. When another request got ahead of it, a Parent deleted meanwhile or a Media item just used for instance, most answer the refusal they give when it was so from the start. When the row they change is itself gone, they throw Laravel's `ModelNotFoundException`, and those that delete it have nothing left to do. To make several writes succeed or fail together, in an import or a command, call the actions inside your own `DB::transaction()`, with several attempts:
 
 <!-- kami:example article -->
 ```php
@@ -125,7 +125,7 @@ Expired links stay in `kami_preview_links` until `Kami::schedule()`'s daily `mod
 
 ## Validation
 
-Invalid values throw Laravel's `Illuminate\Validation\ValidationException`, with each error on the value it concerns, as a form request would. The admin shows them on their Field; your code catches them like any other validation error. Nothing is written when a save fails, and the Entry you passed holds what it held before the call, so you can correct the values and pass it again.
+Invalid values throw Laravel's `Illuminate\Validation\ValidationException`, with each error on the value it concerns, as a form request would. The admin shows them on their Field; your code catches them like any other validation error. Nothing is written when a save fails, and the Entry you passed holds what it held before the call, so you can correct the values and pass it again. An Entry deleted for good since you read it has no value to correct: `SaveEntry` throws Laravel's `ModelNotFoundException`, which a request answers with a 404, and records and dispatches nothing.
 
 On every save, Drafts included:
 

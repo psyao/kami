@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Closure;
 use DateTimeInterface;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Arr;
@@ -33,6 +34,7 @@ use Psyao\Kami\Content\GlobalSet;
 use Psyao\Kami\Content\Internal\Ancestors;
 use Psyao\Kami\Content\Internal\AnnouncePublicationsCommand;
 use Psyao\Kami\Content\Internal\ContentTypes;
+use Psyao\Kami\Content\Internal\LockedEntry;
 use Psyao\Kami\Content\Internal\References;
 use Psyao\Kami\Content\Internal\ReorderEntries;
 use Psyao\Kami\Content\Internal\Translation;
@@ -61,14 +63,24 @@ final class SaveEntry
      * @param  Authenticatable|null  $actor  Recorded as the Creator of a new Entry and the Last modifier; null for imports and the CLI.
      * @param  DateTimeInterface|null  $updatedAt  The Entry's `updated_at` as the caller loaded it: the save is refused, naming the Last modifier and the time, when the Entry changed since, in any Locale. Null checks nothing, for imports and the CLI.
      *
+     * @throws ModelNotFoundException For an Entry deleted for good since the caller read it.
      * @throws ValidationException
      */
     public function handle(string $type, array $values, ?Entry $entry = null, ?string $locale = null, ?Authenticatable $actor = null, ?DateTimeInterface $updatedAt = null): Entry
     {
-        [
-            'contentType' => $contentType, 'site' => $site, 'locale' => $locale, 'values' => $values, 'writesTranslation' => $writesTranslation,
-            'translation' => $translation, 'data' => $data, 'fields' => $fields, 'cleared' => $cleared, 'clearedReferences' => $clearedReferences, 'names' => $names,
-        ] = $this->prepare($type, $values, $entry, $locale, $updatedAt, draft: false);
+        try {
+            [
+                'contentType' => $contentType, 'site' => $site, 'locale' => $locale, 'values' => $values, 'writesTranslation' => $writesTranslation,
+                'translation' => $translation, 'data' => $data, 'fields' => $fields, 'cleared' => $cleared, 'clearedReferences' => $clearedReferences, 'names' => $names,
+            ] = $this->prepare($type, $values, $entry, $locale, $updatedAt, draft: false);
+        } catch (ValidationException $exception) {
+            // An Entry that is gone reads as one with no title: it answers that first.
+            if ($entry instanceof Entry) {
+                LockedEntry::findOrFail($entry->id);
+            }
+
+            throw $exception;
+        }
 
         $wasPublished = $translation->status === Translation::PUBLISHED;
         $wasVisible = Visibility::isVisible($translation);
@@ -95,6 +107,7 @@ final class SaveEntry
 
         try {
             $written = DB::transaction(function () use ($contentType, $site, $locale, $values, $entry, $actor, $writesTranslation, $translation, $data, $fields, $cleared, $clearedReferences, $links, $wasPublished, $wasPublic, $publishedAt): Entry {
+                $created = ! $entry instanceof Entry;
                 // On a copy, so a refusal leaves the caller's Entry as it was: saved again, it would hide the move from `isDirty()`.
                 $entry = $entry instanceof Entry ? clone $entry : (new Entry)->forceFill(['site' => $site->handle, 'type' => $contentType->handle(), 'created_by' => $actor?->getAuthIdentifier()]);
                 // Touched by every save, one changing a Translation only too: the concurrent-edit check reads it.
@@ -109,6 +122,11 @@ final class SaveEntry
                 }
 
                 $entry->save();
+
+                // Gone since it was read: nothing is recorded for it.
+                if (! $created) {
+                    LockedEntry::findOrFail($entry->id);
+                }
 
                 if ($writesTranslation) {
                     $translation->entry_id = $entry->id;
@@ -170,6 +188,10 @@ final class SaveEntry
                 return $entry;
             });
         } catch (QueryException $exception) {
+            if ($entry instanceof Entry) {
+                LockedEntry::findOrFail($entry->id);
+            }
+
             References::refuse($exception, [...$links, 'parent' => ['entries' => array_filter([$values['parent'] ?? null], is_string(...)), 'media' => []]], $names);
         }
 

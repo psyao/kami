@@ -18,7 +18,7 @@ use Psyao\Kami\Menus\MenuItem;
 use Psyao\Kami\Routing\Internal\Path;
 
 /**
- * Deletes an Entry from the Trash for good, with its Translations, Field values, References and Preview links, and its Menu items through `DeleteMenuItem`. Its addresses, in every Locale, become 301s to a replacement Entry, or 410s, so none falls silently to a 404 (ADR 0008). It does not authorise: the caller checks the actor's `force-delete` Permission first (ADR 0011).
+ * Deletes an Entry from the Trash for good, with its Translations, Field values, References and Preview links, and its Menu items through `DeleteMenuItem`. Its addresses, in every Locale, become 301s to a replacement Entry, or 410s, so none falls silently to a 404 (ADR 0008). One already gone is left at that: nothing is recorded or dispatched. It does not authorise: the caller checks the actor's `force-delete` Permission first (ADR 0011).
  */
 final class DeleteEntry
 {
@@ -52,7 +52,8 @@ final class DeleteEntry
         $paths = Path::query()->where('entry_id', $entry->id)->pluck('id');
 
         try {
-            DB::transaction(function () use ($entry, $replacement, $actor, $items): void {
+            // Run again once as the outermost transaction: SQLite refuses a write after one another request made since the transaction read.
+            $deleted = DB::transaction(function () use ($entry, $replacement, $actor, $items): bool {
                 // Locked, so it stays until the addresses lead to it: gone already, it is refused as the admin refuses it.
                 if ($replacement instanceof Entry && DB::table('kami_entries')->where('id', $replacement->id)->sharedLock()->value('id') === null) {
                     throw ValidationException::withMessages(['replacement' => __('validation.exists', ['attribute' => __('kami::admin.delete.replacement')])]);
@@ -69,9 +70,17 @@ final class DeleteEntry
                 }
 
                 Path::query()->where('entry_id', $entry->id)->update($replacement instanceof Entry ? ['entry_id' => $replacement->id] : ['status' => 410, 'entry_id' => null]);
+
+                // Another request deleted it, and recorded it. Locking: inside a longer transaction, a plain read on InnoDB would still find it.
+                if (DB::table('kami_entries')->where('id', $entry->id)->lockForUpdate()->value('id') === null) {
+                    return false;
+                }
+
                 $entry->forceDelete();
                 resolve(RecordAuditEvent::class)->handle('kami.entries.force-deleted', $entry, actor: $actor);
-            });
+
+                return true;
+            }, 2);
         } catch (QueryException $exception) {
             // A child, a Menu item or an address saved since. Read once the transaction has rolled back: PostgreSQL answers nothing before, and MariaDB, from 11.6.2 by default, locks no row changed since it began.
             $late = EntryTitles::lockedBlockers($children);
@@ -84,6 +93,8 @@ final class DeleteEntry
             };
         }
 
-        event(new EntryDeleted($entry->id, $entry->type, $entry->site, $replacement?->id, $actor));
+        if ($deleted) {
+            event(new EntryDeleted($entry->id, $entry->type, $entry->site, $replacement?->id, $actor));
+        }
     }
 }
