@@ -19,6 +19,15 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
 
 ## Unreleased
 
+1. **AVIF works on ImageMagick 6.** Since 0.11.0, no AVIF of an opaque picture, once cropped, could be made there, Infomaniak's shared hosting included: each view was redirected to the JPEG or PNG and logged an error, `Undefined constant Imagick::ALPHACHANNEL_OFF`. With `images.default` on `imagick`, such a picture failed in every format. A site that set `'avif' => false` under `media` in `config/kami.php` to avoid it can remove the line. A failure wrote no file, and each AVIF is made on its first request.
+2. **No more AVIF on a black background.** ImageMagick 6.9.11, which Infomaniak runs, writes every AVIF without its transparency, so a transparent PNG, WebP or GIF was shown on black. Where a host does so, AVIF is now offered for JPEG originals only, and the others get WebP, then PNG ([Formats](docs/guide/media.md#formats)). `kami:doctor` says so on its AVIF line, which is not a problem and does not fail `--strict`. There, `$media->url('card', 640, 'avif')` throws for an original that is not a JPEG, as it does on a host without AVIF. The former files stay on the disk, and pages would show them again wherever AVIF is offered for these originals, on a newer ImageMagick or through GD. If `php --ri imagick` says that the site runs on ImageMagick 6, delete every AVIF once, after the update; those still offered are made again on their first request:
+
+   ```bash
+   find storage/app/public/media -name '*.avif' -delete
+   ```
+
+   This is the `media` directory of `kami.media.public_disk`; adapt the path if yours is elsewhere. Any other site has nothing to do.
+
 ## 0.12.0
 
 1. **Breaking: the configuration loses `kami.resources`.** Its two keys named internal classes of Kami's admin, which now registers its own. A `config/kami.php` that still holds them keeps working, as Kami no longer reads them: delete the `resources` key with its comment, and the imports of `Psyao\Kami\Admin\Internal\EntryResource` and `Psyao\Kami\Admin\Internal\MediaResource` at the top of the file. A site that never published the key has nothing to do.

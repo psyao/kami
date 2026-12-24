@@ -334,19 +334,43 @@ function withConversionsServed(): void
 /** Both Image drivers failing to write these formats, as a library without their encoder, or a generation out of memory, does; none restores them. */
 function failingToEncode(string ...$formats): void
 {
+    imageDrivers(fn (Driver $driver, string $contents, ImagePipeline $pipeline): string => in_array($pipeline->output->format, $formats, true)
+        ? throw new ImageException("No encoder for {$pipeline->output->format}.")
+        : $driver->process($contents, $pipeline));
+}
+
+/** Both Image drivers writing this format without its transparency, as ImageMagick 6.9.11 does AVIF (#821). */
+function losingTransparency(string $format): void
+{
+    imageDrivers(function (Driver $driver, string $contents, ImagePipeline $pipeline) use ($format): string {
+        if ($pipeline->output->format !== $format) {
+            return $driver->process($contents, $pipeline);
+        }
+
+        $opaque = clone $pipeline;
+        $opaque->output->format = 'jpg';
+
+        return $driver->process($driver->process($contents, $opaque), new ImagePipeline($pipeline->output));
+    });
+}
+
+/**
+ * Both Image drivers, what each writes going through this.
+ *
+ * @param  Closure(Driver, string, ImagePipeline): string  $process
+ */
+function imageDrivers(Closure $process): void
+{
     Image::forgetDrivers();
 
     foreach (['gd' => GdDriver::class, 'imagick' => ImagickDriver::class] as $name => $class) {
-        Image::extend($name, fn (): Driver => new class(new $class, $formats) implements Driver
+        Image::extend($name, fn (): Driver => new class(new $class, $process) implements Driver
         {
-            /** @param list<string> $formats */
-            public function __construct(private readonly Driver $driver, private readonly array $formats) {}
+            public function __construct(private readonly Driver $driver, private readonly Closure $process) {}
 
             public function process(string $contents, ImagePipeline $pipeline): string
             {
-                return in_array($pipeline->output->format, $this->formats, true)
-                    ? throw new ImageException("No encoder for {$pipeline->output->format}.")
-                    : $this->driver->process($contents, $pipeline);
+                return ($this->process)($this->driver, $contents, $pipeline);
             }
 
             public function dimensions(string $contents): array

@@ -2,9 +2,14 @@
 
 declare(strict_types=1);
 
+use Illuminate\Contracts\Image\Driver;
+use Illuminate\Contracts\Image\Transformation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Image\ImageException;
+use Illuminate\Image\ImagePipeline;
+use Illuminate\Image\Transformations\Crop;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
@@ -153,8 +158,9 @@ it('serves AVIF and WebP where this host encodes them, in that format', function
 it('drops the alpha channel a crop adds to an opaque picture, and keeps a transparent one\'s', function (string $color, string $format, bool $transparent): void {
     config(['images.default' => 'imagick']);
 
-    if ((resolve(ImageFormats::class)->available()['avif'] ?? null) !== 'imagick') {
-        $this->markTestSkipped('Imagick encodes no AVIF on this host.');
+    if ((resolve(ImageFormats::class)->available(transparency: $format === 'png')['avif'] ?? null) !== 'imagick') {
+        // CI has ImageMagick 7: there, losing it, or its transparency, fails rather than skips.
+        getenv('CI') ? $this->fail('Imagick encodes no AVIF for such an original on this CI image.') : $this->markTestSkipped('Imagick encodes no AVIF for such an original on this host.');
     }
 
     $picture = new Imagick;
@@ -165,6 +171,31 @@ it('drops the alpha channel a crop adds to an opaque picture, and keeps a transp
     expect($served->getImageGeometry())->toBe(['width' => 40, 'height' => 30])
         ->and($served->getImageAlphaChannel())->toBe($transparent);
 })->with(['JPEG' => ['red', 'jpg', false], 'opaque PNG' => ['red', 'png', false], 'transparent PNG' => ['rgba(255, 0, 0, 0.5)', 'png', true]]);
+
+it('does not offer a format whose driver fails on a cropped opaque picture alone', function (): void {
+    // As #821 did: a picture left whole or a transparent one passed.
+    imageDrivers(function (Driver $driver, string $contents, ImagePipeline $pipeline): string {
+        $image = imagecreatefromstring($contents);
+        $opaque = imagecolorsforindex($image, imagecolorat($image, 0, 0))['alpha'] === 0;
+
+        return $pipeline->output->format === 'webp' && Arr::first($pipeline->transformations, fn (Transformation $step): bool => $step instanceof Crop) !== null && $opaque
+            ? throw new ImageException('Undefined constant Imagick::ALPHACHANNEL_OFF')
+            : $driver->process($contents, $pipeline);
+    });
+    $media = rotatedPhoto();
+
+    expect(fn () => $media->url('card', 40, 'webp'))->toThrow(InvalidArgumentException::class, 'has no Conversion');
+});
+
+it('offers a format whose driver loses transparency to JPEG originals only', function (): void {
+    losingTransparency('webp');
+    $photo = rotatedPhoto();
+    $logo = resolve(SaveMedia::class)->handle(fixture('media/pixel.png'));
+
+    $this->get($photo->url('card', 40, 'webp'))->assertOk()->assertHeader('Content-Type', 'image/webp');
+    $this->get(str_replace('.png', '.webp', $logo->url('card', 40)))->assertNotFound();
+    expect(fn () => $logo->url('card', 40, 'webp'))->toThrow(InvalidArgumentException::class, 'has no Conversion');
+});
 
 it('answers 404 and generates nothing for a format this host fails to encode, or kami.media.avif switches off', function (string $format, Closure $unavailable): void {
     $unavailable();
