@@ -17,7 +17,7 @@ PHP 8.3 or later, Laravel 13, Filament 5, Velox 1.1.0, MariaDB 10.11. The front 
 | Gallery | `photos` | yes | yes | no | `photos` (ordered images), `cover` (one image), `description` |
 
 - An album is a Gallery that holds Galleries and no picture of its own.
-- A Gallery's cover is its social image, and its description its SEO description.
+- A Gallery's cover is its Social image, and its description its Meta description.
 - Category and Tag are public Taxonomies, several Terms to a Post, both optional.
 - The Home is a Page whose `render()` lists the 5 latest Posts.
 - The Gallery Block holds one required link to a Gallery. It is used 5 times.
@@ -42,11 +42,11 @@ WordPress has two users. Velox's import gave the second one an account with the 
 - 10 galleries in 4 albums: one of 718 pictures, one of 126, the others of 4 to 70.
 - NextGEN's order, covers, slugs and descriptions are kept. The publication date is the earliest real capture date, read in Swiss time; most pictures of the largest gallery have none.
 - Pictures are filed in folders by album, then gallery.
-- No caption exists. The alt text describes the picture for 20 of them; elsewhere it repeats a file or gallery name, so it is dropped and each link is named after its gallery and its number.
+- No picture caption is imported or shown. The alt text describes the picture for 20 of them; elsewhere it repeats a file or gallery name, so it is dropped and each link is named after its gallery and its number.
 
 ### Conversions
 
-- Velox makes WebP variants of up to five widths at upload, never wider than the original, and keeps the originals private.
+- Velox makes WebP variants (Kami's Conversions) of up to five widths at upload, never wider than the original, and keeps the originals private.
 - The tiles are cropped by the stylesheet, so the site widens `sizes` itself for pictures broader than their tile (`<x-photo>`).
 
 ### The viewer
@@ -62,7 +62,7 @@ WordPress has two users. Velox's import gave the second one an account with the 
 | Originals | 1,105 files, 720 MB |
 | Variants | 3,816 files, 324 MB |
 | Upload of all pictures | 464 to 494 s; median 0.10 s and p95 1.3 s per picture; 113 MB peak |
-| Whole import | 466 s, 133 MB peak |
+| Whole import, pictures included, in a separate run | 466 s, 133 MB peak |
 | Media Library and picker at 1,105 items | 0.3 to 0.7 s |
 
 The largest gallery shows its 718 pictures on one page. The first 5 load at once, the others as the visitor reaches them.
@@ -85,14 +85,15 @@ Velox's test replays 1,233 former addresses, each one 301 to a 200. [#771](https
 | NextGEN's address of a gallery, of each of its pages, of each of its pictures | The Gallery |
 | A picture opened from inside a Post | The Post |
 | NextGEN's picture tags | The Gallery that holds the pictures |
-| `?feed=` | The Feed |
-| `?p=`, `?page_id=`, `?m=`, `?author=`, `?s=` and the like | 404 on Velox |
+| `?feed=` with `rdf`, `rss`, `rss2` or `atom` | The Feed |
+| NextGEN's address of a gallery by query string | The photos Page, not the Gallery |
+| Any other `?feed=`, `?p=`, `?page_id=`, `?m=`, `?author=`, `?s=` and the like | 404 on Velox |
 
 ## The WordPress and NextGEN import
 
 ### Transformations
 
-- Bodies: WordPress's paragraph rules (`wpautop()`), then gallery and album shortcodes as Gallery Blocks, `h4` as `h3`, empty paragraphs dropped, then Velox's HTML conversion.
+- Bodies: gallery and album shortcodes as Gallery Blocks, then WordPress's paragraph rules (`wpautop()`), `h4` as `h3`, empty paragraphs dropped, then Velox's HTML conversion.
 - Links to the site's own pages become paths, those that reach a gallery by query string included. An unknown target stops the import.
 - Dates come from WordPress's UTC columns. Yoast's descriptions are kept, its titles dropped.
 
@@ -118,7 +119,7 @@ None is kept. WordPress's and NextGEN's ids live in memory during the run; the R
 - A skip link to the content, a menu button of 44 px on a phone, the current section marked.
 - Movement is CSS only, and off when the visitor's system asks for it.
 - Fonts are downloaded at build time: no page asks a third party for anything.
-- No Livewire, Alpine or Inertia on the public site.
+- The site's own ADR rejects Livewire, Alpine and Inertia for the public site.
 - Pictures show as a mosaic: 6 columns on a wide screen, 2 on a phone.
 
 ## Work-arounds for Velox
@@ -131,9 +132,9 @@ None is kept. WordPress's and NextGEN's ids live in memory during the run; the R
 | Declares routes for former addresses that no Entry held | Redirects to any path |
 | Marks the menu's current section by path | A Menu that marks the ancestors of the current page |
 | Widens `sizes` for cropped tiles | Variants that know their crop |
-| Writes its own teaser | An excerpt that leaves Blocks out |
+| Writes its own teaser | A Summary that leaves Blocks out |
 | Sets the database session to UTC | A documented time zone for MariaDB |
 
 ## Tests
 
-Nine test files, run locally on the real dump and never in CI: content, order, bodies, links, former addresses, layout, galleries, viewer, and an admin save that leaves every Entry unchanged.
+Nine test files, run locally on the real dump and never in CI: content, order, bodies, links, former addresses, layout, galleries, viewer, and an admin save after which every value reads the same.

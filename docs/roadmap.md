@@ -212,7 +212,7 @@ MVP features are numbered in the order of the MVP section of `docs/comparatif-cm
 
 **Also.** The front ported, not redesigned; Gallery Content Type and Block in the site's code; CLI import of the 720 MB of originals; the import decisions of [psyao.ch and steve-et-aline.ch migration from WordPress](https://github.com/psyao/kami/issues/35#issuecomment-6426261236), as amended by [#770](https://github.com/psyao/kami/issues/770).
 
-**Acceptance.** On a local restore of a production dump and its originals, the import passes its count check, all 1,105 pictures are present, every address of the completed list of former URLs answers as listed, and a second run writes nothing. The front's Velox tests pass on Kami. WordPress stays in production.
+**Acceptance.** On a local restore of a production dump and its originals, the import passes its count check, all 1,105 pictures are present, every former URL of the list completed in [#771](https://github.com/psyao/kami/issues/771) answers in one step with its listed status, and a second run writes nothing. The front's Velox tests pass on Kami. WordPress stays in production.
 
 ### M14 1.0
 
