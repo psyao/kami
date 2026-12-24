@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.11.2](https://github.com/psyao/kami/compare/v0.11.1...v0.11.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* give the SEO counter a singular and a plural ([#760](https://github.com/psyao/kami/issues/760)) ([#785](https://github.com/psyao/kami/issues/785)) ([77e4473](https://github.com/psyao/kami/commit/77e447381b62cfc1859226d4386b9f7ead124556))
+* render each Block of a rich text once ([#780](https://github.com/psyao/kami/issues/780)) ([#783](https://github.com/psyao/kami/issues/783)) ([208b82a](https://github.com/psyao/kami/commit/208b82a7fff4c8d5f80e1112b17bdebb8255956c))
+* warm only the widths a page offers ([#782](https://github.com/psyao/kami/issues/782)) ([#787](https://github.com/psyao/kami/issues/787)) ([b9c8ea6](https://github.com/psyao/kami/commit/b9c8ea6768b933ebb8b3c0eaabea5a328e068646))
+
 ## [0.11.1](https://github.com/psyao/kami/compare/v0.11.0...v0.11.1) (2026-12-23)
 
 
