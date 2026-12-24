@@ -10,6 +10,7 @@ use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Psyao\Kami\Content\Actions\DeleteEntry;
@@ -743,6 +744,20 @@ it('keeps a Menu item another request gave another target since the deletion of 
     Event::assertDispatchedTimes(EntryDeleted::class, 1);
     Event::assertDispatchedTimes(MenuItemDeleted::class, 1);
 })->with(['alone' => [false], 'nested' => [true]]);
+
+it('waits for its turn to delete an Entry with no Menu item, on a SQLite with Laravel\'s default transaction mode', function (): void {
+    $page = resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Gone']);
+    resolve(TrashEntry::class)->handle($page);
+    $write = Process::start([PHP_BINARY, '-r', '$other = new PDO("sqlite:{$argv[1]}"); $other->exec("BEGIN IMMEDIATE"); echo "locked\n"; usleep(300000); $other->exec("COMMIT");', $this->path]);
+    $write->waitUntil(fn (string $type, string $output): bool => str_contains($output, 'locked'));
+
+    // A transaction that began with a read would be refused at once.
+    resolve(DeleteEntry::class)->handle($page);
+
+    expect(DB::table('kami_entries')->count())->toBe(0);
+    $write->wait();
+})->skip(fn (): bool => DB::getDriverName() !== 'sqlite', 'The other engines lock rows, not the whole database.')
+    ->skip(! function_exists('proc_open'), 'proc_open is disabled (tests/infomaniak.ini).');
 
 it('refuses a Redirect whose target another request deleted for good since the action found it, in a transaction around it too', function (bool $stored, bool $nested): void {
     raceBench($nested);

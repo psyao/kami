@@ -60,8 +60,10 @@ final class DeleteEntry
                 }
 
                 // Its Menu items first, their children moving up one level: `entry_id` restricts, so no subtree goes silently (ADR 0025).
-                // Read again, all locked before any plain read: one given another target since stays.
-                foreach (MenuItem::query()->whereKey($items->modelKeys())->where('entry_id', $entry->id)->lockForUpdate()->get() as $item) {
+                // Read again, all locked before any plain read: one given another target since stays. With none, no read at all: SQLite refuses at once the write of a transaction that began with one, while another request writes.
+                $leading = $items->isEmpty() ? $items : MenuItem::query()->whereKey($items->modelKeys())->where('entry_id', $entry->id)->lockForUpdate()->get();
+
+                foreach ($leading as $item) {
                     resolve(DeleteMenuItem::class)->handle($item, $actor);
                 }
 
