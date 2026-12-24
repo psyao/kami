@@ -348,7 +348,7 @@ use Psyao\Kami\Forms\Actions\StoreSubmission;
 resolve(StoreSubmission::class)->handle('contact', $validated, locale: 'fr', entry: $page);
 ```
 
-It does not validate: validate first. A page deleted for good before the write loses no message: the Submission is stored with no page, as those already stored become. Once the write is committed, Kami dispatches `Psyao\Kami\Forms\Events\SubmissionStored` with the Submission, the hook for your own side effects:
+It does not validate: validate first. A Submission sent from a page deleted for good before the write is stored with no page, as those already stored become. Once the write is committed, Kami dispatches `Psyao\Kami\Forms\Events\SubmissionStored` with the Submission, the hook for your own side effects:
 
 <!-- kami:example -->
 ```php

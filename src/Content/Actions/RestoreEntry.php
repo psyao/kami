@@ -57,6 +57,7 @@ final class RestoreEntry
                 'updated_at' => $entry->freshTimestamp(),
                 'deleted_at' => null,
             ])->save();
+            // Gone since it was read: nothing is recorded for it.
             LockedEntry::findOrFail($entry->id);
             resolve(RecordAuditEvent::class)->handle('kami.entries.restored', $entry, actor: $actor);
         });

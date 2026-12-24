@@ -641,7 +641,12 @@ final class EntryResource extends FilamentResource
                 }
             } catch (ValidationException $exception) {
                 $reason = $exception->validator->errors()->first();
-            } catch (ModelNotFoundException) {
+            } catch (ModelNotFoundException $exception) {
+                // Another model is a listener's of the site, whose error goes on.
+                if ($exception->getModel() !== Entry::class || $exception->getIds() !== [$record->id]) {
+                    throw $exception;
+                }
+
                 // Deleted for good since the table read it: the rows after it are still written.
                 $reason = (string) __('kami::admin.bulk.gone');
             }

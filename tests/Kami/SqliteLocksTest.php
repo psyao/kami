@@ -5,8 +5,12 @@ declare(strict_types=1);
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Psyao\Kami\Content\Actions\DeleteEntry;
 use Psyao\Kami\Content\Actions\SaveEntry;
+use Psyao\Kami\Content\Actions\TrashEntry;
 use Psyao\Kami\Content\Entry;
+use Psyao\Kami\Menus\Actions\SaveMenuItem;
+use Psyao\Kami\Menus\MenuItem;
 use Workbench\App\Content\Page;
 
 // A SQLite file of its own, whatever engine the suite runs on: in memory, a database has one connection only. In WAL, where a read alone holds no other request back.
@@ -48,4 +52,17 @@ it('loses a save to another connection that wrote between its read and its write
     expect(fn () => savePageWhileAnotherWrites())->toThrow(QueryException::class, 'database is locked')
         ->and(DB::connection('other')->table('kami_media_folders')->count())->toBe(1)
         ->and(Entry::query()->withUnpublished()->count())->toBe(0);
+});
+
+it('deletes an Entry with a Menu item for good when another connection wrote between a read and a write of the deletion, without them', function (): void {
+    $page = resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Gone']);
+    resolve(SaveMenuItem::class)->handle('primary', ['entry' => $page->id]);
+    resolve(TrashEntry::class)->handle($page);
+    onceAfterQuery('/^select "id", "parent_id", "position" from "kami_menu_items"/', fn () => DB::connection('other')->table('kami_media_folders')->insert(['id' => '01', 'site' => 'default', 'name' => 'Another']));
+
+    resolve(DeleteEntry::class)->handle($page);
+
+    expect(DB::connection('other')->table('kami_media_folders')->count())->toBe(1)
+        ->and(Entry::query()->withUnpublished()->withTrashed()->count())->toBe(0)
+        ->and(MenuItem::query()->count())->toBe(0);
 });

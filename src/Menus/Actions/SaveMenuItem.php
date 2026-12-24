@@ -114,15 +114,14 @@ final class SaveMenuItem
             $item->new_tab = (bool) $values['new_tab'];
         }
 
-        $this->checkTarget($item, $site);
-
         $created = ! $item->exists;
-        // Locking reads: inside a longer transaction, a plain one on InnoDB would still find a row deleted since.
-        $isGone = fn (string $table, ?string $id): bool => $id !== null && DB::table($table)->where('id', $id)->sharedLock()->value('id') === null;
-        $notFound = new ModelNotFoundException()->setModel(MenuItem::class, $item->id);
+        // Locking, here and below: inside a longer transaction, a plain read on InnoDB would still find a row deleted since.
+        $findOrFail = fn (): MenuItem => MenuItem::query()->sharedLock()->findOrFail($item->id, ['id']);
 
         try {
-            $changed = DB::transaction(function () use ($item, $values, $depth, $created, $actor, $isGone, $notFound): bool {
+            $this->checkTarget($item, $site);
+
+            $changed = DB::transaction(function () use ($item, $values, $depth, $created, $actor, $findOrFail): bool {
                 // ponytail: no lock on the Menu's tree, so two saves at once could nest a pair under each other; V1 locks the tree if a friction shows it.
                 $tree = MenuTree::of($item->site, $item->menu);
                 $parent = array_key_exists('parent', $values) ? (is_string($values['parent']) ? $values['parent'] : null) : $item->parent_id;
@@ -153,8 +152,8 @@ final class SaveMenuItem
                 $item->save();
 
                 // Once written, as an update of a row that is gone says nothing.
-                if (! $created && $isGone('kami_menu_items', $item->id)) {
-                    throw $notFound;
+                if (! $created) {
+                    $findOrFail();
                 }
 
                 if (! $changed) {
@@ -165,10 +164,16 @@ final class SaveMenuItem
 
                 return true;
             });
-        } catch (QueryException $exception) {
-            // The item, its target or its Parent deleted for good since it was found. Read once the transaction has rolled back, as PostgreSQL answers nothing before.
+        } catch (QueryException | ValidationException $exception) {
+            // The item, its target or its Parent deleted for good since it was found. Read once the transaction has rolled back, as PostgreSQL answers nothing before. The item first: it goes with its Entry.
+            if (! $created) {
+                $findOrFail();
+            }
+
+            $isGone = fn (string $table, ?string $id): bool => $id !== null && DB::table($table)->where('id', $id)->sharedLock()->value('id') === null;
+
             throw match (true) {
-                ! $created && $isGone('kami_menu_items', $item->id) => $notFound,
+                $exception instanceof ValidationException => $exception,
                 $isGone('kami_entries', $item->entry_id) => ValidationException::withMessages(['entry' => __('kami::admin.menus.entry')]),
                 $isGone('kami_menu_items', $item->parent_id) => ValidationException::withMessages(['parent' => __('kami::admin.menus.parent_elsewhere')]),
                 default => $exception,

@@ -52,6 +52,7 @@ final class DeleteEntry
         $paths = Path::query()->where('entry_id', $entry->id)->pluck('id');
 
         try {
+            // Run again once as the outermost transaction: SQLite refuses a write after one another request made since the transaction read.
             $deleted = DB::transaction(function () use ($entry, $replacement, $actor, $items): bool {
                 // Locked, so it stays until the addresses lead to it: gone already, it is refused as the admin refuses it.
                 if ($replacement instanceof Entry && DB::table('kami_entries')->where('id', $replacement->id)->sharedLock()->value('id') === null) {
@@ -79,7 +80,7 @@ final class DeleteEntry
                 resolve(RecordAuditEvent::class)->handle('kami.entries.force-deleted', $entry, actor: $actor);
 
                 return true;
-            });
+            }, 2);
         } catch (QueryException $exception) {
             // A child, a Menu item or an address saved since. Read once the transaction has rolled back: PostgreSQL answers nothing before, and MariaDB, from 11.6.2 by default, locks no row changed since it began.
             $late = EntryTitles::lockedBlockers($children);

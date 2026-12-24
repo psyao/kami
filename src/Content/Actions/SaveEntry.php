@@ -68,10 +68,19 @@ final class SaveEntry
      */
     public function handle(string $type, array $values, ?Entry $entry = null, ?string $locale = null, ?Authenticatable $actor = null, ?DateTimeInterface $updatedAt = null): Entry
     {
-        [
-            'contentType' => $contentType, 'site' => $site, 'locale' => $locale, 'values' => $values, 'writesTranslation' => $writesTranslation,
-            'translation' => $translation, 'data' => $data, 'fields' => $fields, 'cleared' => $cleared, 'clearedReferences' => $clearedReferences, 'names' => $names,
-        ] = $this->prepare($type, $values, $entry, $locale, $updatedAt, draft: false);
+        try {
+            [
+                'contentType' => $contentType, 'site' => $site, 'locale' => $locale, 'values' => $values, 'writesTranslation' => $writesTranslation,
+                'translation' => $translation, 'data' => $data, 'fields' => $fields, 'cleared' => $cleared, 'clearedReferences' => $clearedReferences, 'names' => $names,
+            ] = $this->prepare($type, $values, $entry, $locale, $updatedAt, draft: false);
+        } catch (ValidationException $exception) {
+            // An Entry that is gone reads as one with no title: it answers that first.
+            if ($entry instanceof Entry) {
+                LockedEntry::findOrFail($entry->id);
+            }
+
+            throw $exception;
+        }
 
         $wasPublished = $translation->status === Translation::PUBLISHED;
         $wasVisible = Visibility::isVisible($translation);
@@ -114,6 +123,7 @@ final class SaveEntry
 
                 $entry->save();
 
+                // Gone since it was read: nothing is recorded for it.
                 if (! $created) {
                     LockedEntry::findOrFail($entry->id);
                 }

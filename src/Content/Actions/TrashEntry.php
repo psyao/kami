@@ -50,6 +50,7 @@ final class TrashEntry
                 'updated_at' => $now = $entry->freshTimestamp(),
                 'deleted_at' => $now,
             ])->save();
+            // Gone since it was read: nothing is recorded for it.
             LockedEntry::findOrFail($entry->id);
             resolve(RecordAuditEvent::class)->handle('kami.entries.trashed', $entry, actor: $actor);
         });

@@ -27,6 +27,7 @@ use Psyao\Kami\Content\Events\EntrySaved;
 use Psyao\Kami\Content\Events\EntryTrashed;
 use Psyao\Kami\Content\Events\TranslationDeleted;
 use Psyao\Kami\Content\Fields\RichText;
+use Psyao\Kami\Content\Internal\Translation;
 use Psyao\Kami\Content\RichText\Document;
 use Psyao\Kami\Forms\Actions\StoreSubmission;
 use Psyao\Kami\Forms\Events\SubmissionStored;
@@ -146,7 +147,7 @@ function deleteForGood(Entry | Media $target): void
 const CONTENT_EVENTS = [EntrySaved::class, EntryPublished::class, EntryTrashed::class, EntryRestored::class, EntryDeleted::class, TranslationDeleted::class, MediaDeleted::class, MenuItemSaved::class];
 
 /** Another request deletes the row for good, with what keeps it: at once, or after the first query matching the pattern. */
-function rowGone(Entry | Media | MenuItem $row, ?string $lastRead = null): void
+function rowGone(Entry | Translation | Media | MenuItem $row, ?string $lastRead = null): void
 {
     $delete = function () use ($row): void {
         $other = DB::connection('other');
@@ -574,6 +575,11 @@ it('answers that a row another request deleted for good is not found, recording 
         null,
         fn (Entry $entry) => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Late'], $entry),
     ],
+    'an Entry published, its Translation not read yet' => [
+        fn (): Entry => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Gone']),
+        null,
+        fn (Entry $entry) => resolve(SaveEntry::class)->handle(Page::class, ['status' => 'published'], $entry),
+    ],
     'an Entry whose type has columns' => [
         fn (): Entry => resolve(SaveEntry::class)->handle(Article::class, ['title' => 'Gone', 'author' => 'Ada']),
         '/^select \* from .kami_type_article./',
@@ -593,6 +599,15 @@ it('answers that a row another request deleted for good is not found, recording 
         fn (): MenuItem => resolve(SaveMenuItem::class)->handle('primary', ['url' => '/gone']),
         '/^select .id., .parent_id., .position. from .kami_menu_items./',
         fn (MenuItem $item) => resolve(SaveMenuItem::class)->handle('primary', ['label' => ['fr' => 'Late']], $item),
+    ],
+    'a Menu item gone with its Entry' => [
+        fn (): MenuItem => resolve(SaveMenuItem::class)->handle('primary', ['entry' => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Gone'])]),
+        null,
+        function (MenuItem $item): MenuItem {
+            rowGone(Entry::query()->withUnpublished()->findOrFail($item->entry_id));
+
+            return resolve(SaveMenuItem::class)->handle('primary', ['label' => ['fr' => 'Late']], $item);
+        },
     ],
     'a Menu item saved unchanged' => [
         fn (): MenuItem => resolve(SaveMenuItem::class)->handle('primary', ['url' => '/gone']),
@@ -632,6 +647,16 @@ it('deletes nothing twice when another request deleted it first, recording and a
         '/^select count.*kami_references/',
         fn (Media $media) => resolve(DeleteMedia::class)->handle($media),
     ],
+    'a Translation alone' => [
+        function (): Translation {
+            $entry = resolve(SaveEntry::class)->handle(Project::class, ['title' => 'Disparu']);
+            resolve(SaveEntry::class)->handle(Project::class, ['title' => 'Gone'], $entry, 'en');
+
+            return Translation::query()->where('locale', 'en')->sole();
+        },
+        '/^select \* from .kami_translations. where .entry_id./',
+        fn () => resolve(DeleteTranslation::class)->handle(Entry::query()->withUnpublished()->sole(), 'en'),
+    ],
     'a Translation, with its Entry' => [
         fn (): Entry => resolve(SaveEntry::class)->handle(Project::class, ['title' => 'Gone'], resolve(SaveEntry::class)->handle(Project::class, ['title' => 'Disparu']), 'en'),
         '/^select \* from .kami_translations. where .entry_id./',
@@ -666,7 +691,7 @@ it('refuses a Redirect whose target another request deleted for good since the a
     Event::assertNotDispatched(RedirectSaved::class);
 })->with(['new' => [false], 'changed' => [true]])->with(['alone' => [false], 'nested' => [true]]);
 
-it('keeps the message a visitor sent from a page another request deleted for good, in a transaction around it too', function (bool $nested): void {
+it('stores the Submission a visitor sent from a page another request deleted for good, in a transaction around it too', function (bool $nested): void {
     raceBench($nested);
 
     $page = resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Contact', 'status' => 'published']);

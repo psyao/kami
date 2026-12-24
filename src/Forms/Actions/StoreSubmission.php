@@ -55,7 +55,7 @@ final class StoreSubmission
         try {
             $submission = $store($entry?->id);
         } catch (QueryException $exception) {
-            // The page deleted for good since the visitor sent it: the message outlives it.
+            // The page deleted for good since the visitor sent it: the Submission outlives it.
             if (! $entry instanceof Entry || References::missing(['entries' => [$entry->id], 'media' => []]) === []) {
                 throw $exception;
             }
