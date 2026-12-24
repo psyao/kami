@@ -163,6 +163,23 @@ function rowGone(Entry | Translation | Media | MenuItem $row, ?string $lastRead 
     $lastRead === null ? $delete() : onceAfterQuery($lastRead, $delete);
 }
 
+/** Each of the first runs fails as a deadlock does, on what the action writes once the row is deleted. */
+function failsOnceDeleted(string $table, int $runs): void
+{
+    $deleted = false;
+
+    DB::listen(function (QueryExecuted $query) use ($table, &$runs, &$deleted): void {
+        if (preg_match("/^delete from .{$table}. /", $query->sql) === 1) {
+            $deleted = true;
+        } elseif ($deleted && $runs > 0) {
+            $deleted = false;
+            $runs--;
+
+            throw new PDOException('deadlock detected');
+        }
+    });
+}
+
 it('locks the row before it reads which file to delete, and reads what another request committed', function (Closure $write, int $left): void {
     raceBench(nested: false);
 
@@ -663,6 +680,69 @@ it('deletes nothing twice when another request deleted it first, recording and a
         fn (Entry $entry) => resolve(DeleteTranslation::class)->handle($entry, 'en'),
     ],
 ])->with(['alone' => [false], 'nested' => [true]]);
+
+it('deletes an Entry on the second run, the first having failed once its row was deleted', function (bool $nested): void {
+    $page = trashedPage();
+    Event::fake([EntryDeleted::class]);
+    failsOnceDeleted('kami_entries', runs: 1);
+
+    // The second run is the action's own, or that of the transaction around it.
+    $nested
+        ? DB::transaction(fn () => resolve(DeleteEntry::class)->handle($page), attempts: 2)
+        : resolve(DeleteEntry::class)->handle($page);
+
+    expect(DB::table('kami_entries')->count())->toBe(0)
+        ->and($page->exists)->toBeFalse()
+        ->and(DB::table('kami_audit_events')->where('event', 'kami.entries.force-deleted')->count())->toBe(1);
+    Event::assertDispatchedTimes(EntryDeleted::class, 1);
+})->with(['alone' => [false], 'nested' => [true]]);
+
+it('changes nothing when every run fails once the row is deleted, and deletes it when called again with the same model', function (Closure $prepare, string $table, int $runs, Closure $delete, string $recorded, string $event): void {
+    $model = $prepare();
+    $stored = fn (): array => [DB::table($table)->pluck('id')->all(), Path::query()->get(['path', 'status', 'entry_id'])->toArray(), MenuItem::query()->pluck('entry_id')->all(), Storage::disk('local')->allFiles(), auditEvents()];
+    $before = $stored();
+    Event::fake([$event]);
+    failsOnceDeleted($table, $runs);
+
+    expect(fn () => $delete($model))->toThrow(PDOException::class, 'deadlock detected')
+        ->and($stored())->toBe($before)
+        ->and($model->exists)->toBeTrue();
+    Event::assertNotDispatched($event);
+
+    $delete($model);
+
+    expect(DB::table($table)->count())->toBe(0)
+        ->and($model->exists)->toBeFalse()
+        ->and(Storage::disk('local')->allFiles())->toBe([])
+        ->and(DB::table('kami_audit_events')->where('event', $recorded)->count())->toBe(1);
+    Event::assertDispatchedTimes($event, 1);
+})->with([
+    'an Entry' => [trashedPage(...), 'kami_entries', 2, fn (Entry $entry) => resolve(DeleteEntry::class)->handle($entry), 'kami.entries.force-deleted', EntryDeleted::class],
+    'a Media item' => [fn (): Media => resolve(SaveMedia::class)->handle(fixture('media/pixel.png')), 'kami_media', 1, fn (Media $media) => resolve(DeleteMedia::class)->handle($media), 'kami.media.deleted', MediaDeleted::class],
+]);
+
+it('keeps a Menu item another request gave another target since the deletion of its Entry read it, in a transaction around it too', function (bool $nested): void {
+    raceBench($nested);
+
+    $page = trashedPage();
+    $moved = MenuItem::query()->sole();
+    // Another item, which still leads to the Entry.
+    MenuItem::query()->forceCreate(['site' => 'default', 'menu' => 'primary', 'position' => 2, 'entry_id' => $page->id]);
+    $target = resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Target', 'status' => 'published']);
+    Event::fake([EntryDeleted::class, MenuItemDeleted::class]);
+    onceAfterQuery('/^select .* from .kami_menu_items. where .entry_id/', fn () => DB::usingConnection('other', fn () => resolve(SaveMenuItem::class)->handle('primary', ['entry' => $target->id], MenuItem::query()->findOrFail($moved->id))));
+
+    $nested ? DB::transaction(function () use ($page): void {
+        // Its first read: InnoDB answers every later plain one as of now.
+        Entry::query()->count();
+        resolve(DeleteEntry::class)->handle($page);
+    }) : resolve(DeleteEntry::class)->handle($page);
+
+    expect(MenuItem::query()->sole())->id->toBe($moved->id)->entry_id->toBe($target->id)
+        ->and(DB::table('kami_entries')->pluck('id')->all())->toBe([$target->id]);
+    Event::assertDispatchedTimes(EntryDeleted::class, 1);
+    Event::assertDispatchedTimes(MenuItemDeleted::class, 1);
+})->with(['alone' => [false], 'nested' => [true]]);
 
 it('refuses a Redirect whose target another request deleted for good since the action found it, in a transaction around it too', function (bool $stored, bool $nested): void {
     raceBench($nested);
