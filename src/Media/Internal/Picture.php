@@ -52,10 +52,7 @@ final readonly class Picture
             return new self([], $media->url(), null, null, $media->width, $media->height, $alt, $lang);
         }
         [$widest, $tallest] = Conversion::cropped($declared, $media);
-        /** @var non-empty-list<int> $widths A preset declares one at least. */
-        $widths = $presets->widths($declared, $media);
-        // Each declared width a file is generated at, never upscaled: one above the widest gives the widest. None fits: the smallest alone.
-        $shown = array_filter(array_combine($widths, $widths), fn (int $width): bool => $width <= $widest) ?: [min($widths) => $widest];
+        $shown = Conversion::offeredWidths($declared, $media);
         $formats = $presets->formats($declared, $media);
         $urls = Conversion::urls($media, $declared, array_keys($shown), $formats);
         $srcsets = array_map(fn (array $byWidth): string => implode(', ', array_map(
