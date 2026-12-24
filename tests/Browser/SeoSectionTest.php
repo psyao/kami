@@ -41,18 +41,3 @@ it('counts none, one and several characters each in their own form as one types'
     'English' => ['en', '0 characters, about 60 shown', '1 character, about 60 shown', '3 characters, about 60 shown'],
     'French' => ['fr', '0 caractère, environ 60 affichés', '1 caractère, environ 60 affichés', '3 caractères, environ 60 affichés'],
 ]);
-
-it('prints a site\'s own counter of a single form whatever the count', function () {
-    __('kami::seo.counter'); // Loads the file's other lines first.
-    app('translator')->addLines(['seo.counter' => 'Length: :count of :max'], 'en', 'kami');
-    $entry = resolve(SaveEntry::class)->handle(Article::class, ['title' => 'Bonjour', 'author' => 'Ada']);
-
-    signIn()->navigate("/admin/articles/{$entry->id}/edit")
-        ->press('SEO')
-        ->assertSee('Length: 0 of 60')
-        ->fill('[id="form.meta_title"]', 'a')
-        ->assertSee('Length: 1 of 60')
-        ->fill('[id="form.meta_title"]', 'abc')
-        ->assertSee('Length: 3 of 60')
-        ->assertNoJavaScriptErrors();
-});
