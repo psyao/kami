@@ -65,7 +65,11 @@ final class SecurityHeaders
         return $response;
     }
 
-    /** Puts back the Livewire settings the front profile changed, for a container that outlives the request (ADR 0040). */
+    /**
+     * @internal
+     *
+     * Puts back the Livewire settings the front profile changed, for a container that outlives the request (ADR 0040).
+     */
     public function terminate(Request $request): void
     {
         if ($request->attributes->has(self::SAVED_LIVEWIRE)) {

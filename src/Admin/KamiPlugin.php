@@ -204,27 +204,14 @@ final class KamiPlugin implements Plugin
             'hasMfa' => fn (Authenticatable $user): bool => $user instanceof HasAppAuthentication && rescue(fn (): bool => filled($user->getAppAuthenticationSecret()), false, report: false),
         ];
 
-        // One registration per declared type, each with its own URL, navigation item and Permissions; the class comes from config, the door for overridable Resources in V1 (ADR 0029).
-        $resource = Config::string('kami.resources.entry', EntryResource::class);
-
-        if (! is_a($resource, EntryResource::class, true)) {
-            throw new LogicException('kami.resources.entry names ' . EntryResource::class . ' or a subclass.');
-        }
-
-        // Added twice to one panel, the plugin registers its types once.
+        // One registration per declared type, each with its own URL, navigation item and Permissions. Added twice to one panel, the plugin registers its types once.
         foreach (resolve(ContentTypes::class)->declared() as $type) {
-            if (! $panel->getResourceConfiguration($resource, $type->handle()) instanceof ResourceConfiguration) {
-                $panel->resources([$resource::configure($type)]);
+            if (! $panel->getResourceConfiguration(EntryResource::class, $type->handle()) instanceof ResourceConfiguration) {
+                $panel->resources([EntryResource::configure($type)]);
             }
         }
 
-        $media = Config::string('kami.resources.media', MediaResource::class);
-
-        if (! is_a($media, MediaResource::class, true)) {
-            throw new LogicException('kami.resources.media names ' . MediaResource::class . '.');
-        }
-
-        $panel->resources([$media, AuditEventResource::class, RedirectResource::class]);
+        $panel->resources([MediaResource::class, AuditEventResource::class, RedirectResource::class]);
 
         // One page per declared Menu, read from config as Forms are: a handle is checked where its page is used.
         foreach (array_keys(Config::array('kami.menus', [])) as $menu) {

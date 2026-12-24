@@ -75,6 +75,7 @@ use Spatie\LaravelPackageTools\PackageServiceProvider;
 /** Registers Kami's core: config, translations, migrations and commands, and nothing global beyond UTC. */
 final class KamiServiceProvider extends PackageServiceProvider
 {
+    /** @internal */
     public function configurePackage(Package $package): void
     {
         $package->name('kami')
@@ -84,6 +85,7 @@ final class KamiServiceProvider extends PackageServiceProvider
             ->hasCommands([AnnouncePublicationsCommand::class, BenchCommand::class, ClearCacheCommand::class, DeliverSubmissionsCommand::class, DoctorCommand::class, GrantRoleCommand::class, InstallCommand::class, MakeBlockCommand::class, MakeFormCommand::class, MakeMigrationCommand::class, MakeTypeCommand::class, PruneAuditCommand::class, PruneMediaCommand::class, PruneSubmissionsCommand::class, ResetMfaCommand::class, SitemapCommand::class, TickCommand::class, TickUrlCommand::class, WarmMediaCommand::class]);
     }
 
+    /** @internal */
     public function packageRegistered(): void
     {
         $this->optimizes(clear: 'kami:cache:clear');
@@ -100,6 +102,7 @@ final class KamiServiceProvider extends PackageServiceProvider
         date_default_timezone_set('UTC');
     }
 
+    /** @internal */
     public function packageBooted(): void
     {
         // `mergeConfigFrom()` merges the top level only: a site's `media` block with `presets` alone, as the guide shows it, keeps Kami's other keys.
