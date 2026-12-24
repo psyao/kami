@@ -94,8 +94,9 @@ final class SaveEntry
         }
 
         try {
-            $id = DB::transaction(function () use ($contentType, $site, $locale, $values, $entry, $actor, $writesTranslation, $translation, $data, $fields, $cleared, $clearedReferences, $links, $wasPublished, $wasPublic, $publishedAt): string {
-                $entry ??= (new Entry)->forceFill(['site' => $site->handle, 'type' => $contentType->handle(), 'created_by' => $actor?->getAuthIdentifier()]);
+            $written = DB::transaction(function () use ($contentType, $site, $locale, $values, $entry, $actor, $writesTranslation, $translation, $data, $fields, $cleared, $clearedReferences, $links, $wasPublished, $wasPublic, $publishedAt): Entry {
+                // On a copy, so a refusal leaves the caller's Entry as it was: saved again, it would hide the move from `isDirty()`.
+                $entry = $entry instanceof Entry ? clone $entry : (new Entry)->forceFill(['site' => $site->handle, 'type' => $contentType->handle(), 'created_by' => $actor?->getAuthIdentifier()]);
                 // Touched by every save, one changing a Translation only too: the concurrent-edit check reads it.
                 $entry->forceFill(['updated_by' => $actor?->getAuthIdentifier(), 'updated_at' => $entry->freshTimestamp()]);
 
@@ -166,13 +167,15 @@ final class SaveEntry
                     $this->recordVisibility($entry, $translation, $wasPublished, $publishedAt, $actor);
                 }
 
-                return $entry->id;
+                return $entry;
             });
         } catch (QueryException $exception) {
             References::refuse($exception, [...$links, 'parent' => ['entries' => array_filter([$values['parent'] ?? null], is_string(...)), 'media' => []]], $names);
         }
 
-        $saved = Entry::query()->withUnpublished()->findOrFail($id);
+        // The caller's Entry takes the change as `save()` would have left it, `wasChanged()` included.
+        $entry?->setRawAttributes($written->getAttributes())->syncChanges()->syncOriginal();
+        $saved = Entry::query()->withUnpublished()->findOrFail($written->id);
         // After commit, so a listener never sees a write rolled back; a caller's own transaction defers them to its commit (ADR 0029).
         event(new EntrySaved($saved, $locale, ! $entry instanceof Entry, $actor));
 

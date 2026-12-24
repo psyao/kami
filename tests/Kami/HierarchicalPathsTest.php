@@ -142,6 +142,28 @@ it('refuses a move whose subtree lands on a taken address, on the slug', functio
     $this->get('/elsewhere/child')->assertOk();
 });
 
+it('leaves the caller\'s Entry as it was when a move is refused, so the same one can move again, and gives it the change once saved', function () {
+    $parent = nested('Parent');
+    nested('Child', $parent);
+    $moved = nested('Child', nested('Elsewhere'));
+    $before = $moved->getRawOriginal();
+
+    $this->travel(1)->minutes();
+    expect(fn () => resolve(SaveEntry::class)->handle(Page::class, ['parent' => $parent->id], $moved, 'fr'))->toThrow(ValidationException::class);
+
+    expect($moved->getAttributes())->toBe($before)
+        ->and($moved->getRawOriginal())->toBe($before);
+
+    resolve(SaveEntry::class)->handle(Page::class, ['parent' => $parent->id, 'slug' => 'moved'], $moved, 'fr');
+
+    expect(Entry::query()->findOrFail($moved->id)->parent_id)->toBe($parent->id)
+        ->and($moved->parent_id)->toBe($parent->id)
+        ->and($moved->updated_at?->equalTo(now()->startOfSecond()))->toBeTrue()
+        ->and($moved->isDirty())->toBeFalse()
+        ->and($moved->wasChanged('parent_id'))->toBeTrue();
+    $this->get('/parent/moved')->assertOk();
+});
+
 it('refuses a Path longer than its column, ancestors\' slugs included, and answers 404 past that length with no query', function () {
     $parent = nested('Parent', values: ['slug' => str_repeat('a', 255)]);
 

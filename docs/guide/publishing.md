@@ -97,7 +97,7 @@ Expired links stay in `kami_preview_links` until `Kami::schedule()`'s daily `mod
 
 ## Validation
 
-Invalid values throw Laravel's `Illuminate\Validation\ValidationException`, with each error on the value it concerns, as a form request would. The admin shows them on their Field; your code catches them like any other validation error. Nothing is written when a save fails.
+Invalid values throw Laravel's `Illuminate\Validation\ValidationException`, with each error on the value it concerns, as a form request would. The admin shows them on their Field; your code catches them like any other validation error. Nothing is written when a save fails, and the Entry you passed holds what it held before the call, so you can correct the values and pass it again.
 
 On every save, Drafts included:
 
