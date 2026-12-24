@@ -89,7 +89,7 @@ final class SaveEntry
             } elseif ($field->isReference()) {
                 /** @var list<string>|null $targets */
                 $targets = $values[$handle];
-                $links[$handle] = References::split(['*' => [$handle => $targets ?? []]], [$field]);
+                $links[$handle] = References::byKind($field, $targets ?? []);
             }
         }
 
@@ -135,7 +135,7 @@ final class SaveEntry
                         $rows[$contentType->isTranslatable($field) ? $locale : '*'][$handle] = $field->write($values[$handle]);
                     }
 
-                    // A document's Blocks link Media and Entries too: "used by" and deletion read them (#624).
+                    // A document's links and Blocks too, with a column of its own: "used by" and deletion read them (#624).
                     if (isset($links[$handle])) {
                         References::replaceTargets($entry->id, $handle, $contentType->isTranslatable($field) ? $locale : null, $links[$handle]);
                     }

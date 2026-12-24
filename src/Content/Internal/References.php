@@ -51,7 +51,18 @@ final class References
      */
     public static function replace(string $entry, Field $field, ?string $locale, array $targets): void
     {
-        self::replaceTargets($entry, $field->handle, $locale, $field instanceof MediaField ? ['entries' => [], 'media' => $targets] : ['entries' => $targets, 'media' => []]);
+        self::replaceTargets($entry, $field->handle, $locale, self::byKind($field, $targets));
+    }
+
+    /**
+     * A relation or Media Field's ids as `replaceTargets()` takes them.
+     *
+     * @param  list<string>  $targets
+     * @return array{entries: list<string>, media: list<string>}
+     */
+    public static function byKind(Field $field, array $targets): array
+    {
+        return $field instanceof MediaField ? ['entries' => [], 'media' => $targets] : ['entries' => $targets, 'media' => []];
     }
 
     /**
@@ -105,7 +116,7 @@ final class References
     }
 
     /**
-     * For a write the database refused: each value linking to an Entry or a Media item deleted since the validation found it gets the validation's error, and any other error goes on.
+     * For a write the database refused: each value linking to an Entry or a Media item deleted since the validation found it is refused as one that does not exist, a rich text on its Field as a whole, and any other error goes on.
      * To call once the write's transaction has rolled back, as PostgreSQL answers nothing before.
      *
      * @param  array<string, array{entries: array<string>, media: array<string>}>  $links  By the value's key.
