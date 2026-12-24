@@ -60,7 +60,10 @@ final class DeleteEntry
                 }
 
                 // Its Menu items first, their children moving up one level: `entry_id` restricts, so no subtree goes silently (ADR 0025).
-                foreach ($items as $item) {
+                // Read again, all locked before any plain read: one given another target since stays. With none, no read at all: SQLite refuses at once the write of a transaction that began with one, while another request writes.
+                $leading = $items->isEmpty() ? $items : MenuItem::query()->whereKey($items->modelKeys())->where('entry_id', $entry->id)->lockForUpdate()->get();
+
+                foreach ($leading as $item) {
                     resolve(DeleteMenuItem::class)->handle($item, $actor);
                 }
 
@@ -72,11 +75,14 @@ final class DeleteEntry
                 Path::query()->where('entry_id', $entry->id)->update($replacement instanceof Entry ? ['entry_id' => $replacement->id] : ['status' => 410, 'entry_id' => null]);
 
                 // Another request deleted it, and recorded it. Locking: inside a longer transaction, a plain read on InnoDB would still find it.
-                if (DB::table('kami_entries')->where('id', $entry->id)->lockForUpdate()->value('id') === null) {
+                $stored = Entry::query()->withUnpublished()->withTrashed()->without('translations')->lockForUpdate()->find($entry->id);
+
+                if (! $stored instanceof Entry) {
                     return false;
                 }
 
-                $entry->forceDelete();
+                // Not the caller's: a run rolled back would leave it as deleted, and the next one would delete nothing.
+                $stored->forceDelete();
                 resolve(RecordAuditEvent::class)->handle('kami.entries.force-deleted', $entry, actor: $actor);
 
                 return true;
@@ -94,6 +100,7 @@ final class DeleteEntry
         }
 
         if ($deleted) {
+            $entry->exists = false;
             event(new EntryDeleted($entry->id, $entry->type, $entry->site, $replacement?->id, $actor));
         }
     }

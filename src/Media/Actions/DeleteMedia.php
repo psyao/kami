@@ -49,7 +49,8 @@ final class DeleteMedia
                     return null;
                 }
 
-                $media->delete();
+                // Not the caller's: a run rolled back would leave it as deleted, and the next call would delete the file alone.
+                $stored->delete();
                 resolve(RecordAuditEvent::class)->handle('kami.media.deleted', $media, ['name' => $stored->name], $actor);
 
                 return $stored;
@@ -64,6 +65,8 @@ final class DeleteMedia
         if (! $stored instanceof Media) {
             return;
         }
+
+        $media->exists = false;
 
         // Once committed, so a rollback keeps what the row still points to; at once, not at the next prune, so nothing of it stays served (Privacy, ADR 0017).
         DB::afterCommit(function () use ($stored): void {

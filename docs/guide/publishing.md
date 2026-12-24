@@ -44,7 +44,7 @@ DB::transaction(function () use ($id): void {
 ```
 
 - **Why several attempts.** The database may stop a transaction that another one got ahead of, and only running the whole of it again answers. MariaDB does so by default from 11.6.2 on, where `innodb_snapshot_isolation` is on: writing or locking a row that changed since the transaction first read ends it with error 1020, `Record has changed since last read`. A deadlock on MySQL, MariaDB or PostgreSQL does the same. With one attempt, your code gets that database error in place of the refusal. With several, Laravel runs the closure again, which reads what the other request wrote: the write succeeds, or ends in the usual `ValidationException`.
-- **Read your models inside the closure**, as above. A model read before it keeps what a run that was rolled back left on it: a second run could then skip a move under another Parent, or leave in place an Entry it was to delete, with no error.
+- **Read your models inside the closure**, as above. A model read before it keeps what a run that was rolled back left on it: a second run could then skip a move under another Parent, with no error.
 - **Catch such an error outside the transaction**, never inside: the transaction is over by then, and what your closure writes next would no longer be part of it. A `ValidationException` can be caught inside.
 - **Put the attempts on the outermost transaction.** Laravel runs no nested one again.
 - **Keep other effects out of the closure**, such as a mail or a call to another service: it can run more than once. Content events wait for the commit, so your listeners hear only of the run that succeeded.
