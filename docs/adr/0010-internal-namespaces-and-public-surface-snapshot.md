@@ -4,7 +4,7 @@ From 1.0, Kami promises strict SemVer (brief, principle 5), so what a site may r
 
 Classes are `final` by default. Only a closed list of extension points is left open; that list is owned by "Extension points: events, registries, overrides". `tests/Kami/PublicSurfaceTest.php` snapshots every public class, method and signature, so any change to the surface shows up in the diff and in review.
 
-The database schema is internal. Sites read and write through the public models and actions, never through the tables. Only the `kami_` table names (ADR 0001) and the documented attributes and relations of the public models are covered by SemVer. Migrations stay non-destructive as the brief requires, but their shape is not an API.
+The database schema is internal. Sites read and write through the public models and actions, never through the tables. Only the `kami_` table names (ADR 0001), the documented attributes and relations of the public models, and the few columns the guides name in a query of a site's own, for what the models do not offer, are covered by SemVer (amended in #793: `UPGRADING.md` lists them). Migrations stay non-destructive as the brief requires, but their shape is not an API.
 
 This departs from Velox ADR 0015, where the public surface was "what `docs/` names" and nothing in the code told a public class from an internal one: an audit at 0.x found 98 classes, many of them public by accident.
 

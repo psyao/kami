@@ -3,16 +3,16 @@
 Every release has a section here, newest first (before 0.9.1, breaking releases only): what changed, why, and what a site does about it, or that it has nothing to do. `## Unreleased` gathers what the coming release holds so far. A site updates with `composer update psyao/kami`, then deploys as usual ([Deployment](docs/guide/deployment.md)).
 
 - **Versions.** Before 1.0, a breaking release bumps the minor (`0.1.x` to `0.2.0`) and everything else is a patch, so `^0.1` receives every non-breaking change. From 1.0, a breaking release is a major.
-- **Public contract.** What a site may rely on, and only a breaking release removes or changes. `docs/reference/` lists most of it, name by name.
+- **Public contract.** What a site may rely on: only a breaking release removes or changes it. `docs/reference/` lists most of it, name by name.
   - **Classes**: every class of the reference, with the members it lists, the events and their properties included; the documented attributes and relations of the public models.
-  - **Configuration**: the keys of `config/kami.php`, and the environment variables `KAMI_INDEXABLE`, `KAMI_TICK_TOKEN` and `KAMI_ADMIN_PASSWORD`.
+  - **Configuration**: the keys of `config/kami.php`, and the environment variables `KAMI_INDEXABLE`, `KAMI_TICK_TOKEN` and `KAMI_ADMIN_PASSWORD`; the `kami-config` and `kami-views` tags of `vendor:publish`.
   - **Commands**: the `kami:*` commands, with their arguments and options.
-  - **HTTP**: the `kami` middleware group and the `kami.security-headers` alias; route names, with their methods and addresses; `/sitemap.xml`, `/robots.txt` and the `/feed` addresses; the [JSON answers](docs/guide/forms.md#the-json-answers) of the Form route.
+  - **HTTP**: the `kami` middleware group and the `kami.security-headers` alias; the route names of the reference, with their methods and addresses; `/sitemap.xml`, `/robots.txt` and the `/feed` addresses; the `_kami_origin` field the Form route reads, and its [JSON answers](docs/guide/forms.md#the-json-answers).
   - **Front**: the `x-kami::` components and their props; the views of Kami's Blocks and the data they receive; the `kami-*` classes the guides name; the `data-kami-video` and `data-title` attributes, which an overridden video view keeps.
-  - **Names Kami looks for in a site**: the `kami.{handle}` and `kami.{handle}-archive` views and the data they receive; the keys of `lang/<locale>/kami-types.php`, `kami-blocks.php`, `kami-forms.php`, `kami-menus.php` and `kami-roles.php`.
-  - **Stored names**: `kami.*` Permissions, `kami.*` Audit event names, and the names of the `kami_` tables.
-- **Not covered.** These may change in any release: anything marked `@internal` or under an `Internal` namespace; interface texts, and the label shown when a site gives none; the HTML inside components; the admin's screens and their classes, which a site's tests may drive at their own risk; the columns of the `kami_` tables, read through the models instead.
-- **Additions.** A release that is not breaking may add to any of these. A new method of `Entry` or `Term` takes a name `Field::RESERVED_HANDLES` already holds, or waits for a breaking release, as Kami refuses a Field named after a method of `Entry`.
+  - **Names Kami looks for in a site**: the `kami.{handle}` and `kami.{handle}-archive` views and the data they receive; the keys of `lang/<locale>/kami-types.php`, `kami-blocks.php`, `kami-forms.php`, `kami-menus.php` and `kami-roles.php`; the `kami::seo.title` string, its default text aside.
+  - **Stored names**: `kami.*` Permissions, `kami.*` Audit event names, and the names of the `kami_` tables. Of their columns, only those the guides name in a query: `id` of `kami_entries`; `entry_id`, `locale` and the Fields' own of a type's `kami_type_<handle>` ([Listing on a Field](docs/guide/content-types.md#listing-on-a-field)); `source` of `kami_import_keys` ([Imports](docs/guide/imports.md#a-guard-against-an-accidental-replay)).
+- **Not covered.** These may change in any release: anything marked `@internal` or under an `Internal` namespace; interface texts, and the label shown when a site gives none; the HTML inside components; the admin's screens and their internal classes, which a site's tests may drive at their own risk; every other column of the `kami_` tables, read through the models instead; `rector-set.php` and `pint.json`, development tools shared with the starter kit.
+- **Additions.** A release that is not breaking may add to the public contract, but for what could stop a site: a handle in `Field::RESERVED_HANDLES`, an abstract method on a class a site extends, or a method of `Entry` or `Term` whose name is not already reserved, as Kami refuses a Field named after a method of `Entry`.
 - **Deprecations.** A deprecated element carries `@deprecated since x.y, use …` and a line here and in `CHANGELOG.md`. Nothing warns at runtime: Larastan and IDEs flag it. It is removed in the next major, after at least one minor in which it was deprecated.
 - **Upgrade floor.** From 1.0, a release that squashes Kami's migrations is a major, and its section names the release a site must reach first.
 - **Security fixes.** A patch that tightens a default for security reasons is listed here too, though it breaks the rule above.
@@ -36,7 +36,7 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
    ```
 
    `kami:install` runs it at the next deploy, and every value, link and index is kept. Rename the handle too wherever your code writes it: `kami-types.php`, views, queries such as `whereField()`, your `EntryForm` and `EntryTable`, conditions, importers and seeders. A site with no such Field has nothing to do.
-3. **Breaking: four framework methods are internal.** `configurePackage()`, `packageRegistered()` and `packageBooted()` of `KamiServiceProvider`, and `terminate()` of `SecurityHeaders`, are called by Laravel, never by a site. They still work and leave the reference, and a site has nothing to do.
+3. **Breaking: four framework methods are internal.** `configurePackage()`, `packageRegistered()` and `packageBooted()` of `KamiServiceProvider`, and `terminate()` of `SecurityHeaders`, are called by the framework, never by a site. They still work and leave the reference, and a site has nothing to do.
 4. **The public contract is complete.** The head of this page now names everything a site may rely on, commands, middleware, table names and Audit events included, and what is not covered. A site has nothing to do.
 
 ## 0.11.2

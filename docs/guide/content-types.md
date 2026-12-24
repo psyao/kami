@@ -697,7 +697,7 @@ A Field handle follows the type handle's rules (snake_case, 40 characters at mos
 
 `id`, `site`, `type`, `created_by`, `updated_by`, `created_at`, `updated_at`, `title`, `slug`, `status`, `published_at`, `meta_title`, `meta_description`, `noindex`, `seo_image`, `entry_id`, `locale`, `parent`, `parent_id`, `position`, `deleted_at`, `unpublished_at`, `revisions`, `version`, `references`.
 
-Nor may it name a method of `Entry`, Eloquent's included, such as `url`, `translations`, `save` or `touch`: the method would hide the value. The list only grows in a major version, and a new method of `Entry` takes a name already on it or waits for one. Each rule is checked with the type's handle.
+Nor may it name a method of `Entry`, Eloquent's included, such as `url`, `translations`, `save` or `touch`: the method would hide the value. The list only grows in a major version, and a new method of `Entry` or `Term` takes a name already on it or waits for one. Each rule is checked with the type's handle.
 
 ## The type's table
 
