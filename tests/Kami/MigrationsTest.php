@@ -16,7 +16,7 @@ it('keeps every shipped migration as `database/migrations.sha256` lists it, and 
     }
 
     expect($shipped)->toEqual($listed, 'A shipped migration never changes: a schema change is a new migration, whose line '
-        . '`shasum -a 256 database/migrations/<file>.php >> database/migrations.sha256` appends (ADR 0035).');
+        . '`shasum -a 256 database/migrations/<file>.php >> database/migrations.sha256` appends. ADR 0035 allows one exception: a removed or deprecated API, with an identical schema.');
 });
 
 it('keeps Eloquent models out of the migrations', function () {
