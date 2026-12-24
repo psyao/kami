@@ -17,6 +17,10 @@ use Psyao\Kami\Content\Actions\SaveEntry;
 use Psyao\Kami\Content\Actions\TrashEntry;
 use Psyao\Kami\Content\Entry;
 use Psyao\Kami\Content\Events\EntryDeleted;
+use Psyao\Kami\Content\Events\EntryPublished;
+use Psyao\Kami\Content\Events\EntrySaved;
+use Psyao\Kami\Content\Fields\RichText;
+use Psyao\Kami\Content\RichText\Document;
 use Psyao\Kami\Media\Actions\DeleteMedia;
 use Psyao\Kami\Media\Actions\DeleteMediaFolder;
 use Psyao\Kami\Media\Actions\SaveMedia;
@@ -27,6 +31,7 @@ use Psyao\Kami\Media\Media;
 use Psyao\Kami\Media\MediaFolder;
 use Psyao\Kami\Menus\MenuItem;
 use Psyao\Kami\Routing\Internal\Path;
+use Workbench\App\Content\Article;
 use Workbench\App\Content\Page;
 use Workbench\App\Content\Project;
 
@@ -233,3 +238,79 @@ it('refuses a deletion another request made impossible after the transaction aro
         'An Entry uses this item: Late.',
     ],
 ])->skip(fn (): bool => DB::getDriverName() === 'sqlite', 'SQLite refuses the write of a transaction that read before another wrote.');
+
+it('refuses a save whose link another request deleted for good since the action found it, in a transaction around it too', function (Closure $target, string $lastRead, string $type, Closure $values, array $errors, bool $nested): void {
+    if ($nested && DB::getDriverName() === 'sqlite') {
+        $this->markTestSkipped('SQLite refuses the write of a transaction that read before another wrote.');
+    }
+
+    $target = $target();
+    $stored = fn (): array => array_map(fn (string $table): int => DB::table($table)->count(), ['kami_entries', 'kami_translations', 'kami_paths', 'kami_references', 'kami_type_article', 'kami_type_project']);
+    $before = [];
+    Event::fake([EntrySaved::class, EntryPublished::class]);
+
+    $refused = function () use ($target, $lastRead, $type, $values, $errors, $stored, &$before): void {
+        onceAfterQuery($lastRead, function () use ($target, $stored, &$before): void {
+            DB::usingConnection('other', function () use ($target): void {
+                if ($target instanceof Media) {
+                    resolve(DeleteMedia::class)->handle(Media::query()->findOrFail($target->id));
+
+                    return;
+                }
+
+                $entry = Entry::query()->withUnpublished()->findOrFail($target->id);
+                resolve(TrashEntry::class)->handle($entry);
+                resolve(DeleteEntry::class)->handle($entry);
+            });
+            $before = DB::usingConnection('other', $stored);
+        });
+
+        expect(fn () => resolve(SaveEntry::class)->handle($type, ['title' => 'Late', 'status' => 'published', ...$values($target->id)]))
+            ->toThrow(fn (ValidationException $exception) => expect($exception->errors())->toBe($errors));
+    };
+
+    $nested ? DB::transaction(function () use ($refused): void {
+        // Its first read: InnoDB answers every later plain one as of now.
+        Entry::query()->count();
+        $refused();
+    }) : $refused();
+
+    expect($stored())->toBe($before);
+    Event::assertNothingDispatched();
+})->with([
+    'its Parent' => [
+        fn (): Entry => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Target']),
+        '/^select exists.*kami_entries/',
+        Page::class,
+        fn (string $id): array => ['parent' => $id],
+        ['parent' => ['The selected parent is invalid.']],
+    ],
+    'an Entry of a relation Field' => [
+        fn (): Entry => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Target']),
+        '/^select count.*kami_entries/',
+        Project::class,
+        fn (string $id): array => ['related' => [$id]],
+        ['related' => ['The selected related content is invalid.']],
+    ],
+    'a Media item' => [
+        fn (): Media => resolve(SaveMedia::class)->handle(fixture('media/pixel.png')),
+        '/^select count.*kami_media/',
+        Project::class,
+        fn (string $id): array => ['cover' => $id],
+        ['cover' => ['The selected cover image is invalid.']],
+    ],
+    'an Entry a rich text links to' => [
+        fn (): Entry => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Target']),
+        '/^select .deleted_at., .id. from .kami_entries/',
+        Article::class,
+        fn (string $id): array => ['author' => 'Ada', 'body' => Document::fromHtml("<p><a href=\"kami://entry/{$id}\">Read</a></p>", RichText::make('body'))],
+        ['body' => ['The selected body is invalid.']],
+    ],
+    'a Media item of a Block' => [
+        fn (): Media => resolve(SaveMedia::class)->handle(fixture('media/pixel.png')),
+        '/^select count.*kami_media/',
+        Article::class,
+        fn (string $id): array => ['author' => 'Ada', 'body' => ['type' => 'doc', 'content' => [['type' => 'block', 'attrs' => ['handle' => 'callout', 'data' => ['text' => 'Read', 'image' => [$id]]]]]]],
+        ['body' => ['The selected body is invalid.']],
+    ],
+])->with(['alone' => [false], 'nested' => [true]]);

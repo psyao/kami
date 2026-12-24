@@ -3,13 +3,16 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Auth\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
+use Psyao\Kami\Content\Actions\DeleteEntry;
 use Psyao\Kami\Content\Actions\SaveEntry;
+use Psyao\Kami\Content\Actions\TrashEntry;
 use Psyao\Kami\Content\ContentType;
 use Psyao\Kami\Content\Entry;
 use Psyao\Kami\Content\Fields\Text;
@@ -558,4 +561,29 @@ describe('a required Shared Field another Translation publishes', function () {
         expect(failures(fn () => save(['status' => 'draft', 'author' => ''], $published, 'fr')))->toBe([])
             ->and(failures(fn () => save(['title' => 'Draft', 'author' => ''], $draft, 'en')))->toBe([]);
     });
+});
+
+it('refuses a save keeping a link to a trashed Entry deleted for good meanwhile, and saves once tried again', function () {
+    $save = resolve(SaveEntry::class);
+    $target = $save->handle(Page::class, ['title' => 'Target']);
+    $entry = $save->handle(Project::class, ['title' => 'Source', 'related' => [$target->id]]);
+    resolve(TrashEntry::class)->handle($target);
+    onceAfterQuery('/^select .id. from .kami_entries. where .id. in .*deleted_at/', fn () => resolve(DeleteEntry::class)->handle($target));
+
+    expect(failures(fn () => $save->handle(Project::class, ['title' => 'Changed', 'related' => []], $entry)))->toBe(['related'])
+        ->and(Entry::query()->withUnpublished()->findOrFail($entry->id)->title)->toBe('Source');
+
+    $save->handle(Project::class, ['title' => 'Changed', 'related' => []], $entry);
+
+    expect(Entry::query()->withUnpublished()->findOrFail($entry->id)->title)->toBe('Changed');
+});
+
+it('gives any other database error on a save as it is, links to nothing gone included', function () {
+    $save = resolve(SaveEntry::class);
+    $target = $save->handle(Page::class, ['title' => 'Target']);
+    DB::beforeExecuting(function (string $query): void {
+        preg_match('/^insert into .kami_references/', $query) === 1 && throw new QueryException('testing', $query, [], new PDOException('disk full'));
+    });
+
+    expect(fn () => $save->handle(Project::class, ['title' => 'Source', 'related' => [$target->id]]))->toThrow(QueryException::class, 'disk full');
 });

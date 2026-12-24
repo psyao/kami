@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Closure;
 use DateTimeInterface;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -66,7 +67,7 @@ final class SaveEntry
     {
         [
             'contentType' => $contentType, 'site' => $site, 'locale' => $locale, 'values' => $values, 'writesTranslation' => $writesTranslation,
-            'translation' => $translation, 'data' => $data, 'fields' => $fields, 'cleared' => $cleared, 'clearedReferences' => $clearedReferences,
+            'translation' => $translation, 'data' => $data, 'fields' => $fields, 'cleared' => $cleared, 'clearedReferences' => $clearedReferences, 'names' => $names,
         ] = $this->prepare($type, $values, $entry, $locale, $updatedAt, draft: false);
 
         $wasPublished = $translation->status === Translation::PUBLISHED;
@@ -77,86 +78,99 @@ final class SaveEntry
         $wasPublic = $translation->wasPublic();
         $publishedAt = $translation->published_at;
 
-        $id = DB::transaction(function () use ($contentType, $site, $locale, $values, $entry, $actor, $writesTranslation, $translation, $data, $fields, $cleared, $clearedReferences, $wasPublished, $wasPublic, $publishedAt): string {
-            $entry ??= (new Entry)->forceFill(['site' => $site->handle, 'type' => $contentType->handle(), 'created_by' => $actor?->getAuthIdentifier()]);
-            // Touched by every save, one changing a Translation only too: the concurrent-edit check reads it.
-            $entry->forceFill(['updated_by' => $actor?->getAuthIdentifier(), 'updated_at' => $entry->freshTimestamp()]);
+        // What each given value links to, as `kami_references` holds it.
+        $links = [];
 
-            if (array_key_exists('parent', $values)) {
-                $entry->forceFill(['parent_id' => $values['parent']]);
+        foreach (array_intersect_key($fields, $values) as $handle => $field) {
+            if ($field instanceof RichText) {
+                /** @var array<mixed>|null $document */
+                $document = $values[$handle];
+                $links[$handle] = $field->targets($document);
+            } elseif ($field->isReference()) {
+                /** @var list<string>|null $targets */
+                $targets = $values[$handle];
+                $links[$handle] = References::split(['*' => [$handle => $targets ?? []]], [$field]);
             }
+        }
 
-            if ($contentType->isOrderable() && (isset($values['position']) || ! $entry->exists || $entry->isDirty('parent_id'))) {
-                $entry->forceFill(['position' => $values['position'] ?? ReorderEntries::next($contentType, $entry->parent_id)]);
-            }
+        try {
+            $id = DB::transaction(function () use ($contentType, $site, $locale, $values, $entry, $actor, $writesTranslation, $translation, $data, $fields, $cleared, $clearedReferences, $links, $wasPublished, $wasPublic, $publishedAt): string {
+                $entry ??= (new Entry)->forceFill(['site' => $site->handle, 'type' => $contentType->handle(), 'created_by' => $actor?->getAuthIdentifier()]);
+                // Touched by every save, one changing a Translation only too: the concurrent-edit check reads it.
+                $entry->forceFill(['updated_by' => $actor?->getAuthIdentifier(), 'updated_at' => $entry->freshTimestamp()]);
 
-            $entry->save();
-
-            if ($writesTranslation) {
-                $translation->entry_id = $entry->id;
-                foreach (Translation::ATTRIBUTES as $attribute) {
-                    $translation->setAttribute($attribute, $data[$attribute] ?? null);
+                if (array_key_exists('parent', $values)) {
+                    $entry->forceFill(['parent_id' => $values['parent']]);
                 }
 
-                // ADR 0019: publishing with no date publishes now; unpublishing keeps the date, which republishing reuses.
-                if ($translation->status === Translation::PUBLISHED) {
-                    $translation->published_at ??= now()->toImmutable();
+                if ($contentType->isOrderable() && (isset($values['position']) || ! $entry->exists || $entry->isDirty('parent_id'))) {
+                    $entry->forceFill(['position' => $values['position'] ?? ReorderEntries::next($contentType, $entry->parent_id)]);
                 }
 
-                // Read before the save: a date moved to the future no longer says the Translation was seen.
-                $translation->was_public = $wasPublic;
-                $translation->save();
-            }
+                $entry->save();
 
-            $rows = [];
-            foreach ($fields as $handle => $field) {
-                if (! array_key_exists($handle, $values)) {
-                    continue;
+                if ($writesTranslation) {
+                    $translation->entry_id = $entry->id;
+                    foreach (Translation::ATTRIBUTES as $attribute) {
+                        $translation->setAttribute($attribute, $data[$attribute] ?? null);
+                    }
+
+                    // ADR 0019: publishing with no date publishes now; unpublishing keeps the date, which republishing reuses.
+                    if ($translation->status === Translation::PUBLISHED) {
+                        $translation->published_at ??= now()->toImmutable();
+                    }
+
+                    // Read before the save: a date moved to the future no longer says the Translation was seen.
+                    $translation->was_public = $wasPublic;
+                    $translation->save();
                 }
 
-                if ($field->isReference()) {
-                    /** @var list<string>|null $targets */
-                    $targets = $values[$handle];
-                    References::replace($entry->id, $field, $contentType->isTranslatable($field) ? $locale : null, $targets ?? []);
-                } else {
-                    $rows[$contentType->isTranslatable($field) ? $locale : '*'][$handle] = $field->write($values[$handle]);
+                $rows = [];
+                foreach ($fields as $handle => $field) {
+                    if (! array_key_exists($handle, $values)) {
+                        continue;
+                    }
+
+                    if (! $field->isReference()) {
+                        $rows[$contentType->isTranslatable($field) ? $locale : '*'][$handle] = $field->write($values[$handle]);
+                    }
+
+                    // A document's Blocks link Media and Entries too: "used by" and deletion read them (#624).
+                    if (isset($links[$handle])) {
+                        References::replaceTargets($entry->id, $handle, $contentType->isTranslatable($field) ? $locale : null, $links[$handle]);
+                    }
                 }
 
-                // A document's Blocks link Media and Entries too: "used by" and deletion read them (#624).
-                if ($field instanceof RichText) {
-                    /** @var array<mixed>|null $document */
-                    $document = $values[$handle];
-                    References::replaceTargets($entry->id, $handle, $contentType->isTranslatable($field) ? $locale : null, $field->targets($document));
+                foreach ($rows as $rowLocale => $row) {
+                    DB::table("kami_type_{$contentType->handle()}")->updateOrInsert(['entry_id' => $entry->id, 'locale' => $rowLocale], $row);
                 }
-            }
 
-            foreach ($rows as $rowLocale => $row) {
-                DB::table("kami_type_{$contentType->handle()}")->updateOrInsert(['entry_id' => $entry->id, 'locale' => $rowLocale], $row);
-            }
+                if ($cleared !== []) {
+                    DB::table("kami_type_{$contentType->handle()}")->where('entry_id', $entry->id)->update($cleared);
+                }
 
-            if ($cleared !== []) {
-                DB::table("kami_type_{$contentType->handle()}")->where('entry_id', $entry->id)->update($cleared);
-            }
+                // A cleared RichText's Blocks link nothing any more (#624).
+                $clearedDocuments = array_keys(array_filter(array_intersect_key($fields, $cleared), fn (Field $field): bool => $field instanceof RichText));
 
-            // A cleared RichText's Blocks link nothing any more (#624).
-            $clearedDocuments = array_keys(array_filter(array_intersect_key($fields, $cleared), fn (Field $field): bool => $field instanceof RichText));
+                foreach ([...$clearedReferences, ...$clearedDocuments] as $handle) {
+                    References::clear($entry->id, $handle);
+                }
 
-            foreach ([...$clearedReferences, ...$clearedDocuments] as $handle) {
-                References::clear($entry->id, $handle);
-            }
+                if ($writesTranslation || $entry->wasChanged('parent_id')) {
+                    // A descendant's Path holds this Entry's slug: it moves with a new Parent, a new slug or a first Translation in the Locale.
+                    $moves = $entry->wasChanged('parent_id') || ($writesTranslation && ($translation->wasRecentlyCreated || $translation->wasChanged('slug')));
+                    $this->reservePaths($contentType, $site, $entry, $locale, $writesTranslation ? $wasPublic : null, $moves);
+                }
 
-            if ($writesTranslation || $entry->wasChanged('parent_id')) {
-                // A descendant's Path holds this Entry's slug: it moves with a new Parent, a new slug or a first Translation in the Locale.
-                $moves = $entry->wasChanged('parent_id') || ($writesTranslation && ($translation->wasRecentlyCreated || $translation->wasChanged('slug')));
-                $this->reservePaths($contentType, $site, $entry, $locale, $writesTranslation ? $wasPublic : null, $moves);
-            }
+                if ($writesTranslation) {
+                    $this->recordVisibility($entry, $translation, $wasPublished, $publishedAt, $actor);
+                }
 
-            if ($writesTranslation) {
-                $this->recordVisibility($entry, $translation, $wasPublished, $publishedAt, $actor);
-            }
-
-            return $entry->id;
-        });
+                return $entry->id;
+            });
+        } catch (QueryException $exception) {
+            References::refuse($exception, [...$links, 'parent' => ['entries' => array_filter([$values['parent'] ?? null], is_string(...)), 'media' => []]], $names);
+        }
 
         $saved = Entry::query()->withUnpublished()->findOrFail($id);
         // After commit, so a listener never sees a write rolled back; a caller's own transaction defers them to its commit (ADR 0029).
@@ -194,7 +208,7 @@ final class SaveEntry
      * Everything before the write: the values normalised, the Translation as it will be, validated whole; Draft rules require nothing.
      *
      * @param  array<string, mixed>  $values
-     * @return array{contentType: ContentType, site: Site, locale: string, values: array<string, mixed>, writesTranslation: bool, translation: Translation, data: array<mixed>, fields: array<string, Field>, cleared: array<string, null>, clearedReferences: list<string>}
+     * @return array{contentType: ContentType, site: Site, locale: string, values: array<string, mixed>, writesTranslation: bool, translation: Translation, data: array<mixed>, fields: array<string, Field>, cleared: array<string, null>, clearedReferences: list<string>, names: array<string, string>}
      *
      * @throws ValidationException
      */
@@ -446,7 +460,7 @@ final class SaveEntry
             $values[$handle] = $kept === [] ? $given : [...$given ?? [], ...array_values(array_diff($kept, $given ?? []))];
         }
 
-        return ['contentType' => $contentType, 'site' => $site, 'locale' => $locale, 'values' => $values, 'writesTranslation' => $writesTranslation, 'translation' => $translation, 'data' => $data, 'fields' => $fields, 'cleared' => $cleared, 'clearedReferences' => $clearedReferences];
+        return ['contentType' => $contentType, 'site' => $site, 'locale' => $locale, 'values' => $values, 'writesTranslation' => $writesTranslation, 'translation' => $translation, 'data' => $data, 'fields' => $fields, 'cleared' => $cleared, 'clearedReferences' => $clearedReferences, 'names' => $names];
     }
 
     /** What visitors may see changed: a publication, a scheduled one too, an unpublication, or a published date moved (ADR 0019, ADR 0022). A Draft save records nothing. */

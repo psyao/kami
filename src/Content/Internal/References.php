@@ -7,8 +7,10 @@ namespace Psyao\Kami\Content\Internal;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Psyao\Kami\Content\Entry;
 use Psyao\Kami\Content\Fields\Field;
 use Psyao\Kami\Content\Fields\Media as MediaField;
@@ -100,6 +102,41 @@ final class References
                 $fail(__('validation.exists'));
             }
         };
+    }
+
+    /**
+     * For a write the database refused: each value linking to an Entry or a Media item deleted since the validation found it gets the validation's error, and any other error goes on.
+     * To call once the write's transaction has rolled back, as PostgreSQL answers nothing before.
+     *
+     * @param  array<string, array{entries: array<string>, media: array<string>}>  $links  By the value's key.
+     * @param  array<string, string>  $names  What the validation calls each value.
+     *
+     * @throws QueryException
+     * @throws ValidationException
+     */
+    public static function refuse(QueryException $exception, array $links, array $names): never
+    {
+        $errors = [];
+
+        foreach ($links as $key => $targets) {
+            if (self::isGone('kami_entries', $targets['entries']) || self::isGone('kami_media', $targets['media'])) {
+                $errors[$key] = __('validation.exists', ['attribute' => $names[$key] ?? $key]);
+            }
+        }
+
+        throw $errors === [] ? $exception : ValidationException::withMessages($errors);
+    }
+
+    /**
+     * Whether a row is missing, as last committed: inside a longer transaction, a plain read on InnoDB would still find it. Counted in PHP, as PostgreSQL locks no aggregate.
+     *
+     * @param  array<string>  $ids
+     */
+    private static function isGone(string $table, array $ids): bool
+    {
+        $found = $ids === [] ? [] : DB::table($table)->whereIn('id', $ids)->sharedLock()->pluck('id')->all();
+
+        return count($found) < count(array_unique($ids));
     }
 
     /**

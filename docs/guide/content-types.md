@@ -991,7 +991,7 @@ $entry = app(SaveEntry::class)->handle(Article::class, [
 - `status` is `draft` (the default) or `published`.
 - `published_at` defaults to now when publishing. A date to come makes the Entry Scheduled: it stays hidden until then, with no task to run.
 
-Invalid values throw Laravel's `ValidationException`; states, validation and slugs are in [Publishing](publishing.md).
+Invalid values throw Laravel's `ValidationException`; states, validation and slugs are in [Publishing](publishing.md). So does a value linking to an Entry or a Media item that someone deletes for good while `SaveEntry` runs: the error is on the Field, or on `parent`, and nothing is saved.
 
 To update an Entry, pass it as the third argument; values left out are kept:
 
