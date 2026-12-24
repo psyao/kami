@@ -221,9 +221,9 @@ MVP features are numbered in the order of the MVP section of `docs/comparatif-cm
 
 **MVP features.** None.
 
-**Also.** `kami:types`: Larastan stubs for Field values, generated from the declarations (ADR 0007), once every Field type exists.
+**Acceptance.** aguet.dev has run the last breaking 0.x in production for 30 days, with no breaking release since; it runs the last 0.x, and psyao.ch's and steve-et-aline.ch's imports pass their acceptance on that release; the public surface snapshot is reviewed; 1.0.0 is tagged, with no release candidate, and `laravel new` installs it (ADR 0035).
 
-**Acceptance.** aguet.dev runs in production on one 0.x release, and psyao.ch's and steve-et-aline.ch's imports pass their acceptance on that release; 30 days pass without a breaking release; the public surface snapshot is reviewed; 1.0.0 is tagged (ADR 0035).
+The 30 days start the day aguet.dev runs the last breaking release in production, not the day that release is tagged; [#797](https://github.com/psyao/kami/issues/797) holds the date. Only a breaking release restarts them: a patch does not, a security fix that tightens a default included (Steve, 2026-12-24, [#791](https://github.com/psyao/kami/issues/791)).
 
 ## Deferred to V1
 
@@ -239,6 +239,8 @@ The MVP features that no reference site needs and that pass the four-condition d
 | 54(p) | Locale URLs by domain or subdomain (prefix stays MVP) | Current Locale resolved in one place; every URL generated through one routing API |
 | 67(p) | Designed default front theme | Provided Blade components accessible (WCAG 2.2 AA) and a minimal accessible starter layout |
 | 82 | Overridable or disableable core Resources | `KamiPlugin` registers its own Resources by class name: V1 can add a configuration key naming others without a break (ADR 0029) |
+
+One thing outside the MVP list also moves to V1: `kami:types`, the Larastan stubs for Field values (ADR 0007), planned in M14 until Steve moved it on 2026-12-24 ([#169](https://github.com/psyao/kami/issues/169)). Adding the command later breaks nothing and 1.0 does not need it, while shipping it would freeze a command name, a file location and type shapes that almost nothing uses yet.
 
 ## Coverage
 
