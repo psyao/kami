@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1](https://github.com/psyao/kami/compare/v0.12.0...v0.12.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* make AVIF on ImageMagick 6, for the originals it keeps whole ([#821](https://github.com/psyao/kami/issues/821)) ([#823](https://github.com/psyao/kami/issues/823)) ([c0b5918](https://github.com/psyao/kami/commit/c0b5918488f17561284283265e04e6cf0b191f36))
+
 ## [0.12.0](https://github.com/psyao/kami/compare/v0.11.2...v0.12.0) (2026-12-24)
 
 
