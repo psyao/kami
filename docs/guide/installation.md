@@ -28,7 +28,7 @@ Then set how it handles two writes at once, on the `sqlite` connection of `confi
 'transaction_mode' => 'IMMEDIATE',
 ```
 
-With Laravel's defaults, one of two editors saving at the same moment can get an error, `database is locked`: SQLite refuses a transaction that reads, then writes after another one did. With `IMMEDIATE`, a transaction takes the write lock as it begins, so the second save waits for the first. `busy_timeout` bounds that wait, in milliseconds; left at `null`, it is 60 seconds, as long as Infomaniak lets a request run. Both apply to every transaction of your application on that connection, so keep slow work, such as a call to another service, out of them. `kami:doctor` warns about a SQLite file without them. MySQL, MariaDB and PostgreSQL need neither.
+With Laravel's defaults, one of two editors saving at the same moment can get an error, `database is locked`: SQLite refuses a transaction that reads, then writes after another one did. With `IMMEDIATE`, a transaction takes the write lock as it begins, so the second save waits for the first. `busy_timeout` bounds that wait, in milliseconds; left at `null`, it is 60 seconds, during which the save holds a PHP process. Both apply to every transaction of your application on that connection, so keep slow work, such as a call to another service, out of them. `kami:doctor` warns about a SQLite file without them. MySQL, MariaDB and PostgreSQL need neither.
 
 ## Creating a site
 
