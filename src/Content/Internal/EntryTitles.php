@@ -13,7 +13,7 @@ use Psyao\Kami\Content\Entry;
 use Psyao\Kami\Sites\Internal\Site;
 
 /**
- * Entries named for a person in a sentence: what a refusal or a warning lists.
+ * Entries named for a person in a sentence: what a refusal or a warning lists, and the locked read that finds them once the database has refused a deletion.
  *
  * @internal
  */

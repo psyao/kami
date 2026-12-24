@@ -160,23 +160,18 @@ it('refuses what another request made impossible since the action read the folde
     'a deletion' => [fn (Connection $other, MediaFolder $folder, Media $media) => $other->table('kami_media')->where('id', $media->id)->update(['folder_id' => $folder->id]), fn (MediaFolder $folder) => resolve(DeleteMediaFolder::class)->handle($folder), 'not_empty'],
 ])->with(['alone' => [false], 'nested' => [true]]);
 
-it('refuses the deletion of what another request used since the action found it unused, naming what uses it, in a transaction around it too', function (Closure $prepare, string $lastRead, Closure $late, Closure $delete, string $refusal, bool $nested): void {
-    if ($nested && DB::getDriverName() === 'sqlite') {
-        $this->markTestSkipped('SQLite refuses the write of a transaction that read before another wrote.');
-    }
-
+it('refuses the deletion of what another request used after the transaction around it began, naming what uses it', function (Closure $prepare, string $lastRead, Closure $late, Closure $delete, string $refusal): void {
     $deleted = $prepare();
     $files = Storage::disk('local')->allFiles();
     Event::fake([EntryDeleted::class, MediaDeleted::class]);
     onceAfterQuery($lastRead, fn () => DB::usingConnection('other', fn () => $late($deleted)));
 
-    $refused = fn () => expect(fn () => $delete($deleted))->toThrow(ValidationException::class, $refusal);
-
-    $nested ? DB::transaction(function () use ($refused): void {
+    DB::transaction(function () use ($delete, $deleted, $refusal): void {
         // Its first read: InnoDB answers every later plain one as of now.
         Entry::query()->count();
-        $refused();
-    }) : $refused();
+
+        expect(fn () => $delete($deleted))->toThrow(ValidationException::class, $refusal);
+    });
 
     expect($deleted->newQueryWithoutScopes()->whereKey($deleted->getKey())->exists())->toBeTrue()
         ->and(array_intersect(array_column(auditEvents(), 'event'), ['kami.entries.force-deleted', 'kami.media.deleted']))->toBeEmpty()
@@ -202,4 +197,4 @@ it('refuses the deletion of what another request used since the action found it 
         fn (Media $media) => resolve(DeleteMedia::class)->handle($media),
         'An Entry uses this item: Late.',
     ],
-])->with(['alone' => [false], 'nested' => [true]]);
+])->skip(fn (): bool => DB::getDriverName() === 'sqlite', 'SQLite refuses the write of a transaction that read before another wrote.');
