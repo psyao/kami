@@ -81,7 +81,8 @@ final class Media extends Model
      *
      * A document or an SVG takes no preset, or `file`, and is served unchanged at `/media/{id}/{v}/{name}.{ext}`. For a raster
      * image, without a preset, the `original` one; without a width, the preset's largest; without a format, the one every browser
-     * reads (JPEG, or PNG for any other original). AVIF and WebP only where this host encodes them, and never for `kami-social`.
+     * reads (JPEG, or PNG for any other original). AVIF and WebP only where this host encodes them, for JPEG originals
+     * alone where it loses their transparency, and never for `kami-social`.
      *
      * @throws InvalidArgumentException For a preset, width or format not declared for this Media item, or not offered on this host;
      *                                  for `file` on a raster image.

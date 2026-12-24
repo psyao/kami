@@ -19,7 +19,7 @@ beforeEach(function (): void {
     config(['kami.page_cache.enabled' => true]);
     Kami::routes();
     // Every format offered, whatever this host encodes: the heaviest page.
-    Cache::put('kami-media:formats:' . PHP_SAPI, ['avif' => 'gd', 'webp' => 'gd']);
+    Cache::put('kami-media:encoders:' . PHP_SAPI, array_fill_keys(['avif', 'webp'], ['driver' => 'gd', 'transparency' => true]));
     (new Dataset)->fillMedia(718);
     // Alt texts of seven random words, which compress less than a gallery's own sentences.
     fake()->seed(730);

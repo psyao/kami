@@ -196,7 +196,7 @@ it('renders a listing\'s covers with no query once the Entries are loaded with t
 
 it('prints the markup it printed before the gallery budget, URLs included', function (string $fixture, array $values, string $preset, string $markup): void {
     // Both formats offered whatever this host encodes.
-    Cache::put('kami-media:formats:' . PHP_SAPI, ['avif' => 'gd', 'webp' => 'gd']);
+    Cache::put('kami-media:encoders:' . PHP_SAPI, array_fill_keys(['avif', 'webp'], ['driver' => 'gd', 'transparency' => true]));
     $media = resolve(SaveMedia::class)->handle(fixture("media/{$fixture}"), $values, locale: 'fr');
     Site::useLocale('en');
 
@@ -216,8 +216,8 @@ it('follows a change of Site URL, preset or format between two images of one req
     $media = photo();
     renderImage($media);
 
-    Cache::memo()->forget('kami-media:formats:' . PHP_SAPI);
-    Cache::memo()->put('kami-media:formats:' . PHP_SAPI, ['webp' => 'gd']);
+    Cache::memo()->forget('kami-media:encoders:' . PHP_SAPI);
+    Cache::memo()->put('kami-media:encoders:' . PHP_SAPI, ['webp' => ['driver' => 'gd', 'transparency' => true]]);
     config(['kami.sites.default.url' => 'https://example.test/', 'kami.media.presets' => [ImagePreset::make('card')->widths([30])]]);
 
     expect(renderImage($media))->toBe('<picture class="kami-image">'

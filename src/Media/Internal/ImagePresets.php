@@ -60,7 +60,7 @@ final class ImagePresets
      */
     public function formats(ImagePreset $preset, Media $media): array
     {
-        return $this->offered($preset, $media, array_keys(resolve(ImageFormats::class)->available()));
+        return $this->offered($preset, $media, array_keys(resolve(ImageFormats::class)->available(transparency: Conversion::fallbackFormat($media) !== 'jpg')));
     }
 
     /**

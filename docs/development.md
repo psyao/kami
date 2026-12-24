@@ -207,7 +207,7 @@ Each milestone adds its subsystem's checks to `run.sh`.
 
 Known gaps with the real host (`docs/velox-retrospective.md` § 5.1):
 
-- ImageMagick is the host's 6.9.11-60, but built on Debian 12 where the host runs Debian 11: its delegates, AVIF and HEIC among them, may differ. AVIF through Imagick stays a manual probe on the host.
+- ImageMagick is the host's 6.9.11-60, but built on Debian 12 where the host runs Debian 11: its delegates, AVIF and HEIC among them, may differ. The smoke checks AVIF on this build, the only job with ImageMagick 6; the host's own stays a manual probe.
 - The database runs next to PHP; the host's is remote, so every query there pays network latency.
 
 ## Releases

@@ -305,7 +305,7 @@ $media->credit;
 
 Any other attribute, such as `class` or `id`, goes on the `<img>`; the `<picture>` carries `kami-image`, and no CSS. What it prints:
 
-- **a `<source>` per format** this host encodes, AVIF then WebP, and the `<img>` in the [fallback format](#formats);
+- **a `<source>` per format** this host offers for that image, AVIF then WebP, and the `<img>` in the [fallback format](#formats);
 - **a `srcset`** of the preset's widths up to the original's, or up to the narrower width its ratio crops a wider original to, never upscaled; when none fits, the smallest alone, at that width;
 - **`width` and `height`** from the preset's ratio, or the image's own proportions, so the page does not shift while it loads;
 - **the alt text** in the current Locale. When it falls back to the default Locale's, the `<img>` carries `lang` with that Locale, so assistive technology reads it in the right language. A decorative image, and one missing its alt text, get `alt=""`: the component never makes one up from the filename. Publishing warns of the images shown without one, `kami:doctor` counts them, and the library's **Alt text missing** filter lists them ([Alt text, caption and credit](#alt-text-caption-and-credit)).
@@ -359,7 +359,9 @@ An SVG or a document has no Conversion: it is [served as its own file](#document
 
 ### Formats
 
-Conversions are offered in AVIF, then WebP, then the fallback format, which every browser reads: JPEG for a JPEG original, PNG for any other. AVIF and WebP are offered only where this host really encodes them. For each, Kami encodes a 1 × 1 image and reads it back, through the `images.default` driver first, then the other one (GD or Imagick), and generates that format with the first driver that passes. The result is cached for a day on the default cache store, apart for the command line and the web, which may load different extensions, and read once per request.
+Conversions are offered in AVIF, then WebP, then the fallback format, which every browser reads: JPEG for a JPEG original, PNG for any other. AVIF and WebP are offered only where this host really encodes them. For each, Kami makes a 1 × 1 image as it makes a Conversion, cropped and stripped of its metadata, and reads it back, through the `images.default` driver first, then the other one (GD or Imagick). It also checks that a transparent picture stays so. It generates that format with the first driver that passes both, else with the first that encodes. The result is cached for a day on the default cache store, apart for the command line and the web, which may load different extensions, and read once per request.
+
+Imagick on ImageMagick 6.9.11, as on Infomaniak's shared hosting, writes every AVIF opaque, a transparent background in black. Where no driver keeps the transparency of a format, Kami offers that format to JPEG originals only: any other original gets the remaining ones, opaque or not, as its transparency is not recorded.
 
 A host where neither driver encodes AVIF or WebP offers the fallback format alone: a URL in either answers 404 and generates nothing, and every image still shows. The fallback format is never tested.
 
@@ -367,7 +369,7 @@ AVIF costs the most to encode. Set `kami.media.avif` to `false` to offer WebP an
 
 When an AVIF or WebP Conversion fails to generate, Kami reports the error, writes nothing, and answers 302 to the fallback-format Conversion at the same width, without the immutable cache: the next request for it tries again. A failure of the fallback format itself answers 500.
 
-`kami:doctor` lists each format with the driver that encodes it on the command line, `not available`, or `off (kami.media.avif)`.
+`kami:doctor` lists each format with the driver that encodes it on the command line, followed by `JPEG originals only` where it loses transparency, `not available`, or `off (kami.media.avif)`.
 
 ### Image Presets
 
@@ -409,7 +411,7 @@ Kami ships four presets, whose handles yours cannot take:
 <!-- kami:example media -->
 ```php
 $media->url('card', 640);   // https://example.com/media/01jd…/3f9a0c1e/card-640.jpg
-$media->url('card', 640, 'avif');   // …/card-640.avif, where this host encodes AVIF
+$media->url('card', 640, 'avif');   // …/card-640.avif, where this host offers AVIF for this original
 $media->url('card');        // the preset's largest width, whatever the original's
 $media->url();              // the original preset
 ```

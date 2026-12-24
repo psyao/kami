@@ -19,6 +19,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Queue\Failed\FailedJobProviderInterface;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\File;
@@ -44,6 +45,7 @@ use Psyao\Kami\Seo\Internal\Sitemap;
 use Psyao\Kami\Support\Internal\Doctor\Doctor;
 use Psyao\Kami\Support\Internal\Doctor\Problem;
 use Psyao\Kami\Support\Internal\Doctor\Severity;
+use Psyao\Kami\Support\Internal\WebEnvironment;
 use Psyao\Kami\Support\SecurityHeaders;
 use Psyao\Kami\Users\HasKamiRoles;
 use Psyao\Kami\Users\KamiUser;
@@ -187,6 +189,18 @@ it('names the driver that encodes a format', function () {
     Artisan::call('kami:doctor');
 
     expect(Artisan::output())->toMatch('/WebP\W+(gd|imagick) *\n/');
+});
+
+it('says that a format losing transparency is offered to JPEG originals only, on the command line and on the web, which is no problem', function () {
+    losingTransparency('webp');
+    // Tested by the snapshot every test starts with.
+    Cache::memo()->flush();
+    WebEnvironment::capture();
+
+    $this->artisan('kami:doctor', ['--strict' => true])->assertSuccessful();
+    Artisan::call('kami:doctor');
+
+    expect(preg_match_all('/WebP\W+(gd|imagick), JPEG originals only: it loses transparency/', Artisan::output()))->toBe(2);
 });
 
 it('finds no problem in a sound environment, without a terminal', function () {

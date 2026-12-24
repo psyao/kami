@@ -62,7 +62,7 @@ final class DoctorCommand extends Command
     private function printFormats(ImageFormats $formats): void
     {
         // The command line may load other extensions than the web: tested afresh, never read from the web's cache.
-        $tested = $formats->probe();
+        $tested = $formats->describe($formats->probe());
         $this->components->twoColumnDetail('<options=bold>Image formats</>', 'on the command line');
 
         $this->printFormatDrivers($tested);
@@ -70,7 +70,7 @@ final class DoctorCommand extends Command
         $this->newLine();
     }
 
-    /** @param array<string> $tested The driver per format. */
+    /** @param array<string> $tested What `ImageFormats::describe()` says per format. */
     private function printFormatDrivers(array $tested): void
     {
         foreach (ImageFormats::FORMATS as $format => $name) {

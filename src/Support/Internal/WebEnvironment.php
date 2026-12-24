@@ -30,7 +30,7 @@ final class WebEnvironment
             'max_execution_time' => (int) ini_get('max_execution_time'),
             'disable_functions' => array_values(array_filter(array_map(trim(...), explode(',', (string) ini_get('disable_functions'))))),
             'extensions' => array_map(strtolower(...), get_loaded_extensions()),
-            'image_formats' => resolve(ImageFormats::class)->available(),
+            'image_formats' => resolve(ImageFormats::class)->describe(),
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
 
         if (@file_get_contents($path = self::path()) === $snapshot) {
