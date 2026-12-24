@@ -136,7 +136,7 @@ git archive HEAD | tar -t
 
 ## Migrations
 
-From 0.9.0, the first release a site runs in production on, Kami's `database/migrations` are append-only ([ADR 0035](adr/0035-package-migrations-append-only-squashed-only-in-a-major.md)): a schema change is a new migration, never an edit to a shipped one. `database/migrations.sha256` lists each migration with its SHA-256, and `tests/Kami/MigrationsTest.php` fails when a listed file changes or disappears, or when a migration is missing from the list. A new migration appends its line:
+From 0.9.0, the first release a site runs in production on, Kami's `database/migrations` are append-only ([ADR 0035](adr/0035-package-migrations-append-only-squashed-only-in-a-major.md)): a schema change is a new migration, never an edit to a shipped one, but for the ADR's one exception, a removed or deprecated API, whose proof goes in the pull request. `database/migrations.sha256` lists each migration with its SHA-256, and `tests/Kami/MigrationsTest.php` fails when a listed file changes or disappears, or when a migration is missing from the list. A new migration appends its line:
 
 ```bash
 shasum -a 256 database/migrations/<file>.php >> database/migrations.sha256

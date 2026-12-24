@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::table('kami_paths', function (Blueprint $table): void {
             $table->string('target', 2048)->nullable();
-            $table->nullableTimestamps();
+            $table->timestamps();
         });
     }
 
