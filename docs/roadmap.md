@@ -221,7 +221,7 @@ MVP features are numbered in the order of the MVP section of `docs/comparatif-cm
 
 **MVP features.** None.
 
-**Acceptance.** aguet.dev has run the last breaking 0.x in production for 30 days, with no breaking release since; it runs the last 0.x, and psyao.ch's and steve-et-aline.ch's imports pass their acceptance on that release; the public surface snapshot is reviewed; 1.0.0 is tagged, with no release candidate, and `laravel new` installs it (ADR 0035).
+**Acceptance.** aguet.dev has run the last breaking 0.x in production for 30 days, with no breaking release since; it runs the last 0.x, and psyao.ch's and steve-et-aline.ch's imports pass their acceptance on that release; the public surface snapshot is reviewed; 1.0.0 is tagged, with no release candidate, and `laravel new` installs it.
 
 The 30 days start the day aguet.dev runs the last breaking release in production, not the day that release is tagged; [#797](https://github.com/psyao/kami/issues/797) holds the date. Only a breaking release restarts them: a patch does not, a security fix that tightens a default included (Steve, 2026-12-24, [#791](https://github.com/psyao/kami/issues/791)).
 

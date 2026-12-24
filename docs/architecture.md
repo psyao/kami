@@ -78,7 +78,7 @@ Anti-goals: WordPress-style plugin hell, a mid-life licence change, endless conf
 | Images as rich-text nodes, unknown Blocks dropped | Images are Blocks, unknown Blocks kept | No JS build for the editor; no silent loss (ADR 0016) |
 | CSP as a documented recipe | Headers owned by Kami | Only the code that renders the HTML can write a strict policy (ADR 0018) |
 | Dynamic `/robots.txt` | Static file managed by `kami:install` | Infomaniak answers a missing file itself (ADR 0027) |
-| Migrations squashed three times in 0.x | Append-only from 0.9.0, the first production install | Three production sites on 0.x (ADR 0035) |
+| Migrations squashed three times in 0.x | Append-only from 0.9.0, the first production install | A production site on 0.x, which each squash would break (ADR 0035) |
 | Tree plugin for hierarchy | Filament's native `reorderable()` | Stability over editing comfort (ADR 0023) |
 
 ## Shape of the system
