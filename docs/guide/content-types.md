@@ -991,7 +991,7 @@ $entry = app(SaveEntry::class)->handle(Article::class, [
 - `status` is `draft` (the default) or `published`.
 - `published_at` defaults to now when publishing. A date to come makes the Entry Scheduled: it stays hidden until then, with no task to run.
 
-Invalid values throw Laravel's `ValidationException`; states, validation and slugs are in [Publishing](publishing.md). So does a value linking to an Entry or a Media item that someone deletes for good while `SaveEntry` runs: the error is on the Field, or on `parent`, and nothing is saved.
+Invalid values throw Laravel's `ValidationException`; states, validation and slugs are in [Publishing](publishing.md). A link to an Entry or a Media item that someone deletes for good while `SaveEntry` runs is an invalid value too: the error is on the Field, or on `parent`, and nothing is saved.
 
 To update an Entry, pass it as the third argument; values left out are kept:
 
@@ -1070,7 +1070,7 @@ app(DeleteEntry::class)->handle($trashed, replacement: $home, actor: $request->u
 
 A Redirect sends visitors to the replacement's current URL in the same Locale, read at each request, so it follows a later change of slug. Where the replacement is not visible, a Draft or a Locale it has no Translation in, the former address answers 404 until it is, so a Draft's address never leaks. Deleting the replacement in turn rewrites those Redirects the same way. A new Entry may take an address left as a Redirect or a 410.
 
-`DeleteEntry` refuses, with a `ValidationException` on `entry`, a Parent that still has children, the first ten named: delete them first. A child saved just before its Parent goes, once `DeleteEntry` has found none, has the deletion refused in the same way. So has a Menu item or an address added to the Entry while `DeleteEntry` runs, with another message: nothing is deleted, and calling it again deletes the Entry with them. A replacement deleted for good since you read it is refused on `replacement`. An Entry outside the Trash is an `InvalidArgumentException`. Nothing is kept to undo it.
+`DeleteEntry` refuses, with a `ValidationException` on `entry`, a Parent that still has children, the first ten named: delete them first. A child saved just before its Parent goes, once `DeleteEntry` has found none, has the deletion refused in the same way. So has a Menu item or an address added to the Entry while `DeleteEntry` runs, with another message: nothing is deleted, and calling it again deletes the Entry. A replacement deleted for good since you read it is refused on `replacement`. An Entry outside the Trash is an `InvalidArgumentException`. Nothing is kept to undo it.
 
 In the admin, **Delete for good** on a row in the Trash takes the type's `force-delete` Permission and asks for a replacement among the type's Entries outside the Trash, or none for a 410.
 

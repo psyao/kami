@@ -10,7 +10,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Psyao\Kami\Content\Actions\DeleteEntry;
 use Psyao\Kami\Content\Actions\SaveEntry;
@@ -29,6 +28,8 @@ use Psyao\Kami\Media\Events\MediaDeleted;
 use Psyao\Kami\Media\Internal\MoveMedia;
 use Psyao\Kami\Media\Media;
 use Psyao\Kami\Media\MediaFolder;
+use Psyao\Kami\Menus\Actions\SaveMenuItem;
+use Psyao\Kami\Menus\Events\MenuItemDeleted;
 use Psyao\Kami\Menus\MenuItem;
 use Psyao\Kami\Routing\Internal\Path;
 use Workbench\App\Content\Article;
@@ -83,9 +84,11 @@ function anotherCanWrite(Media $media): bool
     return true;
 }
 
+/** In the Trash, with an address and a Menu item. */
 function trashedPage(): Entry
 {
-    $page = resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Gone']);
+    $page = resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Gone', 'status' => 'published']);
+    resolve(SaveMenuItem::class)->handle('primary', ['entry' => $page->id]);
     resolve(TrashEntry::class)->handle($page);
 
     return $page;
@@ -176,21 +179,37 @@ it('refuses what another request made impossible since the action read the folde
     'a deletion' => [fn (Connection $other, MediaFolder $folder, Media $media) => $other->table('kami_media')->where('id', $media->id)->update(['folder_id' => $folder->id]), fn (MediaFolder $folder) => resolve(DeleteMediaFolder::class)->handle($folder), 'not_empty'],
 ])->with(['alone' => [false], 'nested' => [true]]);
 
-it('refuses a deletion another request made impossible after the transaction around it began', function (Closure $prepare, string $lastRead, Closure $late, Closure $delete, string $refusal): void {
+it('refuses a deletion another request made impossible since the action read, leaving everything as it was, in a transaction around it too', function (Closure $prepare, string $lastRead, Closure $late, Closure $delete, string $refusal, bool $nested): void {
+    if ($nested && DB::getDriverName() === 'sqlite') {
+        $this->markTestSkipped('SQLite refuses the write of a transaction that read before another wrote.');
+    }
+
     $deleted = $prepare();
     $files = Storage::disk('local')->allFiles();
-    Event::fake([EntryDeleted::class, MediaDeleted::class]);
-    onceAfterQuery($lastRead, fn () => DB::usingConnection('other', fn () => $late($deleted)));
+    $stored = fn (): array => [Path::query()->orderBy('id')->get(['path', 'status', 'entry_id'])->toArray(), MenuItem::query()->orderBy('id')->pluck('entry_id')->all(), auditEvents()];
+    $before = [];
+    Event::fake([EntryDeleted::class, MediaDeleted::class, MenuItemDeleted::class]);
 
-    DB::transaction(function () use ($delete, $deleted, $refusal): void {
-        // Its first read: InnoDB answers every later plain one as of now.
-        Entry::query()->count();
+    $refused = function () use ($deleted, $lastRead, $late, $delete, $refusal, $stored, &$before): void {
+        onceAfterQuery($lastRead, function () use ($deleted, $late, $stored, &$before): void {
+            $before = DB::usingConnection('other', function () use ($deleted, $late, $stored): array {
+                $late($deleted);
+
+                return $stored();
+            });
+        });
 
         expect(fn () => $delete($deleted))->toThrow(ValidationException::class, $refusal);
-    });
+    };
+
+    $nested ? DB::transaction(function () use ($refused): void {
+        // Its first read: InnoDB answers every later plain one as of now.
+        Entry::query()->count();
+        $refused();
+    }) : $refused();
 
     expect($deleted->newQueryWithoutScopes()->whereKey($deleted->getKey())->exists())->toBeTrue()
-        ->and(array_intersect(array_column(auditEvents(), 'event'), ['kami.entries.force-deleted', 'kami.media.deleted']))->toBeEmpty()
+        ->and($stored())->toBe($before)
         ->and(Storage::disk('local')->allFiles())->toBe($files);
     Event::assertNothingDispatched();
 })->with([
@@ -204,15 +223,23 @@ it('refuses a deletion another request made impossible after the transaction aro
     'an Entry given a Menu item' => [
         trashedPage(...),
         '/^select .* from .kami_menu_items. where .entry_id/',
-        fn (Entry $entry) => MenuItem::query()->forceCreate(['site' => 'default', 'menu' => 'primary', 'position' => 1, 'entry_id' => $entry->id]),
+        fn (Entry $entry) => MenuItem::query()->forceCreate(['site' => 'default', 'menu' => 'primary', 'position' => 2, 'entry_id' => $entry->id]),
         fn (Entry $entry) => resolve(DeleteEntry::class)->handle($entry),
         'A Menu item or an address was just added to this Entry.',
     ],
     'an Entry given an address' => [
-        trashedPage(...),
+        function (): Entry {
+            match (DB::getDriverName()) {
+                'sqlite' => test()->markTestSkipped('SQLite keeps another request from writing once the deletion has.'),
+                // At their default level, the lock on the addresses just turned keeps another request from adding one.
+                'mysql', 'mariadb' => DB::statement('set session transaction isolation level read committed'),
+                default => null,
+            };
+
+            return trashedPage();
+        },
         '/^update .kami_paths/',
-        // On this connection: InnoDB keeps any other out of the rows the action has just written.
-        fn (Entry $entry) => $entry->getConnection()->table('kami_paths')->insert(['id' => (string) Str::ulid(), 'site' => 'default', 'locale' => 'en', 'path' => 'late', 'status' => 200, 'entry_id' => $entry->id]),
+        fn (Entry $entry) => Path::query()->forceCreate(['site' => 'default', 'locale' => 'en', 'path' => 'late', 'status' => 200, 'entry_id' => $entry->id]),
         fn (Entry $entry) => resolve(DeleteEntry::class)->handle($entry),
         'A Menu item or an address was just added to this Entry.',
     ],
@@ -237,7 +264,15 @@ it('refuses a deletion another request made impossible after the transaction aro
         fn (Media $media) => resolve(DeleteMedia::class)->handle($media),
         'An Entry uses this item: Late.',
     ],
-])->skip(fn (): bool => DB::getDriverName() === 'sqlite', 'SQLite refuses the write of a transaction that read before another wrote.');
+])->with(['alone' => [false], 'nested' => [true]]);
+
+it('names a child saved once the deletion has begun, on a MariaDB that locks no row changed since the transaction first read', function (): void {
+    DB::statement('set session innodb_snapshot_isolation = on');
+    $parent = trashedPage();
+    onceAfterQuery('/^select .id., .parent_id., .position. from .kami_menu_items./', fn () => DB::usingConnection('other', fn () => resolve(SaveEntry::class)->handle(Page::class, ['title' => 'Late'])->forceFill(['parent_id' => $parent->id])->save()));
+
+    expect(fn () => resolve(DeleteEntry::class)->handle($parent))->toThrow(ValidationException::class, 'Delete its children first: Late.');
+})->skip(fn (): bool => DB::getDriverName() !== 'mariadb', 'The default since MariaDB 11.6, which no other engine has.');
 
 it('refuses a save whose link another request deleted for good since the action found it, in a transaction around it too', function (Closure $target, string $lastRead, string $type, Closure $values, array $errors, bool $nested): void {
     if ($nested && DB::getDriverName() === 'sqlite') {
