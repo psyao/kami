@@ -78,12 +78,14 @@ it('prints the median server time of a cached and an uncached page, and keeps it
 });
 
 it('records no Cached median for a page the page cache does not serve, and says why', function () {
+    config(['kami.page_cache.enabled' => true]);
     serving(array_fill(0, 10, 60.0), array_fill(0, 10, 150.0), hits: 0);
 
     // One write can carry several lines, which the command's output expectations would each claim.
     expect(Artisan::call('kami:bench'))->toBe(0)
         ->and(Artisan::output())->toMatch('/Cached\W+not served from the page cache/')
         ->toContain('a route of the site', 'Kami::withoutPageCache()', 'Authorization header', 'global middleware')
+        ->not->toContain('kami.page_cache.enabled')
         ->toMatch('/Uncached\W+150\.0 ms/')
         ->not->toContain('60.0 ms', '30 ms budget');
 
@@ -94,6 +96,26 @@ it('records no Cached median for a page the page cache does not serve, and says 
     expect(Artisan::output())->toMatch('/Cached\W+not served from the page cache/')
         ->toMatch('/Uncached\W+150\.0 ms/')
         ->not->toContain('60.0 ms');
+});
+
+it('names the setting instead of the page when the page cache is off', function () {
+    config(['kami.page_cache.enabled' => false]);
+    serving(array_fill(0, 10, 60.0), array_fill(0, 10, 150.0), hits: 0);
+
+    expect(Artisan::call('kami:bench'))->toBe(0)
+        ->and(Artisan::output())
+        ->toContain("The page cache is off in this application's configuration: kami.page_cache.enabled is false, as it is by default when APP_DEBUG is on.")
+        ->not->toContain('Check that the page');
+});
+
+it('keeps a Cached median the page cache served, though the setting read here is off', function () {
+    config(['kami.page_cache.enabled' => false]);
+    serving(array_fill(0, 10, 8.0), array_fill(0, 10, 150.0));
+
+    $this->artisan('kami:bench')
+        ->expectsOutputToContain('8.0 ms')
+        ->doesntExpectOutputToContain('kami.page_cache.enabled')
+        ->assertSuccessful();
 });
 
 it('records no Cached median when one response of the cached run is not the page cache\'s', function () {
