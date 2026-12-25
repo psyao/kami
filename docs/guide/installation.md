@@ -56,19 +56,19 @@ Accept Laravel Boost when the installer offers it: the starter kit's `boost.json
 
 ### When Composer refuses openspout
 
-Since 23 December 2026, `composer update`, `composer require` and any new install may stop on the security advisory `PKSA-fzw3-cjhk-3239`: `openspout/openspout`, which Filament 5 requires, has no fixed version Filament accepts yet ([#747](https://github.com/psyao/kami/issues/747)). An existing `composer.lock` still installs, so a deploy is not affected.
+On 23 December 2026, Composer began to refuse every version of `openspout/openspout` that Filament 5 accepts, because of the security advisory `PKSA-fzw3-cjhk-3239`: a crafted ODS or XLSX file exhausts the memory of the PHP process that opens it. openspout 4.33.1 fixes it and Filament accepts it, so a new install needs nothing.
 
-The advisory is about reading: a crafted ODS or XLSX file exhausts the memory of the PHP process that opens it. Kami opens none, and Filament uses openspout only to write its exports. When your own code and your other packages open none with openspout either, ignore this one advisory in the site's `composer.json`, with Composer 2.10 or later:
-
-```bash
-composer config --json --merge policy.advisories.ignore-id '{"PKSA-fzw3-cjhk-3239": "No spreadsheet is read here: psyao/kami#747"}'
-```
-
-`composer audit` keeps listing it, as ignored, and every other advisory still blocks. When a newer Composer wrote the lock file, Composer 2.10 on the host may warn on `composer install` that it is not up to date with `composer.json`: the versions installed are still the lock's. A site that opens spreadsheets from people it does not trust stops doing so before it ignores this. The starter kit carries the line: remove it if your site reads such files. Remove it too once Filament accepts a fixed version, which `UPGRADING.md` will say:
+A site may still ignore the advisory in its `composer.json`, where the starter kit may have put it. Remove the ignore if there is one, then update openspout, which `composer update psyao/kami` alone leaves as it is:
 
 ```bash
 composer config --unset policy.advisories.ignore-id.PKSA-fzw3-cjhk-3239
 ```
+
+```bash
+composer update openspout/openspout
+```
+
+`composer audit` then no longer names openspout. Deploy the new `composer.lock` as usual.
 
 ### The first User
 

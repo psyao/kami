@@ -13,7 +13,7 @@ Kami added to a Laravel application that already does other things. Kami takes n
 composer require psyao/kami
 ```
 
-If Composer refuses `openspout/openspout`, see [When Composer refuses openspout](installation.md#when-composer-refuses-openspout).
+If `composer audit` names `openspout/openspout`, or your `composer.json` ignores its advisory, see [When Composer refuses openspout](installation.md#when-composer-refuses-openspout).
 
 ## Add Kami to your panel
 
