@@ -19,11 +19,20 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
 
 ## Unreleased
 
+## 0.12.2
+
 1. **Two saves of one User's Roles at once.** The second could fail with an error 500, or leave the User the Roles of both saves. Now it waits, and the last one decides. When another request has just deleted the User, `AssignRoles` throws Laravel's `ModelNotFoundException`. It threw a database error, or, when it only took some Roles away, returned and recorded a Role revoked from a User who was gone. With an empty list, it does nothing. If a User seems to hold more Roles than they were given, save them again from the Users screen; a site has nothing else to do.
 2. **A scheduled command's output file is closed once the command has run.** A Tick left it open until its process ended. A scheduled `queue:work` that writes to a file (`sendOutputTo()`, `appendOutputTo()`) no longer adds to it the jobs that later tasks run in the same Tick. A site has nothing to do.
 3. **The admin's searches read `%`, `_` and `\` as typed.** In the title of an Entry, the pickers, the global search and the Audit log's User filter, `%` and `_` matched anything, so a search for `_` found everything; `\` found nothing on MySQL, MariaDB and PostgreSQL. A site has nothing to do.
 4. **Your tests can keep off your site's files.** A site's tests replace its real `public/robots.txt`, sitemap and `storage/framework/kami/`. The guide now shows a `tests/TestCase.php` that gives them a `storage/` and a `public/` of their own ([Testing your site](docs/guide/existing-application.md#keep-your-tests-off-your-sites-files)). Kami itself has not changed.
 5. **A Scheduled publication is announced once.** `EntryPublished` with `scheduled: true` could be missed, for an Entry trashed just after its moment, before `kami:announce-publications` ran, then restored. It could also come twice: for a Translation visible before, scheduled again and saved just after its new moment, or when a save and the command ran at once. A listener that sends a newsletter sent none, or two. What is left to announce is now a column of `kami_translations`, `announces_at`, which a migration adds and fills from what your site still has to announce. A site has nothing to do but deploy as usual. An Entry that already missed its announcement, and is still in the Trash, stays without one when restored: unpublish it, then publish it again, to dispatch `EntryPublished`.
+
+   Going back to 0.12.1 needs no rollback, but 0.12.1 does not keep this column up to date. Once on 0.12.2 again, your site could announce a publication twice, at a former date, or not at all. Only a site that comes back in this way has something to do: in that deploy, after `kami:install` and before `php artisan up`, run this once. A publication whose moment comes during that deploy is not announced.
+
+   ```bash
+   php artisan tinker --execute='DB::table("kami_translations")->update(["announces_at" => null]); DB::table("kami_translations")->where("status", "published")->where("published_at", ">", now())->update(["announces_at" => DB::raw("published_at")]);'
+   ```
+
 6. **The sitemap's `lastmod` follows every save.** A save that changed only a Field could leave the date of an earlier one. A site has nothing to do: each URL takes its right date from the next save of its Translation.
 
 ## 0.12.1
