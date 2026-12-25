@@ -29,6 +29,7 @@ use Psyao\Kami\Content\Entry;
  * @property string|null $meta_description
  * @property bool $noindex
  * @property bool $was_public
+ * @property CarbonImmutable|null $announces_at The moment of a Scheduled Translation that nothing has announced yet; null once announced.
  * @property Carbon|null $updated_at
  * @property-read Entry $entry
  */
@@ -70,6 +71,6 @@ final class Translation extends Model
 
     protected function casts(): array
     {
-        return ['published_at' => 'immutable_datetime', 'noindex' => 'boolean', 'was_public' => 'boolean'];
+        return ['published_at' => 'immutable_datetime', 'noindex' => 'boolean', 'was_public' => 'boolean', 'announces_at' => 'immutable_datetime'];
     }
 }

@@ -133,6 +133,7 @@ it('lets a restore announce a Translation whose moment the command passed while 
     $visible = scheduledArticle('Déjà visible', '2026-11-10 09:05:00');
     $draft = scheduledArticle('Brouillon', '2026-11-10 09:30:00');
     resolve(SaveEntry::class)->handle(Article::class, ['status' => 'draft'], $draft);
+    announce($this, '2026-11-10 09:06:00');
     $this->travelTo('2026-11-10 09:10:00');
     $entries = [$passed, $uncovered, $upcoming, $visible, $draft];
     foreach ($entries as $entry) {
@@ -169,6 +170,38 @@ it('announces a Translation trashed, restored and trashed again around its momen
     resolve(RestoreEntry::class)->handle($entry);
 
     expect($seen->getArrayCopy())->toBe([]);
+});
+
+it('lets a restore announce a Translation trashed after its moment, before the next run, once', function () {
+    announce($this, '2026-11-10 09:30:00');
+    $entry = scheduledArticle('Corbeille trop tôt', '2026-11-10 09:30:20');
+    $this->travelTo('2026-11-10 09:30:40');
+    resolve(TrashEntry::class)->handle($entry);
+    announce($this, '2026-11-10 09:31:00');
+    $seen = new ArrayObject;
+    Event::listen(EntryPublished::class, fn (EntryPublished $event) => $seen->append($event->scheduled));
+
+    $this->travelTo('2026-11-10 09:45:00');
+    resolve(RestoreEntry::class)->handle($entry);
+
+    expect($seen->getArrayCopy())->toBe([true])
+        ->and(announce($this, '2026-11-10 09:46:00'))->toBe([]);
+});
+
+it('announces once a Translation visible before, scheduled again and saved after its new moment', function () {
+    $this->travelTo('2026-11-10 09:10:00');
+    $entry = scheduledArticle('De retour', '2026-11-10 09:05:00');
+    resolve(SaveEntry::class)->handle(Article::class, ['published_at' => '2026-11-10 09:30:20'], $entry);
+    announce($this, '2026-11-10 09:30:00');
+    $seen = new ArrayObject;
+    Event::listen(EntryPublished::class, fn (EntryPublished $event) => $seen->append($event->scheduled));
+
+    $this->travelTo('2026-11-10 09:30:40');
+    resolve(SaveEntry::class)->handle(Article::class, ['summary' => 'Une coquille corrigée.'], $entry);
+    resolve(SaveEntry::class)->handle(Article::class, ['summary' => 'Une autre.'], $entry);
+
+    expect($seen->getArrayCopy())->toBe([true])
+        ->and(announce($this, '2026-11-10 09:31:00'))->toBe([]);
 });
 
 it('leaves a restore before the command\'s first run unannounced, as a save', function () {
@@ -219,7 +252,7 @@ it('leaves its window to the next run when a read fails', function (int $failing
         ->and(announce($this, '2026-11-10 09:06:00'))->toBe(['fr:Rattrapée']);
 })->with(['the Translations' => 1, 'their Entries' => 2]);
 
-it('marks the sitemap stale once something was announced, writing no row and keeping the Content version', function () {
+it('marks the sitemap stale once something was announced, recording no task run and keeping the Content version', function () {
     $this->travelTo('2026-11-10 09:00:00');
     scheduledArticle('Première', '2026-11-10 09:30:00');
     scheduledArticle('Seconde', '2026-11-10 10:30:00');

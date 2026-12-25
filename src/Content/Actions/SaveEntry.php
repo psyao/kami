@@ -84,9 +84,7 @@ final class SaveEntry
 
         $wasPublished = $translation->status === Translation::PUBLISHED;
         $wasVisible = Visibility::isVisible($translation);
-        // Its moment came since `kami:announce-publications` last ran, which skips it once this save moves `updated_at` past `published_at`.
-        $awaitsAnnouncement = $wasVisible && $translation->updated_at < $translation->published_at
-            && $translation->published_at->getTimestamp() > (AnnouncePublicationsCommand::announcedUntil() ?? PHP_INT_MAX);
+        $announces = false;
         $wasPublic = $translation->wasPublic();
         $publishedAt = $translation->published_at;
 
@@ -106,7 +104,7 @@ final class SaveEntry
         }
 
         try {
-            $written = DB::transaction(function () use ($contentType, $site, $locale, $values, $entry, $actor, $writesTranslation, $translation, $data, $fields, $cleared, $clearedReferences, $links, $wasPublished, $wasPublic, $publishedAt): Entry {
+            $written = DB::transaction(function () use ($contentType, $site, $locale, $values, $entry, $actor, $writesTranslation, $translation, $data, $fields, $cleared, $clearedReferences, $links, $wasPublished, $wasPublic, $publishedAt, &$announces): Entry {
                 $created = ! $entry instanceof Entry;
                 // On a copy, so a refusal leaves the caller's Entry as it was: saved again, it would hide the move from `isDirty()`.
                 $entry = $entry instanceof Entry ? clone $entry : (new Entry)->forceFill(['site' => $site->handle, 'type' => $contentType->handle(), 'created_by' => $actor?->getAuthIdentifier()]);
@@ -141,6 +139,13 @@ final class SaveEntry
 
                     // Read before the save: a date moved to the future no longer says the Translation was seen.
                     $translation->was_public = $wasPublic;
+                    // Read before the claim: a moment that comes between the two is claimed here, or left to the command.
+                    $announcesAt = $translation->status === Translation::PUBLISHED && $translation->published_at?->isFuture() === true ? $translation->published_at : null;
+                    // Its moment came and nothing announced it yet: this save does, unless another request has just claimed it. Before the command's first run, nothing does.
+                    $announces = $translation->announces_at !== null && AnnouncePublicationsCommand::announcedUntil() !== null && AnnouncePublicationsCommand::claim($translation);
+                    $translation->announces_at = $announcesAt;
+                    // By a save changing a Field only too: the sitemap's `lastmod`.
+                    $translation->updated_at = $translation->freshTimestamp();
                     $translation->save();
                 }
 
@@ -201,10 +206,11 @@ final class SaveEntry
         // After commit, so a listener never sees a write rolled back; a caller's own transaction defers them to its commit (ADR 0029).
         event(new EntrySaved($saved, $locale, ! $entry instanceof Entry, $actor));
 
-        if (! $wasVisible && Visibility::isVisible($translation)) {
-            event(new EntryPublished($saved, $locale, false, $actor));
-        } elseif ($awaitsAnnouncement && Visibility::isVisible($translation)) {
+        if ($announces && Visibility::isVisible($translation)) {
             event(new EntryPublished($saved, $locale, true, $actor));
+        } elseif (! $wasVisible && $translation->announces_at === null && Visibility::isVisible($translation)) {
+            // Saved as Scheduled, its moment may have come since: `kami:announce-publications` announces it.
+            event(new EntryPublished($saved, $locale, false, $actor));
         } elseif ($wasPublished && ($data['status'] ?? null) === Translation::DRAFT) {
             event(new EntryUnpublished($saved, $locale, $actor));
         }
