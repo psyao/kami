@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.2](https://github.com/psyao/kami/compare/v0.12.1...v0.12.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* announce a Scheduled publication once, whoever comes first ([#526](https://github.com/psyao/kami/issues/526), [#527](https://github.com/psyao/kami/issues/527)) ([#827](https://github.com/psyao/kami/issues/827)) ([20e6bca](https://github.com/psyao/kami/commit/20e6bca49079d12dc9c96bb4bcee7629c64d34d4))
+* two saves of Roles at once, a Tick's output files, searches read as typed, tests off a site's files ([#380](https://github.com/psyao/kami/issues/380), [#528](https://github.com/psyao/kami/issues/528), [#529](https://github.com/psyao/kami/issues/529), [#468](https://github.com/psyao/kami/issues/468)) ([#825](https://github.com/psyao/kami/issues/825)) ([be8457e](https://github.com/psyao/kami/commit/be8457e36767a8edfb2299dcff7ac3873cd1724b))
+
 ## [0.12.1](https://github.com/psyao/kami/compare/v0.12.0...v0.12.1) (2026-12-24)
 
 
