@@ -1142,6 +1142,49 @@ On a [hierarchical type](#hierarchical-types) with URLs, they skip an Entry unde
 
 SQLite, MySQL and MariaDB mostly read all the type's Entries through its index, then sort them; PostgreSQL walks the date's index. An Archive costs the same. On an Apple M2, the 10 latest of 500 Entries took 2 ms on SQLite and about 10 ms on MySQL and MariaDB; of 29,000, 60 ms and 0.4 s. PostgreSQL took 4 ms for 29,000, but 0.4 s for 500 older than 29,000 Entries of another type. Shared hosting and a server behave the same, a shared host more slowly; the [page cache](page-cache.md) answers the visits that follow.
 
+### Filtering by date and type
+
+A query sorted with `newestFirst()` can be filtered by publication date: it joins the Translations, whose `kami_translations.published_at` holds that date in the Locale read.
+
+<!-- kami:example -->
+```php
+use App\Content\Article;
+use Carbon\CarbonImmutable;
+use Psyao\Kami\Content\Entry;
+
+$limit = CarbonImmutable::parse('2026-01-01', 'Europe/Zurich')->utc();
+
+Entry::query()->ofType(Article::class)->newestFirst()
+    ->where('kami_translations.published_at', '<', $limit)
+    ->get(); // the Articles published before 2026, Swiss time
+```
+
+`ofType()` takes one type. To list several together, name their [handles](#handle) in `kami_entries.type`:
+
+<!-- kami:example -->
+```php
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Psyao\Kami\Content\Entry;
+
+$limit = CarbonImmutable::parse('2026-01-01', 'Europe/Zurich')->utc();
+
+Entry::query()->whereIn('kami_entries.type', ['article', 'note'])->newestFirst()
+    ->where(fn (Builder $query) => $query
+        ->where('kami_entries.type', 'note')
+        ->orWhere('kami_translations.published_at', '>=', $limit))
+    ->cursorPaginate(10); // every Note, and the Articles published since
+```
+
+- Convert the limit to UTC, as the dates are stored: a date in another time zone is compared by its clock time, so without `->utc()` the limits above come an hour late, with no error. Give a date object, not a string, which SQLite compares as text.
+- Name both columns in full. Without `newestFirst()`, the query has no `kami_translations.published_at` and fails; so does a bare `published_at` there, except on SQLite, which takes the name for a string and finds everything or nothing.
+- Keep an `or` inside a `where(fn ($query) => …)` group. Outside one, Drafts and Scheduled Entries stay hidden, but Entries of other types come in, and `cursorPaginate()` can show the same Entries page after page, never reaching the last one.
+- List the types you want. Two `ofType()` find nothing, and a `!=` alone lets in every other type, Terms and Global Sets included.
+- The date is the one of the Locale read: call `inLocale()` before `newestFirst()`. An untranslatable type has one date for every Locale.
+- With `withUnpublished()`, a Scheduled Entry is filtered on its date to come, and a Draft with no date matches no date filter.
+
+For the 10 latest of 29,000 Entries, a date filter added nothing to the time of the sort alone on SQLite, MySQL and MariaDB, and PostgreSQL stayed under 20 ms. For a period keeping 1 % of them, MySQL and MariaDB used the date's index: about 10 ms. Shared hosting and a server behave the same.
+
 ### Finding an Entry by its slug
 
 `whereSlug()` matches the slug in the Locale read, as an address is matched: whatever the case, accents told apart. A Draft or an unknown slug finds nothing:
