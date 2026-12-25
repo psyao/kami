@@ -19,6 +19,8 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
 
 ## Unreleased
 
+1. **Two saves of one User's Roles at once.** The second could fail with an error 500, or leave the User the Roles of both saves. Now it waits, and the last one decides. When another request has just deleted the User, `AssignRoles` throws Laravel's `ModelNotFoundException`. It threw a database error, or, when it only took some Roles away, returned and recorded a Role revoked from a User who was gone. With an empty list, it does nothing. If a User seems to hold more Roles than they were given, save them again from the Users screen; a site has nothing else to do.
+
 ## 0.12.1
 
 1. **AVIF works on ImageMagick 6.** Since 0.11.0, no AVIF of an opaque picture, once cropped, could be made there, Infomaniak's shared hosting included: each view was redirected to the JPEG or PNG and logged an error, `Undefined constant Imagick::ALPHACHANNEL_OFF`. With `images.default` on `imagick`, such a picture failed in every format. A site that set `'avif' => false` under `media` in `config/kami.php` to avoid it can remove the line. A failure wrote no file, and each AVIF is made on its first request.

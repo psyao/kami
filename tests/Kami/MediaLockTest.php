@@ -9,7 +9,6 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -60,31 +59,10 @@ uses(DatabaseMigrations::class);
 beforeEach(function (): void {
     Storage::fake('local');
     Storage::fake('public');
-    $this->default = config('database.default');
-
-    // In memory, a SQLite database has one connection only.
-    if (DB::getDriverName() === 'sqlite') {
-        $this->path = temporaryPath();
-        File::put($this->path, '');
-        // WAL, where a read alone holds no other request back.
-        config(['database.connections.file' => [...config("database.connections.{$this->default}"), 'database' => $this->path, 'journal_mode' => 'wal'], 'database.default' => 'file']);
-        $this->artisan('migrate');
-    }
-
-    config(['database.connections.other' => [...config('database.connections.' . config('database.default')), 'busy_timeout' => 0]]);
+    openOtherConnection($this);
 });
 
-afterEach(function (): void {
-    DB::purge('other');
-
-    if (isset($this->path)) {
-        DB::purge('file');
-        File::delete([$this->path, "{$this->path}-wal", "{$this->path}-shm"]);
-    }
-
-    // The migrations roll back on the database they ran on.
-    config(['database.default' => $this->default]);
-});
+afterEach(fn () => closeOtherConnection($this));
 
 /** Whether another request can write the Media item now, without waiting for its turn. */
 function anotherCanWrite(Media $media): bool
@@ -110,24 +88,6 @@ function trashedPage(): Entry
     resolve(TrashEntry::class)->handle($page);
 
     return $page;
-}
-
-/** As MariaDB is by default since 11.6.2: it locks no row changed since the transaction first read. */
-function snapshotIsolation(): void
-{
-    DB::statement('set session innodb_snapshot_isolation = on');
-}
-
-/** Alone, each action answers the same on a recent MariaDB. Inside a transaction, only its caller can: see the last tests. */
-function raceBench(bool $nested): void
-{
-    if ($nested && DB::getDriverName() === 'sqlite') {
-        test()->markTestSkipped('SQLite refuses the write of a transaction that read before another wrote.');
-    }
-
-    if (! $nested && DB::getDriverName() === 'mariadb') {
-        snapshotIsolation();
-    }
 }
 
 /** As another request does: read again on its own connection. */

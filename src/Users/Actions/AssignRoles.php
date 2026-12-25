@@ -6,6 +6,7 @@ namespace Psyao\Kami\Users\Actions;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -25,6 +26,7 @@ final class AssignRoles
      * @param  list<string>  $roles  Every Role the User should hold, by handle: a Role left out is revoked.
      * @param  Authenticatable|null  $actor  Who acted: null records `cli` in the console and `system` otherwise.
      *
+     * @throws ModelNotFoundException When the User is gone and `$roles` is not empty.
      * @throws ValidationException On `roles`: a Role to grant that `config/kami.php` does not declare, or a change that would leave no User holding `kami.users.manage` while one did (the lockout guard, recorded as `kami.users.lockout-refused`).
      */
     public function handle(Model & KamiUser $user, array $roles, ?Authenticatable $actor = null): void
@@ -34,8 +36,25 @@ final class AssignRoles
         $changed = null;
 
         $refused = DB::transaction(function () use ($user, $roles, $actor, &$changed): bool {
+            // A second run starts over.
+            $changed = null;
+
+            // Locking reads, on every save and in this order: two saves of different Users then wait for each other where they would deadlock,
+            // and a transaction around this one never answers from before another request's commit.
+            $lastManager = LockoutGuard::isLastManager($user);
+
+            // Without scopes: a soft-deleted User keeps their Roles.
+            if ($user->newQueryWithoutScopes()->whereKey($user->getKey())->lockForUpdate()->pluck($user->getKeyName())->all() === []) {
+                // Deleted meanwhile, and their Roles with them: there is nothing left to revoke.
+                if ($roles === []) {
+                    return false;
+                }
+
+                throw (new ModelNotFoundException)->setModel($user::class, is_scalar($key = $user->getKey()) ? (string) $key : []);
+            }
+
             $assignments = DB::table('kami_role_user')->where('user_id', $user->getKey());
-            $held = array_values(array_filter($assignments->clone()->pluck('role')->all(), is_string(...)));
+            $held = array_values(array_filter($assignments->clone()->lockForUpdate()->pluck('role')->all(), is_string(...)));
             $granted = array_values(array_diff($roles, $held));
             $revoked = array_values(array_diff($held, $roles));
 
@@ -44,7 +63,7 @@ final class AssignRoles
                 throw ValidationException::withMessages(['roles' => __('kami::admin.roles.undeclared', ['roles' => implode(', ', $undeclared)])]);
             }
 
-            if (array_intersect($roles, Permissions::rolesGranting('kami.users.manage')) === [] && LockoutGuard::isLastManager($user)) {
+            if ($lastManager && array_intersect($roles, Permissions::rolesGranting('kami.users.manage')) === []) {
                 return true;
             }
 
@@ -62,7 +81,7 @@ final class AssignRoles
             $changed = $granted === [] && $revoked === [] ? null : new RolesAssigned($user, $granted, $revoked, $actor);
 
             return false;
-        });
+        }, 2);
 
         // HasKamiRoles reads the Roles once per instance.
         if (method_exists($user, 'forgetKamiRoles')) {

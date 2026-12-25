@@ -462,6 +462,54 @@ function onceAfterQuery(string $pattern, Closure $meanwhile): void
     });
 }
 
+/** The connection of another request, `other`: a test using it runs over `DatabaseMigrations`, as a second connection sees nothing of `RefreshDatabase`'s transaction. */
+function openOtherConnection(object $test): void
+{
+    $test->default = config('database.default');
+
+    // In memory, a SQLite database has one connection only.
+    if (DB::getDriverName() === 'sqlite') {
+        $test->path = temporaryPath();
+        File::put($test->path, '');
+        // WAL, where a read alone holds no other request back.
+        config(['database.connections.file' => [...config("database.connections.{$test->default}"), 'database' => $test->path, 'journal_mode' => 'wal'], 'database.default' => 'file']);
+        $test->artisan('migrate');
+    }
+
+    config(['database.connections.other' => [...config('database.connections.' . config('database.default')), 'busy_timeout' => 0]]);
+}
+
+function closeOtherConnection(object $test): void
+{
+    DB::purge('other');
+
+    if (isset($test->path)) {
+        DB::purge('file');
+        File::delete([$test->path, "{$test->path}-wal", "{$test->path}-shm"]);
+    }
+
+    // The migrations roll back on the database they ran on.
+    config(['database.default' => $test->default]);
+}
+
+/** As MariaDB is by default since 11.6.2: it locks no row changed since the transaction first read. */
+function snapshotIsolation(): void
+{
+    DB::statement('set session innodb_snapshot_isolation = on');
+}
+
+/** Alone, each action answers the same on a recent MariaDB. Inside a transaction, only its caller can: see the last tests of `MediaLockTest`. */
+function raceBench(bool $nested): void
+{
+    if ($nested && DB::getDriverName() === 'sqlite') {
+        test()->markTestSkipped('SQLite refuses the write of a transaction that read before another wrote.');
+    }
+
+    if (! $nested && DB::getDriverName() === 'mariadb') {
+        snapshotIsolation();
+    }
+}
+
 /** A User for an audit test, without the `kami.users.created` row of their own creation, which no such test reads. */
 function auditUser(string $name = 'Ada Lovelace'): User
 {
