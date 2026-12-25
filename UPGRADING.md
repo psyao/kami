@@ -20,6 +20,7 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
 ## Unreleased
 
 1. **Stop ignoring the openspout advisory.** `openspout/openspout` 4.33.1 fixes the security advisory that stopped `composer update` from 23 December 2026, and Filament accepts it. Whatever your version of Kami, remove the ignore from your site's `composer.json` if it holds one (the starter kit added it), then run `composer update openspout/openspout`: `composer update psyao/kami` alone does not update it ([When Composer refuses openspout](docs/guide/installation.md#when-composer-refuses-openspout)). Kami itself has not changed.
+2. **Copy the guide's `tests/TestCase.php` again if you took it from 0.12.2.** With that version, two test runs at once in one checkout can fail, and a browser test gets a 404 for your own files in `public/`, the Vite build aside. On Windows, its clean-up could also empty your real `public/build`. The guide's code is corrected ([Testing your site](docs/guide/existing-application.md#keep-your-tests-off-your-sites-files)): add to its `$linked` what your pages load from `public/`. Kami itself has not changed, and a site that did not take this code has nothing to do.
 
 ## 0.12.2
 
