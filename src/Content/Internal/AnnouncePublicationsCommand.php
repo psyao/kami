@@ -17,7 +17,7 @@ use Psyao\Kami\Seo\Internal\Sitemap;
 use RuntimeException;
 
 /**
- * Fires, every minute in `Kami::schedule()`, what an immediate publication fires for the Scheduled Translations whose moment came since its last run:
+ * Fires, every minute in `Kami::schedule()`, what an immediate publication fires for the Scheduled Translations whose moment came and that nothing announced yet:
  * `EntryPublished` with `scheduled: true`, and a stale sitemap (ADR 0019). Visibility never waited for it, and the page cache turned stale at the
  * moment on its own (ADR 0021): it starts no new Content version.
  *
@@ -36,8 +36,8 @@ use RuntimeException;
 #[Signature('kami:announce-publications')]
 final class AnnouncePublicationsCommand extends Command
 {
-    /** Its last run, as a Unix timestamp; null before the first. */
-    public static function announcedUntil(): ?int
+    /** When it last ran, as a Unix timestamp; null before its first run. */
+    public static function lastRun(): ?int
     {
         clearstatcache(true, $cursor = self::cursor());
 
@@ -54,7 +54,7 @@ final class AnnouncePublicationsCommand extends Command
     {
         $now = Date::now()->startOfSecond();
 
-        if (self::announcedUntil() === null) {
+        if (self::lastRun() === null) {
             DB::table('kami_translations')->where('announces_at', '<=', $now)->update(['announces_at' => null]);
         }
 

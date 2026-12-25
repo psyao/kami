@@ -666,7 +666,8 @@ describe('makeTypeTranslatable', function () {
 describe('makeTypeShared', function () {
     it('keeps the Locale\'s Translation as the shared one when the others hold the same', function () {
         translated($entry = memo(), 'fr', ['title' => 'Pareil', 'slug' => 'pareil']);
-        translated($entry, 'en', ['title' => 'Pareil', 'slug' => 'pareil']);
+        // One of the two announced already: nothing the site would lose.
+        translated($entry, 'en', ['title' => 'Pareil', 'slug' => 'pareil', 'announces_at' => now()]);
 
         ($this->inMigration)("ContentMigrator::makeTypeShared('memo', keep: 'fr');");
 

@@ -55,7 +55,7 @@ final class RestoreEntry
             // `kami:announce-publications` leaves the Trash out: what it passed meanwhile is announced here, a moment it has yet to reach by its next run.
             // Before its first run, nothing is (ADR 0019).
             return $entry->translations()
-                ->where('announces_at', '<=', now()->setTimestamp(AnnouncePublicationsCommand::announcedUntil() ?? 0))
+                ->where('announces_at', '<=', now()->setTimestamp(AnnouncePublicationsCommand::lastRun() ?? 0))
                 ->get(['id', 'locale'])
                 ->filter(AnnouncePublicationsCommand::claim(...));
         });

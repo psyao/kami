@@ -51,7 +51,7 @@ function announce(object $test, string $at): array
     }, $seen->getArrayCopy());
 }
 
-it('announces nothing on its first run, starting its window then', function () {
+it('announces nothing on its first run, only what comes due after it', function () {
     $this->travelTo('2026-11-10 09:00:00');
     scheduledArticle('Passée', '2026-11-10 09:30:00');
     scheduledArticle('À venir', '2026-11-10 10:30:00');
@@ -60,7 +60,7 @@ it('announces nothing on its first run, starting its window then', function () {
         ->and(announce($this, '2026-11-10 10:30:00'))->toBe(['fr:À venir']);
 });
 
-it('announces each Translation whose moment falls in (last run, now], once', function () {
+it('announces each Translation whose moment came since the last run, once', function () {
     $this->travelTo('2026-11-10 08:59:00');
     scheduledArticle('À la seconde du run', '2026-11-10 09:00:00');
     announce($this, '2026-11-10 09:00:00');
@@ -86,7 +86,7 @@ it('leaves out what a save already announced, Drafts and the Trash', function ()
     resolve(TrashEntry::class)->handle($trashed);
     $this->travelTo('2026-11-10 09:45:00');
     resolve(SaveEntry::class)->handle(Article::class, ['summary' => 'Encore.'], $edited);
-    // Published by its save, in the window: `SaveEntry` announced it.
+    // Published by its save, since the last run: `SaveEntry` announced it.
     resolve(SaveEntry::class)->handle(Article::class, ['title' => 'Antidatée', 'author' => 'Ada', 'status' => 'published', 'published_at' => '2026-11-10 09:15:00']);
 
     expect(announce($this, '2026-11-10 10:00:00'))->toBe([]);
@@ -188,6 +188,21 @@ it('lets a restore announce a Translation trashed after its moment, before the n
         ->and(announce($this, '2026-11-10 09:46:00'))->toBe([]);
 });
 
+it('announces a Translation at its last date when it moves before its moment', function () {
+    announce($this, '2026-11-10 09:00:00');
+    $this->travelTo('2026-11-10 09:00:00');
+    $later = scheduledArticle('Repoussée', '2026-11-10 09:30:00');
+    $now = scheduledArticle('Avancée', '2026-11-10 09:30:00');
+    resolve(SaveEntry::class)->handle(Article::class, ['published_at' => '2026-11-10 10:30:00'], $later);
+    $seen = new ArrayObject;
+    Event::listen(EntryPublished::class, fn (EntryPublished $event) => $seen->append($event->scheduled));
+    resolve(SaveEntry::class)->handle(Article::class, ['published_at' => '2026-11-10 09:00:00'], $now);
+
+    expect($seen->getArrayCopy())->toBe([false])
+        ->and(announce($this, '2026-11-10 09:40:00'))->toBe([])
+        ->and(announce($this, '2026-11-10 10:40:00'))->toBe(['fr:Repoussée']);
+});
+
 it('announces once a Translation visible before, scheduled again and saved after its new moment', function () {
     $this->travelTo('2026-11-10 09:10:00');
     $entry = scheduledArticle('De retour', '2026-11-10 09:05:00');
@@ -236,7 +251,7 @@ it('reports a failing listener once, announcing the others and never replaying t
     Exceptions::assertReported(fn (RuntimeException $exception) => $exception->getMessage() === 'Webhook down.');
 });
 
-it('leaves its window to the next run when a read fails', function (int $failing) {
+it('leaves what is due to the next run when a read fails', function (int $failing) {
     announce($this, '2026-11-10 09:00:00');
     $this->travelTo('2026-11-10 09:00:00');
     scheduledArticle('Rattrapée', '2026-11-10 09:03:00');
