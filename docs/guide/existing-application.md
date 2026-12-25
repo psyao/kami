@@ -138,7 +138,7 @@ abstract class TestCase extends BaseTestCase
 
         $clean = static function () use ($files, $directory, $linked): void {
             foreach ($linked as $path) {
-                @rmdir("{$directory}/public/{$path}"); // on Windows, or deleteDirectory() empties the real directory
+                @rmdir("{$directory}/public/{$path}"); // a junction on Windows: deleteDirectory() could empty the real directory
             }
 
             $files->deleteDirectory($directory);
@@ -164,7 +164,8 @@ abstract class TestCase extends BaseTestCase
 
 - **Before the application boots.** This `createApplication()` replaces Laravel's, as the configuration and the providers read both paths while booting. Set later, in `setUp()` or `beforeEach()`, they leave some files going to the real ones, Livewire's assets among them.
 - **Empty at each test,** with a directory per process, so two runs at once, or `php artisan test --parallel`, do not share one. It is deleted when the process ends; a run that is killed leaves its own in `storage/framework/testing/`, which Laravel's `.gitignore` leaves out.
-- **What your pages load from `public/`** is linked, as a browser test answers 404 for any other file there. Add yours to `$linked`: files or directories at the top of `public/`, but none your tests write to, as a link leads to the real one. `kami:install` writes `robots.txt`, the sitemap, and Filament's assets in `css/`, `js/` and `fonts/`.
-- **Your Vite build** is in the list, so a page renders with it when it exists. Without one, call `$this->withoutVite()` as before.
-- **On Windows,** Laravel links a directory with a junction, which PHP does not report as a link: `deleteDirectory()` would empty the real one, so `rmdir()` removes the junction first.
+- **What your pages load from `public/`** is linked: in a browser test, a file missing from the test's `public/` answers 404. Add yours to `$linked`, files or directories at the top of `public/`, but none your tests write to, as a link leads to the real one. `kami:install` writes `robots.txt`, the `media` link, and assets in `css/`, `js/`, `fonts/` and `vendor/`; `kami:sitemap` writes `sitemap.xml` and `sitemaps/`.
+- **A directory they share with your own files,** such as `css/`, is copied instead, after the links: `$files->copyDirectory($app->publicPath('css'), "{$directory}/public/css");`.
+- **Without a Vite build,** call `$this->withoutVite()` as before.
+- **On Windows,** Laravel links a directory with a junction, which PHP does not report as a link: `deleteDirectory()` could empty the real directory, so `rmdir()` removes the junction first.
 - **Admin pages in a browser test** need Filament's assets too: run `$this->artisan('filament:assets')` first.
