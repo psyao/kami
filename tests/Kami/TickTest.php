@@ -139,6 +139,42 @@ it('runs a command task in-process, its arguments intact, and fails on a non-zer
     Exceptions::assertReported(fn (RuntimeException $exception): bool => str_contains($exception->getMessage(), 'failed with exit code [1]'));
 });
 
+it('closes a command task\'s output file once written, before its callbacks read it', function (): void {
+    Artisan::command('tick:probe', fn () => $this->info('Probed.'));
+    $file = "{$this->storage}/output";
+    $open = fn (): int => count(array_filter(get_resources('stream'), fn ($stream): bool => (stream_get_meta_data($stream)['uri'] ?? null) === $file));
+    $this->schedule->command('tick:probe')->hourly()->sendOutputTo($file)->then(function () use ($file, $open): void {
+        $this->runs = [File::get($file), $open()];
+    });
+    tickAt($this, '2026-11-09 10:30:00');
+
+    // Not `artisan()`, which would take the output for itself.
+    $this->travelTo('2026-11-09 11:10:00');
+    Artisan::call('kami:tick');
+
+    expect($this->runs)->toBe(["Probed.\n", 0]);
+});
+
+// The worker writes every job the process runs to its last output.
+it('runs a job in a task that follows a queue worker with an output file', function (): void {
+    $file = "{$this->storage}/worker";
+    $this->schedule->command('queue:work', ['database', '--stop-when-empty', '--sleep=0', '--json'])->hourly()->appendOutputTo($file);
+    $this->schedule->call(function (): void {
+        Queue::connection('sync')->push(function (): void {
+            Cache::increment('jobs-run');
+        });
+    })->name('later')->hourly();
+    tickAt($this, '2026-11-09 10:30:00');
+    queueJobs(1);
+
+    $this->travelTo('2026-11-09 11:10:00');
+    Artisan::call('kami:tick');
+
+    expect(Cache::get('jobs-run'))->toBe(2)
+        ->and(File::get($file))->toContain('"connection":"database"')->not->toContain('"connection":"sync"');
+    $this->assertDatabaseHas('kami_task_runs', ['description' => 'later', 'last_status' => 'succeeded']);
+});
+
 // A server's crontab replacing `schedule:run` with `kami:tick` keeps the host's `exec()` tasks.
 it('runs an exec() task from the command line', function (): void {
     $this->schedule->exec('touch', [$file = "{$this->storage}/touched"])->hourly();
