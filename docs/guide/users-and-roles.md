@@ -62,6 +62,8 @@ It runs in one transaction and records each Role granted or revoked in the [Audi
 - a Role to grant that `config/kami.php` does not declare, so a typo never grants nothing silently. A Role the User already holds may stay undeclared;
 - a change the [lockout guard](#the-lockout-guard) refuses.
 
+When two requests save the same User's Roles at once, one waits for the other, and the last one decides. A User deleted meanwhile answers with Laravel's `ModelNotFoundException`; an empty list then does nothing, as their Roles went with them.
+
 Like Kami's other actions, it does not authorise: code calling it from a request checks `kami.users.manage` first. There is no rule against escalation: a User who may manage Users may give any Role, `administrator` included.
 
 Writing to `kami_role_user` yourself skips the guard and the Audit log. Shared hosting and a server behave the same: one transaction, nothing waiting on a process.

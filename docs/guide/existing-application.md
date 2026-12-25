@@ -112,3 +112,44 @@ it('answers at the home page', function () {
     $this->get('/')->assertOk();
 });
 ```
+
+### Keep your tests off your site's files
+
+`RefreshDatabase` keeps a test off your database, not off your files. Kami writes some from what the database holds: a test that runs `kami:install` or `kami:sitemap` replaces your `public/robots.txt` and sitemap, and one that publishes or opens a page changes the page cache and the sitemap's state under `storage/framework/kami/`. Your local site then serves what the tests left. Give the tests a `storage/` and a `public/` of their own in `tests/TestCase.php`:
+
+<!-- kami:example -->
+```php
+namespace Tests;
+
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Filesystem\Filesystem;
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+
+abstract class TestCase extends BaseTestCase
+{
+    public function createApplication(): Application
+    {
+        /** @var Application $app */
+        $app = require Application::inferBasePath() . '/bootstrap/app.php';
+        $directory = $app->storagePath('framework/testing/site' . getenv('TEST_TOKEN'));
+        $files = new Filesystem;
+
+        $files->deleteDirectory($directory);
+        $files->makeDirectory("{$directory}/public", recursive: true);
+        $files->makeDirectory("{$directory}/storage/framework/cache", recursive: true);
+        $files->makeDirectory("{$directory}/storage/framework/views");
+        $files->link($app->publicPath('build'), "{$directory}/public/build");
+
+        $app->useStoragePath("{$directory}/storage")->usePublicPath("{$directory}/public");
+        $app->make(Kernel::class)->bootstrap();
+
+        return $app;
+    }
+}
+```
+
+- **Before the application boots.** This `createApplication()` replaces Laravel's, as the configuration and the providers read both paths while booting. Set later, in `setUp()` or `beforeEach()`, they leave some files going to the real ones, Livewire's assets among them.
+- **Empty at each test,** with a directory per process under `php artisan test --parallel`, in `storage/framework/testing/`, which Laravel's `.gitignore` leaves out.
+- **Your Vite build** is linked, so a page renders with it when it exists. Without one, call `$this->withoutVite()` as before.
+- **Admin pages in a browser test** need Filament's assets too: run `$this->artisan('filament:assets')` first.

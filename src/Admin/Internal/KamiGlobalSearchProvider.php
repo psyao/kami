@@ -29,12 +29,12 @@ final class KamiGlobalSearchProvider extends DefaultGlobalSearchProvider
         $builder = GlobalSearchResults::make();
         $types = EntryResource::accessibleTypes();
         $site = Site::current();
-        // As the table's search: `whereLike()` is `ilike` on PostgreSQL and `like` elsewhere. A Locale the Site dropped has no screen to lead to.
+        // As the table's search. A Locale the Site dropped has no screen to lead to.
         // ponytail: identical for ASCII only; SQLite's `like` tells `é` from `É`, MySQL's default collation also ignores accents in a title, not in a slug. V1 if an editor meets it.
         $matching = fn (Builder | HasMany $translations): Builder | HasMany => $translations
             ->whereIn('locale', [...$site->locales, '*'])
             // A slug is stored in lowercase, and compared byte for byte on MySQL and MariaDB.
-            ->where(fn (Builder $where): Builder => $where->whereLike('title', "%{$query}%")->orWhereLike('slug', '%' . mb_strtolower($query) . '%'));
+            ->where(fn (Builder $where): Builder => SearchAsTyped::where(SearchAsTyped::where($where, 'title', $query), 'slug', mb_strtolower($query), 'or'));
 
         // Ordered, so a search past the limit returns the same Entries on every engine.
         // ponytail: the limit counts Entries before the policy leaves out what the User may not edit, so one without `publish` may see fewer hits than match. V1 if an editor meets it.

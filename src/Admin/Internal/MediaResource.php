@@ -315,7 +315,7 @@ final class MediaResource extends FilamentResource
      */
     public static function matching(Builder $query, string $search): Builder
     {
-        return $query->where(fn (Builder $query) => $query->whereLike('name', "%{$search}%")->orWhereHas('translations', fn (Builder $translation) => $translation->whereLike('alt', "%{$search}%")));
+        return $query->where(fn (Builder $query) => SearchAsTyped::where($query, 'name', $search)->orWhereHas('translations', fn (Builder $translation): Builder => SearchAsTyped::where($translation, 'alt', $search)));
     }
 
     /**

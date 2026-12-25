@@ -300,7 +300,16 @@ final class Tick
         try {
             $event->callBeforeCallbacks(app());
             $output = $event->output === $event->getDefaultOutput() ? new NullOutput : new StreamOutput(fopen($event->output, $event->shouldAppendOutput ? 'ab' : 'wb') ?: throw new RuntimeException("[{$event->output}] could not be opened."));
-            $exitCode = Artisan::call($command, outputBuffer: $output);
+
+            try {
+                $exitCode = Artisan::call($command, outputBuffer: $output);
+            } finally {
+                if ($output instanceof StreamOutput) {
+                    // Silent first: `queue:work` keeps writing the jobs of later tasks to its last output, and a closed stream would fail them.
+                    $output->setVerbosity(StreamOutput::VERBOSITY_SILENT);
+                    fclose($output->getStream());
+                }
+            }
         } catch (Throwable $exception) {
             if ($event->withoutOverlapping) {
                 $event->mutex->forget($event);
