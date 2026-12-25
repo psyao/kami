@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Psyao\Kami\Content\Actions\SaveEntry;
 use Psyao\Kami\Content\ContentType;
@@ -82,6 +84,29 @@ it('sorts by the date of the Translation read', function (): void {
 
     expect(Entry::query()->ofType(Chronicle::class)->newestFirst()->get()->pluck('title')->all())->toBe(['Tard', 'Tôt'])
         ->and(Entry::query()->ofType(Chronicle::class)->inLocale('en')->newestFirst()->get()->pluck('title')->all())->toBe(['Early', 'Late']);
+});
+
+it('filters by publication date and by type, as the guide names their columns, on every page', function (): void {
+    $limit = CarbonImmutable::parse('2026-01-01', 'Europe/Zurich')->utc();
+    $before = chronicle('Just before', 0, ['published_at' => '2025-12-31 22:59:59']);
+    resolve(SaveEntry::class)->handle(Chronicle::class, ['title' => 'Later in English', 'status' => 'published', 'published_at' => '2026-02-01'], $before, 'en');
+    chronicle('On the limit', 0, ['published_at' => '2025-12-31 23:00:00']);
+    chronicle('Since', 3);
+    chronicle('Draft', 2, ['status' => 'draft']);
+    chronicle('Scheduled', -1);
+    chronicle('Other type, old', 0, ['published_at' => '2020-01-01'], Circular::class);
+    chronicle('Other type, new', 2, type: Circular::class);
+    chronicle('Type not listed', 1, type: Drawer::class);
+
+    $chronicles = fn (string $locale) => Entry::query()->ofType(Chronicle::class)->inLocale($locale)->newestFirst();
+    $both = Entry::query()->whereIn('kami_entries.type', ['chronicle', 'circular'])->newestFirst()->where(fn (Builder $query): Builder => $query
+        ->where('kami_entries.type', 'circular')->orWhere('kami_translations.published_at', '>=', $limit));
+    $first = (clone $both)->cursorPaginate(2);
+
+    expect($chronicles('fr')->where('kami_translations.published_at', '<', $limit)->get()->pluck('title')->all())->toBe(['Just before'])
+        ->and($chronicles('en')->where('kami_translations.published_at', '>=', $limit)->get()->pluck('title')->all())->toBe(['Later in English'])
+        ->and($first->pluck('title')->all())->toBe(['Other type, new', 'Since'])
+        ->and((clone $both)->cursorPaginate(2, cursor: $first->nextCursor())->pluck('title')->all())->toBe(['On the limit', 'Other type, old']);
 });
 
 it('keeps Drafts and Scheduled Entries with withUnpublished(), before or after the sort', function (): void {
