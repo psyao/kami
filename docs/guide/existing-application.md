@@ -132,14 +132,27 @@ abstract class TestCase extends BaseTestCase
     {
         /** @var Application $app */
         $app = require Application::inferBasePath() . '/bootstrap/app.php';
-        $directory = $app->storagePath('framework/testing/site' . getenv('TEST_TOKEN'));
+        $directory = $app->storagePath('framework/testing/site' . getmypid());
+        $linked = ['build', 'favicon.ico']; // what your pages load from public/
         $files = new Filesystem;
 
-        $files->deleteDirectory($directory);
+        $clean = static function () use ($files, $directory, $linked): void {
+            foreach ($linked as $path) {
+                @rmdir("{$directory}/public/{$path}"); // on Windows, or deleteDirectory() empties the real directory
+            }
+
+            $files->deleteDirectory($directory);
+        };
+        $clean();
+        register_shutdown_function($clean);
+
         $files->makeDirectory("{$directory}/public", recursive: true);
         $files->makeDirectory("{$directory}/storage/framework/cache", recursive: true);
         $files->makeDirectory("{$directory}/storage/framework/views");
-        $files->link($app->publicPath('build'), "{$directory}/public/build");
+
+        foreach ($linked as $path) {
+            $files->link($app->publicPath($path), "{$directory}/public/{$path}");
+        }
 
         $app->useStoragePath("{$directory}/storage")->usePublicPath("{$directory}/public");
         $app->make(Kernel::class)->bootstrap();
@@ -150,6 +163,8 @@ abstract class TestCase extends BaseTestCase
 ```
 
 - **Before the application boots.** This `createApplication()` replaces Laravel's, as the configuration and the providers read both paths while booting. Set later, in `setUp()` or `beforeEach()`, they leave some files going to the real ones, Livewire's assets among them.
-- **Empty at each test,** with a directory per process under `php artisan test --parallel`, in `storage/framework/testing/`, which Laravel's `.gitignore` leaves out.
-- **Your Vite build** is linked, so a page renders with it when it exists. Without one, call `$this->withoutVite()` as before.
+- **Empty at each test,** with a directory per process, so two runs at once, or `php artisan test --parallel`, do not share one. It is deleted when the process ends; a run that is killed leaves its own in `storage/framework/testing/`, which Laravel's `.gitignore` leaves out.
+- **What your pages load from `public/`** is linked, as a browser test answers 404 for any other file there. Add yours to `$linked`: files or directories at the top of `public/`, but none your tests write to, as a link leads to the real one. `kami:install` writes `robots.txt`, the sitemap, and Filament's assets in `css/`, `js/` and `fonts/`.
+- **Your Vite build** is in the list, so a page renders with it when it exists. Without one, call `$this->withoutVite()` as before.
+- **On Windows,** Laravel links a directory with a junction, which PHP does not report as a link: `deleteDirectory()` would empty the real one, so `rmdir()` removes the junction first.
 - **Admin pages in a browser test** need Filament's assets too: run `$this->artisan('filament:assets')` first.
