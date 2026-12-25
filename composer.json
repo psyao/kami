@@ -110,13 +110,6 @@
     },
     "config": {
         "sort-packages": true,
-        "policy": {
-            "advisories": {
-                "ignore-id": {
-                    "PKSA-fzw3-cjhk-3239": "openspout reads no file here, and Filament 5 allows no fixed version yet: psyao/kami#747 removes this"
-                }
-            }
-        },
         "allow-plugins": {
             "pestphp/pest-plugin": true
         }

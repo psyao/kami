@@ -19,6 +19,8 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
 
 ## Unreleased
 
+1. **Stop ignoring the openspout advisory.** `openspout/openspout` 4.33.1 fixes the security advisory that stopped `composer update` from 23 December 2026, and Filament accepts it. Whatever your version of Kami, remove the ignore from your site's `composer.json` if it holds one (the starter kit adds it), then run `composer update openspout/openspout`: `composer update psyao/kami` alone does not update it ([When Composer refuses openspout](docs/guide/installation.md#when-composer-refuses-openspout)). Kami itself has not changed.
+
 ## 0.12.2
 
 1. **Two saves of one User's Roles at once.** The second could fail with an error 500, or leave the User the Roles of both saves. Now it waits, and the last one decides. When another request has just deleted the User, `AssignRoles` throws Laravel's `ModelNotFoundException`. It threw a database error, or, when it only took some Roles away, returned and recorded a Role revoked from a User who was gone. With an empty list, it does nothing. If a User seems to hold more Roles than they were given, save them again from the Users screen; a site has nothing else to do.
