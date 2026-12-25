@@ -51,7 +51,7 @@ function announce(object $test, string $at): array
     }, $seen->getArrayCopy());
 }
 
-it('announces nothing on its first run, starting its window then', function () {
+it('announces nothing on its first run, only what comes due after it', function () {
     $this->travelTo('2026-11-10 09:00:00');
     scheduledArticle('Passée', '2026-11-10 09:30:00');
     scheduledArticle('À venir', '2026-11-10 10:30:00');
@@ -60,7 +60,7 @@ it('announces nothing on its first run, starting its window then', function () {
         ->and(announce($this, '2026-11-10 10:30:00'))->toBe(['fr:À venir']);
 });
 
-it('announces each Translation whose moment falls in (last run, now], once', function () {
+it('announces each Translation whose moment came since the last run, once', function () {
     $this->travelTo('2026-11-10 08:59:00');
     scheduledArticle('À la seconde du run', '2026-11-10 09:00:00');
     announce($this, '2026-11-10 09:00:00');
@@ -86,7 +86,7 @@ it('leaves out what a save already announced, Drafts and the Trash', function ()
     resolve(TrashEntry::class)->handle($trashed);
     $this->travelTo('2026-11-10 09:45:00');
     resolve(SaveEntry::class)->handle(Article::class, ['summary' => 'Encore.'], $edited);
-    // Published by its save, in the window: `SaveEntry` announced it.
+    // Published by its save, since the last run: `SaveEntry` announced it.
     resolve(SaveEntry::class)->handle(Article::class, ['title' => 'Antidatée', 'author' => 'Ada', 'status' => 'published', 'published_at' => '2026-11-10 09:15:00']);
 
     expect(announce($this, '2026-11-10 10:00:00'))->toBe([]);
@@ -133,6 +133,7 @@ it('lets a restore announce a Translation whose moment the command passed while 
     $visible = scheduledArticle('Déjà visible', '2026-11-10 09:05:00');
     $draft = scheduledArticle('Brouillon', '2026-11-10 09:30:00');
     resolve(SaveEntry::class)->handle(Article::class, ['status' => 'draft'], $draft);
+    announce($this, '2026-11-10 09:06:00');
     $this->travelTo('2026-11-10 09:10:00');
     $entries = [$passed, $uncovered, $upcoming, $visible, $draft];
     foreach ($entries as $entry) {
@@ -171,6 +172,53 @@ it('announces a Translation trashed, restored and trashed again around its momen
     expect($seen->getArrayCopy())->toBe([]);
 });
 
+it('lets a restore announce a Translation trashed after its moment, before the next run, once', function () {
+    announce($this, '2026-11-10 09:30:00');
+    $entry = scheduledArticle('Corbeille trop tôt', '2026-11-10 09:30:20');
+    $this->travelTo('2026-11-10 09:30:40');
+    resolve(TrashEntry::class)->handle($entry);
+    announce($this, '2026-11-10 09:31:00');
+    $seen = new ArrayObject;
+    Event::listen(EntryPublished::class, fn (EntryPublished $event) => $seen->append($event->scheduled));
+
+    $this->travelTo('2026-11-10 09:45:00');
+    resolve(RestoreEntry::class)->handle($entry);
+
+    expect($seen->getArrayCopy())->toBe([true])
+        ->and(announce($this, '2026-11-10 09:46:00'))->toBe([]);
+});
+
+it('announces a Translation at its last date when it moves before its moment', function () {
+    announce($this, '2026-11-10 09:00:00');
+    $this->travelTo('2026-11-10 09:00:00');
+    $later = scheduledArticle('Repoussée', '2026-11-10 09:30:00');
+    $now = scheduledArticle('Avancée', '2026-11-10 09:30:00');
+    resolve(SaveEntry::class)->handle(Article::class, ['published_at' => '2026-11-10 10:30:00'], $later);
+    $seen = new ArrayObject;
+    Event::listen(EntryPublished::class, fn (EntryPublished $event) => $seen->append($event->scheduled));
+    resolve(SaveEntry::class)->handle(Article::class, ['published_at' => '2026-11-10 09:00:00'], $now);
+
+    expect($seen->getArrayCopy())->toBe([false])
+        ->and(announce($this, '2026-11-10 09:40:00'))->toBe([])
+        ->and(announce($this, '2026-11-10 10:40:00'))->toBe(['fr:Repoussée']);
+});
+
+it('announces once a Translation visible before, scheduled again and saved after its new moment', function () {
+    $this->travelTo('2026-11-10 09:10:00');
+    $entry = scheduledArticle('De retour', '2026-11-10 09:05:00');
+    resolve(SaveEntry::class)->handle(Article::class, ['published_at' => '2026-11-10 09:30:20'], $entry);
+    announce($this, '2026-11-10 09:30:00');
+    $seen = new ArrayObject;
+    Event::listen(EntryPublished::class, fn (EntryPublished $event) => $seen->append($event->scheduled));
+
+    $this->travelTo('2026-11-10 09:30:40');
+    resolve(SaveEntry::class)->handle(Article::class, ['summary' => 'Une coquille corrigée.'], $entry);
+    resolve(SaveEntry::class)->handle(Article::class, ['summary' => 'Une autre.'], $entry);
+
+    expect($seen->getArrayCopy())->toBe([true])
+        ->and(announce($this, '2026-11-10 09:31:00'))->toBe([]);
+});
+
 it('leaves a restore before the command\'s first run unannounced, as a save', function () {
     $this->travelTo('2026-11-10 09:00:00');
     $entry = scheduledArticle('Avant tout run', '2026-11-10 09:30:00');
@@ -203,7 +251,7 @@ it('reports a failing listener once, announcing the others and never replaying t
     Exceptions::assertReported(fn (RuntimeException $exception) => $exception->getMessage() === 'Webhook down.');
 });
 
-it('leaves its window to the next run when a read fails', function (int $failing) {
+it('leaves what is due to the next run when a read fails', function (int $failing) {
     announce($this, '2026-11-10 09:00:00');
     $this->travelTo('2026-11-10 09:00:00');
     scheduledArticle('Rattrapée', '2026-11-10 09:03:00');
@@ -219,7 +267,7 @@ it('leaves its window to the next run when a read fails', function (int $failing
         ->and(announce($this, '2026-11-10 09:06:00'))->toBe(['fr:Rattrapée']);
 })->with(['the Translations' => 1, 'their Entries' => 2]);
 
-it('marks the sitemap stale once something was announced, writing no row and keeping the Content version', function () {
+it('marks the sitemap stale once something was announced, recording no task run and keeping the Content version', function () {
     $this->travelTo('2026-11-10 09:00:00');
     scheduledArticle('Première', '2026-11-10 09:30:00');
     scheduledArticle('Seconde', '2026-11-10 10:30:00');

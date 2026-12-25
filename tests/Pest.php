@@ -8,6 +8,7 @@ use Filament\Notifications\NotificationMailbox;
 use Illuminate\Console\Scheduling\CallbackEvent;
 use Illuminate\Contracts\Image\Driver;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\QueryException;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Image\Drivers\GdDriver;
@@ -490,6 +491,26 @@ function closeOtherConnection(object $test): void
 
     // The migrations roll back on the database they ran on.
     config(['database.default' => $test->default]);
+}
+
+/** Whether another request's write goes through now, rather than waiting for its turn. */
+function anotherWrites(Closure $write): bool
+{
+    $other = DB::connection('other');
+
+    match ($other->getDriverName()) {
+        'mysql', 'mariadb' => $other->statement('set session innodb_lock_wait_timeout = 1'),
+        'pgsql' => $other->statement("set lock_timeout = '200ms'"),
+        default => null,
+    };
+
+    try {
+        DB::usingConnection('other', $write);
+    } catch (QueryException) {
+        return false;
+    }
+
+    return true;
 }
 
 /** As MariaDB is by default since 11.6.2: it locks no row changed since the transaction first read. */

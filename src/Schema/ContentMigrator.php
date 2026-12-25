@@ -283,7 +283,7 @@ final class ContentMigrator
     public static function makeTypeShared(string $type, string $keep, bool $discardOthers = false): void
     {
         self::refuseLoss($type, 'its Translations', $keep, $discardOthers, fn (array $ids): array => DB::table('kami_translations')->whereIn('entry_id', $ids)->get()->groupBy('entry_id')->map(
-            fn (Collection $rows): array => $rows->keyBy('locale')->map(fn (object $row): array => Arr::except((array) $row, ['id', 'entry_id', 'locale', 'created_at', 'updated_at']))->all(),
+            fn (Collection $rows): array => $rows->keyBy('locale')->map(fn (object $row): array => Arr::except((array) $row, ['id', 'entry_id', 'locale', 'announces_at', 'created_at', 'updated_at']))->all(),
         )->all());
 
         self::eachBatch($type, function (array $ids) use ($keep): void {

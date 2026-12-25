@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -28,26 +27,6 @@ function userHolding(string ...$roles): User
     DB::table('kami_audit_events')->delete();
 
     return $user;
-}
-
-/** Whether another request's write goes through now, rather than waiting for its turn. */
-function anotherWrites(Closure $write): bool
-{
-    $other = DB::connection('other');
-
-    match ($other->getDriverName()) {
-        'mysql', 'mariadb' => $other->statement('set session innodb_lock_wait_timeout = 1'),
-        'pgsql' => $other->statement("set lock_timeout = '200ms'"),
-        default => null,
-    };
-
-    try {
-        DB::usingConnection('other', $write);
-    } catch (QueryException) {
-        return false;
-    }
-
-    return true;
 }
 
 /** Another request's save of the User's Roles: as soon as this one has read those held, or once it is over where its lock holds the other back. Returns whether this save came last. */

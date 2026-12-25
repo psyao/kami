@@ -8,6 +8,7 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Psyao\Kami\Content\Entry;
@@ -16,16 +17,18 @@ use Psyao\Kami\Seo\Internal\Sitemap;
 use RuntimeException;
 
 /**
- * Fires, every minute in `Kami::schedule()`, what an immediate publication fires for the Scheduled Translations whose moment came since its last run:
+ * Fires, every minute in `Kami::schedule()`, what an immediate publication fires for the Scheduled Translations whose moment came and that nothing announced yet:
  * `EntryPublished` with `scheduled: true`, and a stale sitemap (ADR 0019). Visibility never waited for it, and the page cache turned stale at the
- * moment on its own (ADR 0021): it writes no row and starts no new Content version.
+ * moment on its own (ADR 0021): it starts no new Content version.
  *
- * Its window is `(last run, now]`, the last run being the `mtime` of `storage/framework/kami/announced-at`: `kami_task_runs` already holds this
- * run's start when the command begins, and a run by hand moves the file too. With no file, the first run starts its window at `now()`.
- * The file moves after the reads and before the events are dispatched: a read that throws leaves its window to the next run, and a failing
- * listener is reported once, never replayed to the others at every run.
+ * What is left to announce is stored, in `kami_translations.announces_at`, and `claim()` empties it: the command, a save and a restore each announce only what
+ * they claimed, so each Translation is announced once, whoever comes first. It is claimed before its event is dispatched: a failing listener is reported once, never
+ * replayed to the others at every run.
  *
- * ponytail: one query for the whole window; a window of days after a stalled scheduler loads its Translations at once, V1 chunks it if that ever weighs.
+ * The `mtime` of `storage/framework/kami/announced-at` is its last run: `kami_task_runs` already holds this run's start when the command begins, and a run by hand
+ * moves the file too. With no file, the first run drops what is already due, so a site that starts its scheduler late announces no old publication.
+ *
+ * ponytail: one query for all that is due; days of it after a stalled scheduler load at once, V1 chunks it if that ever weighs.
  *
  * @internal
  */
@@ -33,46 +36,52 @@ use RuntimeException;
 #[Signature('kami:announce-publications')]
 final class AnnouncePublicationsCommand extends Command
 {
-    /** The end of the last window announced, as a Unix timestamp; null before the first run. */
-    public static function announcedUntil(): ?int
+    /** When it last ran, as a Unix timestamp; null before its first run. */
+    public static function lastRun(): ?int
     {
         clearstatcache(true, $cursor = self::cursor());
 
         return ($at = @filemtime($cursor)) === false ? null : $at;
     }
 
+    /** Whether the caller is the one to announce it, its moment having come: one conditional update, which a single request wins on every engine. */
+    public static function claim(Translation $translation): bool
+    {
+        return DB::table('kami_translations')->where('id', $translation->id)->where('announces_at', '<=', Date::now())->update(['announces_at' => null]) === 1;
+    }
+
     public function handle(): int
     {
         $now = Date::now()->startOfSecond();
-        $from = Date::createFromTimestamp(self::announcedUntil() ?? $now->getTimestamp(), $now->getTimezone());
 
-        // Saved while still Scheduled: a save at or after the moment announced it itself (`SaveEntry`).
+        if (self::lastRun() === null) {
+            DB::table('kami_translations')->where('announces_at', '<=', $now)->update(['announces_at' => null]);
+        }
+
         $translations = Translation::query()
-            ->where('status', Translation::PUBLISHED)
-            ->where('published_at', '>', $from)
-            ->where('published_at', '<=', $now)
-            ->whereColumn('updated_at', '<', 'published_at')
+            ->where('announces_at', '<=', $now)
             ->whereExists(Visibility::outOfTrash(...))
-            ->oldest('published_at')
-            ->get(['entry_id', 'locale']);
+            ->oldest('announces_at')
+            ->get(['id', 'entry_id', 'locale']);
 
         $entries = Entry::query()->withUnpublished()->findMany($translations->pluck('entry_id')->unique())->keyBy('id');
         $this->touchCursor($now->getTimestamp());
-        $failed = 0;
+        $announced = $failed = 0;
 
         foreach ($translations as $translation) {
-            if (($entry = $entries->get($translation->entry_id)) instanceof Entry) {
+            if (($entry = $entries->get($translation->entry_id)) instanceof Entry && self::claim($translation)) {
+                $announced++;
                 rescue(fn () => event(new EntryPublished($entry, $translation->locale, true, null)), function () use (&$failed): void {
                     $failed++;
                 });
             }
         }
 
-        if ($translations->isNotEmpty()) {
+        if ($announced > 0) {
             Sitemap::markStale();
         }
 
-        $this->components->info("Announced {$translations->count()} " . Str::plural('publication', $translations->count()) . '.');
+        $this->components->info("Announced {$announced} " . Str::plural('publication', $announced) . '.');
 
         if ($failed > 0) {
             $this->components->error("{$failed} " . Str::plural('announcement', $failed) . ' failed in a listener, reported to the exception handler.');

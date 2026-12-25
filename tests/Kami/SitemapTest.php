@@ -93,6 +93,19 @@ it('writes an index over one file per Locale, each URL with its lastmod and alte
     ]);
 });
 
+it('dates a URL from the last save of its Translation, one changing a Field only too', function () {
+    $this->travelTo('2026-11-08 10:00:00');
+    $entry = sitemapArticle('fr', ['title' => 'Bonjour']);
+    foreach (['11:00', '12:00'] as $time) {
+        $this->travelTo("2026-11-08 {$time}:00");
+        sitemapArticle('fr', ['summary' => "Relu à {$time}."], $entry);
+    }
+
+    $this->artisan('kami:sitemap')->assertSuccessful();
+
+    expect(sitemapUrls("{$this->public}/sitemaps/fr-1.xml")['http://localhost/articles/bonjour']['lastmod'])->toBe('2026-11-08T12:00:00+00:00');
+});
+
 it('lists visible Translations not Hidden from search engines, the home page once at /', function () {
     $save = resolve(SaveEntry::class);
     $save->handle(Home::class, ['title' => 'Accueil', 'status' => 'published'], locale: 'fr');
