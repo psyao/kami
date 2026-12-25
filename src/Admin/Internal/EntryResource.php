@@ -384,8 +384,7 @@ final class EntryResource extends FilamentResource
                 ->state(fn (Entry $record): ?string => self::firstTitle($record))
                 ->default(__('kami::admin.fields.untitled'))
                 // Any Locale's: a row may show a title from any of them.
-                ->searchable(query: fn (EntryBuilder $query, string $search): EntryBuilder => $query->whereHas('translations', fn (Builder $translations) => $translations
-                    ->whereLike('title', "%{$search}%"))),
+                ->searchable(query: fn (EntryBuilder $query, string $search): EntryBuilder => $query->whereHas('translations', fn (Builder $translations): Builder => SearchAsTyped::where($translations, 'title', $search))),
             ...array_map(self::stateColumn(...), self::locales() ?: ['*']),
             self::userColumn('creator', __('kami::admin.users.creator')),
             self::userColumn('lastModifier', __('kami::admin.users.last_modifier')),
@@ -761,7 +760,9 @@ final class EntryResource extends FilamentResource
      */
     private static function matchingIds(Builder $candidates, string $search): array
     {
-        return Translation::query()->whereIn('entry_id', $candidates->whereIn('type', self::viewableTypes())->select('id')->toBase())->whereLike('title', "%{$search}%")->distinct()->limit(50)->pluck('entry_id')->all();
+        $titled = SearchAsTyped::where(Translation::query(), 'title', $search);
+
+        return $titled->whereIn('entry_id', $candidates->whereIn('type', self::viewableTypes())->select('id')->toBase())->distinct()->limit(50)->pluck('entry_id')->all();
     }
 
     /**
@@ -1079,7 +1080,7 @@ final class EntryResource extends FilamentResource
 
         // Only what can be a key is compared with one: an integer key column refuses a string, or a number past its range, on PostgreSQL.
         $isKey = $user->getKeyType() === 'int' ? filter_var($search, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false : Str::isUlid($search) || Str::isUuid($search);
-        $names = self::namesOf($user->newQuery()->whereLike('name', "%{$search}%")->when($isKey, fn (Builder $query) => $query->orWhere($user->getAuthIdentifierName(), $search))->orderBy('name')->limit(50)->get());
+        $names = self::namesOf(SearchAsTyped::where($user->newQuery(), 'name', $search)->when($isKey, fn (Builder $query) => $query->orWhere($user->getAuthIdentifierName(), $search))->orderBy('name')->limit(50)->get());
 
         return $names === [] && $isKey ? [$search => null] : $names;
     }

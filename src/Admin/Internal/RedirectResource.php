@@ -174,8 +174,8 @@ final class RedirectResource extends FilamentResource
      */
     private static function whereSource(Builder $query, string $search): Builder
     {
-        // `!` escapes LIKE's wildcards, so `attachment_id` matches its `_` alone; query values are stored percent-encoded and searched so.
-        return $query->whereRaw("path like ? escape '!'", ['%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], ltrim(mb_strtolower($search), '/')) . '%']);
+        // Query values are stored percent-encoded and searched so.
+        return SearchAsTyped::where($query, 'path', ltrim(mb_strtolower($search), '/'));
     }
 
     /** @return array<int, string> */
