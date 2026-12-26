@@ -162,6 +162,7 @@ it('keeps Kami\'s defaults for the options a site leaves out of a block', functi
     expect(config("kami.{$block}"))->toMatchArray($kept);
 })->with([
     'media, some keys' => ['media', ['avif' => false], ['avif' => false, 'public_disk' => 'public', 'originals_disk' => 'local', 'max_pixels' => 40_000_000]],
+    'media, empty' => ['media', [], ['avif' => true, 'public_disk' => 'public', 'originals_disk' => 'local', 'max_pixels' => 40_000_000]],
     'media, null' => ['media', null, ['avif' => true, 'public_disk' => 'public', 'originals_disk' => 'local', 'max_pixels' => 40_000_000]],
     'security, some keys' => ['security', ['headers' => ['X-Frame-Options' => null]], ['csp' => [], 'headers' => ['X-Frame-Options' => null], 'csp_report_uri' => null, 'csp_report_only' => false]],
     'security, empty' => ['security', [], ['csp' => [], 'headers' => [], 'csp_report_uri' => null, 'csp_report_only' => false]],

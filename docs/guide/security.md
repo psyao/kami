@@ -122,7 +122,7 @@ A front that loads from another origin, such as images from a CDN, adds it under
 ],
 ```
 
-The sources are added to Kami's and never replace them: `img-src` becomes `'self' data: https://cdn.example.com`. A directive Kami does not set, such as `manifest-src`, is added. A single source may be given as a string. The policy is the same for every page of the installation. The other keys of `security` keep Kami's defaults while your block leaves them out.
+The sources are added to Kami's and never replace them: `img-src` becomes `'self' data: https://cdn.example.com`. A directive Kami does not set, such as `manifest-src`, is added. A single source may be given as a string. The policy is the same for every page of the installation. A key of `security` the site leaves out keeps Kami's default.
 
 An inline `<script>` or `<style>` you cannot move to a file is allowed by its hash, as `'sha256-…'` in `script-src` or `style-src`, rather than by `'unsafe-inline'`.
 

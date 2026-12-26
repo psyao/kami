@@ -105,14 +105,14 @@ final class KamiServiceProvider extends PackageServiceProvider
     /** @internal */
     public function packageBooted(): void
     {
-        // `mergeConfigFrom()` merges the top level only: a site's option block with some keys alone, as the guides show them, keeps Kami's others (#331, #835).
-        // Never `roles`, `sites` or a list of classes: what a site leaves out of its declarations stays out.
+        // `mergeConfigFrom()` merges the top level only: a site's `security` with `csp` alone, as the guide shows it, keeps Kami's other keys (#331, #835).
+        // Never the site's declarations (`types`, `forms`, `blocks`, `menus`, `roles`, `sites`): merged, `roles` would give `administrator`, with `kami.*`, back to a site that removed it.
         if (! $this->app->configurationIsCached()) {
-            /** @var array<string, array<string, mixed>> $defaults */
+            /** @var array{media: array<string, mixed>, audit: array<string, mixed>, security: array<string, mixed>, page_cache: array<string, mixed>, tick: array<string, mixed>} $defaults */
             $defaults = require __DIR__ . '/../config/kami.php';
 
-            foreach (['media', 'audit', 'security', 'page_cache', 'tick'] as $block) {
-                config(["kami.{$block}" => [...$defaults[$block], ...(array) config("kami.{$block}")]]);
+            foreach (['media', 'audit', 'security', 'page_cache', 'tick'] as $key) {
+                config(["kami.{$key}" => [...$defaults[$key], ...(array) config("kami.{$key}")]]);
             }
         }
 
