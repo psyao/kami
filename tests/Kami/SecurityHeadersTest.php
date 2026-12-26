@@ -79,6 +79,17 @@ it('merges the sources a site adds, keeping every default', function () {
         ->toEndWith("upgrade-insecure-requests; manifest-src 'self'");
 });
 
+// As the guide shows it. `mergeConfigFrom()` merges the top level only, so it is the whole block the site's file gives at boot (#835).
+it('sends the policy of a site that declares only its sources', function () {
+    $this->bootConfig = ['kami.security' => ['csp' => ['img-src' => ['https://cdn.example.com']]]];
+    $this->refreshApplication();
+    Route::middleware('kami')->get('/page', fn () => 'A page');
+
+    $response = $this->get('/page')->assertOk()->assertHeaderMissing('Content-Security-Policy-Report-Only');
+
+    expect($response->headers->get('Content-Security-Policy'))->toBe(str_replace('img-src \'self\' data:;', 'img-src \'self\' data: https://cdn.example.com;', FRONT_POLICY));
+});
+
 it('takes a single source as a string', function () {
     config(['kami.security.csp' => ['img-src' => 'https://cdn.example.com']]);
 
