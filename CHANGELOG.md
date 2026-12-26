@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.12.3](https://github.com/psyao/kami/compare/v0.12.2...v0.12.3) (2026-12-26)
+
+
+### Bug Fixes
+
+* keep Kami's defaults for the options a site leaves out of its configuration ([#835](https://github.com/psyao/kami/issues/835)) ([#836](https://github.com/psyao/kami/issues/836)) ([8331166](https://github.com/psyao/kami/commit/833116617955aca6b8db27e8e0219f8b4fdbc341))
+
+
+### Miscellaneous Chores
+
+* drop the ignored openspout advisory, fixed in 4.33.1 ([#747](https://github.com/psyao/kami/issues/747)) ([#828](https://github.com/psyao/kami/issues/828)) ([09e073b](https://github.com/psyao/kami/commit/09e073ba83a1fc92a0d84bc5ee8fe04c89230f68))
+
 ## [0.12.2](https://github.com/psyao/kami/compare/v0.12.1...v0.12.2) (2026-12-25)
 
 
