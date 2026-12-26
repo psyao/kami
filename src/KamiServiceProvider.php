@@ -105,11 +105,15 @@ final class KamiServiceProvider extends PackageServiceProvider
     /** @internal */
     public function packageBooted(): void
     {
-        // `mergeConfigFrom()` merges the top level only: a site's `media` block with `presets` alone, as the guide shows it, keeps Kami's other keys.
+        // `mergeConfigFrom()` merges the top level only: a site's option block with some keys alone, as the guides show them, keeps Kami's others (#331, #835).
+        // Never `roles`, `sites` or a list of classes: what a site leaves out of its declarations stays out.
         if (! $this->app->configurationIsCached()) {
-            /** @var array{media: array<string, mixed>} $defaults */
+            /** @var array<string, array<string, mixed>> $defaults */
             $defaults = require __DIR__ . '/../config/kami.php';
-            config(['kami.media' => [...$defaults['media'], ...(array) config('kami.media')]]);
+
+            foreach (['media', 'audit', 'security', 'page_cache', 'tick'] as $block) {
+                config(["kami.{$block}" => [...$defaults[$block], ...(array) config("kami.{$block}")]]);
+            }
         }
 
         // Run from the package, never published: a copy in the site would drift from the append-only history (ADR 0035).

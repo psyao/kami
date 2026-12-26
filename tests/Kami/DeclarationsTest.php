@@ -155,15 +155,38 @@ it('refuses a hierarchical Singleton', function () {
     expect(fn () => runWithTypes(HierarchicalSingleton::class))->toThrow(InvalidArgumentException::class, 'HierarchicalSingleton: a Singleton has one Entry');
 });
 
-it('keeps Kami\'s other media defaults when a site declares only some of the media keys, or none', function (?array $media, array $kept) {
-    $this->bootConfig = ['kami.media' => $media];
+it('keeps Kami\'s defaults for the options a site leaves out of a block', function (string $block, ?array $declared, array $kept) {
+    $this->bootConfig = ["kami.{$block}" => $declared];
     $this->refreshApplication();
 
-    expect(config('kami.media'))->toMatchArray(['public_disk' => 'public', 'originals_disk' => 'local', 'max_pixels' => 40_000_000, ...$kept]);
+    expect(config("kami.{$block}"))->toMatchArray($kept);
 })->with([
-    'some keys' => [['avif' => false], ['avif' => false]],
-    'null' => [null, ['avif' => true]],
+    'media, some keys' => ['media', ['avif' => false], ['avif' => false, 'public_disk' => 'public', 'originals_disk' => 'local', 'max_pixels' => 40_000_000]],
+    'media, null' => ['media', null, ['avif' => true, 'public_disk' => 'public', 'originals_disk' => 'local', 'max_pixels' => 40_000_000]],
+    'security, some keys' => ['security', ['headers' => ['X-Frame-Options' => null]], ['csp' => [], 'headers' => ['X-Frame-Options' => null], 'csp_report_uri' => null, 'csp_report_only' => false]],
+    'security, empty' => ['security', [], ['csp' => [], 'headers' => [], 'csp_report_uri' => null, 'csp_report_only' => false]],
+    'security, null' => ['security', null, ['csp' => [], 'headers' => [], 'csp_report_uri' => null, 'csp_report_only' => false]],
+    'audit, empty' => ['audit', [], ['retention' => 12]],
+    'audit, null' => ['audit', null, ['retention' => 12]],
+    'page_cache, empty' => ['page_cache', [], ['enabled' => true]],
+    'page_cache, null' => ['page_cache', null, ['enabled' => true]],
+    'tick, empty' => ['tick', [], ['token' => '']],
+    'tick, null' => ['tick', null, ['token' => '']],
 ]);
+
+it('takes the file types a site accepts as they are, adding none of Kami\'s', function () {
+    $this->bootConfig = ['kami.media' => ['mimes' => ['image' => ['image/png']]]];
+    $this->refreshApplication();
+
+    expect(config('kami.media.mimes'))->toBe(['image' => ['image/png']]);
+});
+
+it('gives no Role back to a site that leaves it out', function () {
+    $this->bootConfig = ['kami.roles' => ['editor' => ['kami.entries.*.view']]];
+    $this->refreshApplication();
+
+    expect(config('kami.roles'))->toBe(['editor' => ['kami.entries.*.view']]);
+});
 
 it('boots a site whose configuration still holds the resources key removed in 0.12.0', function () {
     $this->bootConfig = ['kami.resources' => ['entry' => EntryResource::class, 'media' => MediaResource::class]];
