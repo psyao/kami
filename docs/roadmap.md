@@ -1,12 +1,12 @@
 # Kami roadmap
 
-The plan from an empty repository to the MVP: **aguet.dev in production on Kami, psyao.ch and steve-et-aline.ch imported and proven locally**, then 1.0. `docs/brief.md` defines the MVP as all three sites in production; Steve moved the psyao.ch and steve-et-aline.ch Switch-overs after 1.0 on 2026-11-16 ([#689](https://github.com/psyao/kami/issues/689)). psyao.ch gets a new front first; steve-et-aline.ch keeps the one already made on Velox, ported in M13 (Steve, 2026-12-23, [#770](https://github.com/psyao/kami/issues/770)). The plan is cut into fourteen milestones, each one ready to go as is into `/to-spec`.
+The plan from an empty repository to the MVP: **aguet.dev in production on Kami, psyao.ch and steve-et-aline.ch imported and proven locally**, then 1.0. `docs/brief.md` defines the MVP as all three sites in production; Steve moved the psyao.ch and steve-et-aline.ch Switch-overs after 1.0 on 2026-11-16 ([#689](https://github.com/psyao/kami/issues/689)), then let psyao.ch's go ahead without waiting for it on 2026-12-27: more content in production tests Kami better before 1.0 fixes its public API. psyao.ch gets a new front first; steve-et-aline.ch keeps the one already made on Velox, ported in M13 (Steve, 2026-12-23, [#770](https://github.com/psyao/kami/issues/770)). The plan is cut into fourteen milestones, each one ready to go as is into `/to-spec`.
 
 Every decision here was taken in the wayfinder map ([Wayfinder: architecture and milestone roadmap](https://github.com/psyao/kami/issues/1)); the full record is the resolution of [Milestone roadmap](https://github.com/psyao/kami/issues/32#issuecomment-6427221046). This document restates it for use and adds no decision. The architecture it builds is in `docs/architecture.md`, the reasons in `docs/adr/`, the vocabulary in `GLOSSARY.md`.
 
 ## How the roadmap works
 
-- **Capability milestones first, then the sites.** M1-M8 build Kami up to what aguet.dev needs, starting with a walking skeleton (one Content Type declared, edited in the admin, published and rendered at its Path, in two Locales) that later milestones widen layer by layer. Then each site gets one "what this site lacks" milestone and a separate milestone that moves its content, in the order **aguet.dev → psyao.ch → steve-et-aline.ch**: aguet.dev's Switch-over, then psyao.ch's and steve-et-aline.ch's imports, proven locally, the second with its finished front. Their Switch-overs come after 1.0, psyao.ch's with its new front. 1.0 comes last.
+- **Capability milestones first, then the sites.** M1-M8 build Kami up to what aguet.dev needs, starting with a walking skeleton (one Content Type declared, edited in the admin, published and rendered at its Path, in two Locales) that later milestones widen layer by layer. Then each site gets one "what this site lacks" milestone and a separate milestone that moves its content, in the order **aguet.dev → psyao.ch → steve-et-aline.ch**: aguet.dev's Switch-over, then psyao.ch's and steve-et-aline.ch's imports, proven locally, the second with its finished front. psyao.ch's Switch-over, with its new front, does not wait for 1.0, nor 1.0 for it; steve-et-aline.ch's comes after 1.0. 1.0 is the last milestone.
 - **No leftovers milestone.** A feature no reference site uses lands in the milestone that builds its subsystem, so each subsystem's public API settles at once. A costly one goes to the latest milestone of its layer, never after steve-et-aline.ch's import.
 - **Size.** One milestone is one spec readable in one sitting: about 8 to 15 tickets of a few hours to a day, each leaving the project stable, tested and documented. A spec that grows past that splits in two at `/to-spec`, without reopening this roadmap.
 - **Working order is the numbering.** Dependencies below are the real ones; M6 and M12 could move earlier, but the numbering is the plan.
@@ -183,7 +183,7 @@ MVP features are numbered in the order of the MVP section of `docs/comparatif-cm
 
 ### M11 psyao.ch import
 
-**Objective.** psyao.ch's content and every former URL carried into Kami, proven locally on a production dump. Its new front and its Switch-over come after 1.0.
+**Objective.** psyao.ch's content and every former URL carried into Kami, proven locally on a production dump. Its new front and its Switch-over come after this milestone, and do not wait for 1.0.
 **Depends on.** M10.
 
 **MVP features.** None.
