@@ -9,7 +9,7 @@ A shipped migration may change in one case only, when both conditions hold (adde
 
 A site that has already run the migration runs nothing, and has the schema a new site gets. A tidier call does not qualify, and a change of schema is a new migration. One migration has used it: `nullableTimestamps()`, which only calls `timestamps()`, in the one that adds the dates of `kami_paths`.
 
-Velox squashed its migrations three times in 0.x (its ADR 0012: floors 0.11, 0.15 and 0.18). Each squash was a breaking release with an "update to 0.N first" step, kept the same file names, and failed silently at `migrate` (nothing to run), then loudly on the first page. Kami's reference sites run on 0.x before 1.0 ("Release policy and licence", #30): aguet.dev in production, psyao.ch and steve-et-aline.ch imported into it, their Switch-overs moved after 1.0 (amended in #689). The same churn would break each of them every time.
+Velox squashed its migrations three times in 0.x (its ADR 0012: floors 0.11, 0.15 and 0.18). Each squash was a breaking release with an "update to 0.N first" step, kept the same file names, and failed silently at `migrate` (nothing to run), then loudly on the first page. Kami's reference sites run on 0.x before 1.0 ("Release policy and licence", #30): aguet.dev in production, psyao.ch and steve-et-aline.ch imported into it, the Switch-over of steve-et-aline.ch moved after 1.0 (amended in #689), that of psyao.ch free to come before (Steve, 2026-12-27). The same churn would break each of them every time.
 
 ## Considered options
 
