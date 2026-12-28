@@ -63,13 +63,13 @@ Two visitors asking for the same new Conversion at once wait for each other thro
 
 Originals keep their metadata, GPS included, so they never sit where the web server reaches them. `kami:install` and `kami:doctor` fail when `kami.media.originals_disk` is a local disk whose `media/` lies under `public/`, under the public disk's `media/`, or under a target of `filesystems.links`, which `storage:link` exposes. Paths are compared once symlinks are resolved, so a site root that links to `public/` counts. A remote originals disk is not checked: keep its bucket private.
 
-`kami:doctor` fails when `public/media` is missing or links elsewhere, and when the public disk is not local. It then writes a probe SVG under `public/media`, asks for it at the Site's URL, deletes it, and warns about each header missing from the answer. Run it where that URL can be reached: when it cannot be, the check is skipped with an information. With `APP_ENV=local`, a missing header or file is an information too: a local server, such as Herd's nginx, is not the one the site is deployed on.
+`kami:doctor` fails when `public/media` is missing or links elsewhere, and when the public disk is not local. It then writes a probe SVG under `public/media`, asks for it at the Site's URL, deletes it, and warns about each header missing from the answer. Run it where that URL can be reached: when it cannot be, the check is skipped with an information. When the answer is a server error, it asks again over IPv4: if that one is not a server error, it is the one judged, and an information says so, as on [Infomaniak](#infomaniak-shared-hosting), once for all the files checked. With `APP_ENV=local`, a missing header or file is an information too: a local server, such as Herd's nginx, is not the one the site is deployed on.
 
 ## Front script
 
 The [Video Block](blocks.md#video)'s facade, `public/vendor/kami/video.js`, is Kami's only front JavaScript: a static file, prebuilt in the package, with no Node on the server. `kami:install` copies it and writes `public/vendor/kami/.htaccess` at each run, so both follow Kami's version, and edits to either are lost on the next deploy. Apache serves the file with `X-Content-Type-Options: nosniff`, which keeps a browser from reading it as anything but JavaScript. Its name carries no version, so the file keeps Apache's default cache headers.
 
-On a site that lists the `Video` Block in `kami.blocks`, `kami:doctor` warns when the file is missing, then asks for it at the Site's URL and warns when the answer lacks `nosniff` or is not a 200, as for [Conversions](#conversions); with `APP_ENV=local`, each is an information. Without the file, a Video Block still links to its provider.
+On a site that lists the `Video` Block in `kami.blocks`, `kami:doctor` warns when the file is missing, then asks for it at the Site's URL and warns when the answer lacks `nosniff` or is not a 200, as for [Conversions](#conversions). On a server error, it asks again over IPv4 and judges that answer, unless it is a server error too. With `APP_ENV=local`, each is an information. Without the file, a Video Block still links to its provider.
 
 ## nginx
 
@@ -110,6 +110,7 @@ Facts measured on Infomaniak Web Hosting, on PHP 8.5, that change what a site se
 - **The database is remote.** Every query pays network latency.
 - **PHP runs as the SSH user,** so `storage/` and `bootstrap/cache/` are writable once cloned. Every site of the account runs as that user too, and can read this site's files, `.env` included.
 - **There is no Node** on the SSH `PATH`.
+- **The host refuses its own IPv6 address.** A request a site's host sends to its own public IPv6 address gets a 503 from Apache, static files included, while visitors get the page over IPv6 as over IPv4. It shows once the domain has an AAAA record. `kami:doctor` and [`kami:bench`](deployment.md#measuring-page-speed) then ask again over IPv4 and say so. From the host, nothing tells this from a site failing over IPv6 for everyone: check once, from another network, that `curl -6 -I https://example.com` answers. Code of yours that requests your own site from the host meets the same 503: give that request `->withOptions(['force_ip_resolve' => 'v4'])`.
 - **A missing `robots.txt` is answered by the host,** before the request reaches Laravel, with no rule for the admin. `kami:install` writes the file on every deploy ([SEO](seo.md#robotstxt)).
 
 ### The task planner

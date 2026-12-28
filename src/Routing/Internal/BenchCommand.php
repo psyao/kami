@@ -47,7 +47,7 @@ final class BenchCommand extends Command
 
         try {
             // A page cold after a deploy is rendered, then stored once sent: the warm-up keeps that render out of the cached run.
-            $this->median($client, [$url]);
+            $client = $this->warmUp($client, $url);
             // A query string bypasses the page cache, in the reader and in the middleware alike.
             $medians = [
                 'cached' => $this->median($client, array_fill(0, self::RUNS, $url), fromPageCache: true),
@@ -113,6 +113,24 @@ final class BenchCommand extends Command
         }
 
         return ['measured_at' => CarbonImmutable::createFromTimestamp($result['measured_at']), 'url' => $result['url'], 'cached_ms' => $cached === null ? null : (float) $cached, 'uncached_ms' => (float) $result['uncached_ms']];
+    }
+
+    /**
+     * The client to measure with: over IPv4 when only that answers, as on Infomaniak, whose Apache answers 503 to its own IPv6 address (#842).
+     *
+     * @throws RuntimeException When the page does not answer 200.
+     */
+    private function warmUp(PendingRequest $client, string $url): PendingRequest
+    {
+        $status = $client->get($url)->status();
+
+        if ($status >= 500 && rescue(fn (): int => $client->withOptions(['force_ip_resolve' => 'v4'])->get($url)->status(), report: false) === 200) {
+            $this->components->info("{$url} answers {$status} from this host, but 200 over IPv4: measured over IPv4.");
+
+            return $client;
+        }
+
+        return $status === 200 ? $client : throw new RuntimeException("{$url} answers {$status}.");
     }
 
     /**
