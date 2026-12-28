@@ -287,6 +287,15 @@ final class KamiPlugin implements Plugin
             $panel->globalSearch(KamiGlobalSearchProvider::class, $panel->getGlobalSearchPosition());
         }
 
+        // The browser sends a change in a rich text by its path in the document, four segments per list, and Livewire's server side refuses more than 10 by default (#839).
+        // 100 follows Filament's editor, which empties a document more than 100 levels deep: 22 lists inside one another pass, its path's first segments counted.
+        // In boot, so the site's front and other panels keep its limit; `null` is none.
+        $limit = config('livewire.payload.max_nesting_depth');
+
+        if ($limit !== null && $limit < 100) {
+            config(['livewire.payload.max_nesting_depth' => 100]);
+        }
+
         // On the panel's own requests only: `register()` runs for Artisan too, which must keep working to fix a declaration (see `ContentTypes`).
         foreach (resolve(ContentTypes::class)->declared() as $type) {
             foreach ($type->flatFields() as $field) {

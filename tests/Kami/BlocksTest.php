@@ -11,6 +11,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View as ViewFactory;
 use Illuminate\Support\Str;
@@ -489,4 +490,80 @@ it('refuses a 65th Block on the panel, naming the ceiling', function () {
     config(['kami.blocks' => [Callout::class, Slideshow::class, Image::class, Video::class, ...array_map(fn (int $n): string => "numbered-block-{$n}", range(1, 61))]]);
 
     expect(fn () => blockEditor(['record' => saveCalloutArticle([], 'draft')->id]))->toThrow(Exception::class, 'kami.blocks lists 65 Blocks; the admin\'s editor reaches 64 at most');
+});
+
+/** A list inside a list, whose inner item links to `$href`: 18 segments down to its address, where Livewire's default limit is 10. */
+function nestedLink(string $href): array
+{
+    $list = fn (array ...$content): array => ['type' => 'bulletList', 'content' => [['type' => 'listItem', 'content' => $content]]];
+    $link = ['type' => 'paragraph', 'content' => [['type' => 'text', 'marks' => [['type' => 'link', 'attrs' => ['href' => $href]]], 'text' => 'Photos']]];
+
+    return $list(['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Aline']]], $list($link));
+}
+
+// The browser sends a change by its path in the document, and Livewire's server side refuses more than 10 segments by default (#839).
+it('saves a change to a link in a list inside a list', function () {
+    $entry = saveCalloutArticle(['body' => bodyOf(nestedLink('https://example.com/2012'))], 'draft');
+    signInWith();
+    preg_match_all('/wire:snapshot="([^"]+)"/', (string) $this->get("/admin/articles/{$entry->id}/edit")->assertOk()->getContent(), $snapshots);
+
+    // The save is a request of its own: the limit is the site's again and the panel not booted yet.
+    app()->forgetScopedInstances();
+    Facade::clearResolvedInstance('filament');
+    config(['livewire.payload.max_nesting_depth' => 10]);
+
+    $this->withHeaders(['X-Livewire' => 'true'])->postJson(app('livewire')->getUpdateUri(), ['components' => [[
+        'snapshot' => array_find(array_map(html_entity_decode(...), $snapshots[1]), fn (string $snapshot): bool => str_contains($snapshot, '"body"')),
+        'updates' => ['data.body.content.1.content.0.content.1.content.0.content.0.content.0.marks.0.attrs.href' => 'https://example.com/2026'],
+        'calls' => [['method' => 'save', 'params' => [], 'metadata' => []]],
+    ]]])->assertOk();
+
+    expect(storedBody($entry))->toEqual(bodyOf(nestedLink('https://example.com/2026')));
+});
+
+it('saves a change to a link in a list inside a list of a Block\'s modal', function () {
+    Declaring::$declared = [RichText::make('note')];
+    BlockProse::$declared = [RichText::make('body')->blocks([Declaring::class])];
+    config(['kami.types' => [BlockProse::class], 'kami.blocks' => [Declaring::class]]);
+    $data = ['note' => ['type' => 'doc', 'content' => [nestedLink('https://example.com/2012')]]];
+    $entry = resolve(SaveEntry::class)->handle(BlockProse::class, ['title' => 'Bonjour', 'body' => bodyOf(callout($data, 'declaring'))], locale: 'fr');
+    $href = 'note.content.0.content.0.content.1.content.0.content.0.content.0.marks.0.attrs.href';
+
+    $page = blockEditor(['record' => $entry->id]);
+    // `Livewire::test()` skips the middleware that boots the panel on a real update.
+    Filament::bootCurrentPanel();
+
+    $page->mountAction(TestAction::make('customBlock')->schemaComponent('body'), ['id' => 'declaring', 'mode' => 'edit', 'config' => $data, 'editorSelection' => ['type' => 'node', 'anchor' => 8]])
+        ->set("mountedActions.0.data.{$href}", 'https://example.com/2026')
+        ->callMountedAction()
+        ->assertHasNoFormComponentActionErrors()
+        ->assertDispatched('run-rich-editor-commands', fn (string $event, array $parameters): bool => data_get($parameters, "commands.0.arguments.0.attrs.config.{$href}") === 'https://example.com/2026')
+        // What the editor then holds, and the browser sends with the save.
+        ->set("data.body.content.1.attrs.config.{$href}", 'https://example.com/2026')
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect(storedBody($entry))->toEqual(bodyOf(callout(['note' => ['type' => 'doc', 'content' => [nestedLink('https://example.com/2026')]]], 'declaring')));
+});
+
+it('raises Livewire\'s limit on a Kami panel, keeping a higher one', function (?int $limit, ?int $kept) {
+    config(['livewire.payload.max_nesting_depth' => $limit]);
+
+    $this->get('/admin/login')->assertOk();
+
+    expect(config('livewire.payload.max_nesting_depth'))->toBe($kept);
+})->with([
+    'Livewire\'s default' => [10, 100],
+    'a lower one of the site\'s' => [50, 100],
+    'a higher one' => [200, 200],
+    'none' => [null, null],
+]);
+
+it('leaves Livewire\'s limit as the site set it outside a Kami panel', function () {
+    Kami::routes();
+    config(['livewire.payload.max_nesting_depth' => 10]);
+
+    $this->get(saveCalloutArticle([])->url())->assertOk();
+
+    expect(config('livewire.payload.max_nesting_depth'))->toBe(10);
 });
