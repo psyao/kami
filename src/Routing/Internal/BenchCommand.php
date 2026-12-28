@@ -124,14 +124,10 @@ final class BenchCommand extends Command
     {
         $status = $client->get($url)->status();
 
-        if ($status >= 500) {
-            $ipv4 = (clone $client)->withOptions(['force_ip_resolve' => 'v4']);
+        if ($status >= 500 && rescue(fn (): int => $client->withOptions(['force_ip_resolve' => 'v4'])->get($url)->status(), report: false) === 200) {
+            $this->components->info("{$url} answers {$status} from this host, but 200 over IPv4: measured over IPv4.");
 
-            if (rescue(fn (): int => $ipv4->get($url)->status(), report: false) === 200) {
-                $this->components->info("{$url} answers {$status} from this host, but 200 over IPv4: measured over IPv4.");
-
-                return $ipv4;
-            }
+            return $client;
         }
 
         return $status === 200 ? $client : throw new RuntimeException("{$url} answers {$status}.");

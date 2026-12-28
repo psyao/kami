@@ -133,7 +133,8 @@ final readonly class Doctor
             ...$this->missingViews(),
             ...$this->undescribedTypes(),
             ...$this->missingLabels(),
-            ...array_filter([$this->sqliteLocks(), $this->lockStore(), $this->publicMedia($refusedIpv6), $this->videoFacade($refusedIpv6), $refusedIpv6, $this->livewireAssets(), $this->pageCacheStorage(), $this->smtpTimeout()]),
+            // `$ipv4Notice` after the two checks that set it.
+            ...array_filter([$this->sqliteLocks(), $this->lockStore(), $this->publicMedia($ipv4Notice), $this->videoFacade($ipv4Notice), $ipv4Notice, $this->livewireAssets(), $this->pageCacheStorage(), $this->smtpTimeout()]),
             ...$this->searchEngines(),
             ...($paths ? [...$this->contentModel(), ...$this->undeclaredContent(), ...$this->unavailableBlocks(), ...array_filter([$this->hiddenPaths(), $this->hiddenRedirects()])] : []),
             ...($assignments ? [...$this->undeclaredRoles(), ...$this->usersWithoutRole($panels)] : []),
@@ -1313,7 +1314,7 @@ final readonly class Doctor
     }
 
     /** `kami:install`'s link, then the headers the server sends on it, checked over HTTP: the command line cannot tell Apache from nginx. */
-    private function publicMedia(?Problem &$refusedIpv6): ?Problem
+    private function publicMedia(?Problem &$ipv4Notice): ?Problem
     {
         if (($refusal = PublicMedia::localDiskRefusal()) !== null) {
             return new Problem(Severity::Error, $refusal, 'set kami.media.public_disk to a local disk, such as public.', 'hosting.md#conversions');
@@ -1328,11 +1329,11 @@ final readonly class Doctor
             );
         }
 
-        return $this->conversionHeaders($refusedIpv6);
+        return $this->conversionHeaders($ipv4Notice);
     }
 
     /** An SVG, so one request shows every header Kami's `.htaccess` sets; written for the check and deleted after it. */
-    private function conversionHeaders(?Problem &$refusedIpv6): ?Problem
+    private function conversionHeaders(?Problem &$ipv4Notice): ?Problem
     {
         $disk = Storage::disk(Config::string('kami.media.public_disk'));
         $disk->put('media/kami-doctor.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
@@ -1342,7 +1343,7 @@ final readonly class Doctor
                 'media/kami-doctor.svg',
                 [...PublicMedia::HEADERS, ...PublicMedia::SVG_HEADERS],
                 'serve the files under public/media as they are, and hand a missing one to index.php.',
-                $refusedIpv6,
+                $ipv4Notice,
             );
         } finally {
             $disk->delete('media/kami-doctor.svg');
@@ -1350,7 +1351,7 @@ final readonly class Doctor
     }
 
     /** On a site offering the `Video` Block: `kami:install`'s copy of its facade, then its `nosniff`, checked over HTTP as `public/media`'s headers are. */
-    private function videoFacade(?Problem &$refusedIpv6): ?Problem
+    private function videoFacade(?Problem &$ipv4Notice): ?Problem
     {
         if (! in_array(Video::class, Config::array('kami.blocks', []), true)) {
             return null;
@@ -1358,7 +1359,7 @@ final readonly class Doctor
 
         // Without it, a Video Block still links to its provider. On a developer's machine, as for the headers: the deploy's own run decides.
         return is_file(public_path(Video::SCRIPT))
-            ? $this->servedHeaders(Video::SCRIPT, VideoFacade::HEADERS, 'serve the files under public/vendor/kami as they are.', $refusedIpv6)
+            ? $this->servedHeaders(Video::SCRIPT, VideoFacade::HEADERS, 'serve the files under public/vendor/kami as they are.', $ipv4Notice)
             : new Problem(
                 app()->isLocal() ? Severity::Info : Severity::Warning,
                 'public/' . Video::SCRIPT . ' is missing: a Video Block plays nowhere but on its provider\'s site.',
@@ -1389,16 +1390,17 @@ final readonly class Doctor
      * The headers the server sends on a file under `public/`, asked for at the Site's URL: the command line cannot tell Apache from nginx.
      *
      * @param  array<string, string>  $expected
-     * @param  ?Problem  $refusedIpv6  Set by the first file whose answer comes over IPv4 instead: one information a run, not one a file.
+     * @param  ?Problem  $ipv4Notice  Set by the first file whose answer comes over IPv4 instead: one information a run, not one a file.
      */
-    private function servedHeaders(string $path, array $expected, string $unservedFix, ?Problem &$refusedIpv6): ?Problem
+    private function servedHeaders(string $path, array $expected, string $unservedFix, ?Problem &$ipv4Notice): ?Problem
     {
         $base = rtrim(Site::current()->url, '/');
         $url = "{$base}/{$path}";
         $directory = 'public/' . dirname($path);
+        $client = Http::connectTimeout(3)->timeout(5);
 
         try {
-            $response = Http::connectTimeout(3)->timeout(5)->get($url);
+            $response = $client->get($url);
         } catch (ConnectionException $exception) {
             return new Problem(
                 Severity::Info,
@@ -1411,10 +1413,10 @@ final readonly class Doctor
         // Infomaniak's Apache answers 503 to any request from the host's own IPv6 address, which only the host sends (#842).
         // Not IPv4 at once: a site reachable over IPv6 alone would no longer be checked.
         if ($response->serverError()) {
-            $overIpv4 = rescue(fn (): Response => Http::connectTimeout(3)->timeout(5)->withOptions(['force_ip_resolve' => 'v4'])->get($url), report: false);
+            $overIpv4 = rescue(fn (): Response => $client->withOptions(['force_ip_resolve' => 'v4'])->get($url), report: false);
 
             if ($overIpv4?->serverError() === false) {
-                $refusedIpv6 ??= new Problem(
+                $ipv4Notice ??= new Problem(
                     Severity::Info,
                     "{$url} answers {$response->status()} from this host, but {$overIpv4->status()} over IPv4: the host may refuse its own IPv6 address, or the site may fail for every visitor over IPv6.",
                     'check from another network that the site answers over IPv6.',

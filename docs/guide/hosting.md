@@ -69,7 +69,7 @@ Originals keep their metadata, GPS included, so they never sit where the web ser
 
 The [Video Block](blocks.md#video)'s facade, `public/vendor/kami/video.js`, is Kami's only front JavaScript: a static file, prebuilt in the package, with no Node on the server. `kami:install` copies it and writes `public/vendor/kami/.htaccess` at each run, so both follow Kami's version, and edits to either are lost on the next deploy. Apache serves the file with `X-Content-Type-Options: nosniff`, which keeps a browser from reading it as anything but JavaScript. Its name carries no version, so the file keeps Apache's default cache headers.
 
-On a site that lists the `Video` Block in `kami.blocks`, `kami:doctor` warns when the file is missing, then asks for it at the Site's URL and warns when the answer lacks `nosniff` or is not a 200, as for [Conversions](#conversions); with `APP_ENV=local`, each is an information. Without the file, a Video Block still links to its provider.
+On a site that lists the `Video` Block in `kami.blocks`, `kami:doctor` warns when the file is missing, then asks for it at the Site's URL and warns when the answer lacks `nosniff` or is not a 200, as for [Conversions](#conversions). On a server error, it asks again over IPv4 and judges that answer, unless it is a server error too. With `APP_ENV=local`, each is an information. Without the file, a Video Block still links to its provider.
 
 ## nginx
 
