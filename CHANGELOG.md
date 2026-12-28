@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.12.4](https://github.com/psyao/kami/compare/v0.12.3...v0.12.4) (2026-12-28)
+
+
+### Bug Fixes
+
+* ask again over IPv4 when a host refuses its own IPv6 address ([#842](https://github.com/psyao/kami/issues/842)) ([#844](https://github.com/psyao/kami/issues/844)) ([b4f08a3](https://github.com/psyao/kami/commit/b4f08a3d56fbb46d6b69323bdfb82b985420719b))
+* raise the league/commonmark floor to 2.12 ([#841](https://github.com/psyao/kami/issues/841)) ([746ae39](https://github.com/psyao/kami/commit/746ae391a6db24d8b63c6b3c8cc6917de27aa3f1))
+* save a change made inside a list of a rich text ([#839](https://github.com/psyao/kami/issues/839)) ([#840](https://github.com/psyao/kami/issues/840)) ([42eaefd](https://github.com/psyao/kami/commit/42eaefd3dc783af0c3cd5986ab19f2244ad4d805))
+
 ## [0.12.3](https://github.com/psyao/kami/compare/v0.12.2...v0.12.3) (2026-12-26)
 
 
