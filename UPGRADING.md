@@ -19,6 +19,8 @@ Every release has a section here, newest first (before 0.9.1, breaking releases 
 
 ## Unreleased
 
+1. **league/commonmark 2.12 or later.** Every league/commonmark from 2.3.0 to 2.11 carries the security advisory published on 28 December 2026 ([GHSA-5gh6-chcf-gvwv](https://github.com/thephpleague/commonmark/security/advisories/GHSA-5gh6-chcf-gvwv)): its Embed extension fetches every address a text asks it to embed, so a small text can open hundreds of connections at once. Neither Kami nor Laravel turns this extension on: only a site that adds it itself, on text it does not control, is exposed, and from 2.12 it embeds 20 addresses a text at most. Kami now requires `^2.12`. A site whose `composer.lock` holds an earlier one updates with `composer update psyao/kami -W`. A site already on 2.12 or later has nothing to do.
+
 ## 0.12.3
 
 1. **Stop ignoring the openspout advisory.** `openspout/openspout` 4.33.1 fixes the security advisory that stopped `composer update` from 23 December 2026, and Filament accepts it. Whatever your version of Kami, remove the ignore from your site's `composer.json` if it holds one (the starter kit added it), then run `composer update openspout/openspout`: `composer update psyao/kami` alone does not update it ([When Composer refuses openspout](docs/guide/installation.md#when-composer-refuses-openspout)). Kami itself has not changed.
