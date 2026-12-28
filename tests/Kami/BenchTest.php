@@ -21,11 +21,12 @@ beforeEach(function () {
  * Without `?kami-bench=`, the page is cold, as after a deploy: the first request is a 500 ms render with no ETag, the page cache storing it once sent;
  * the next `$hits` responses carry the page cache's ETag, as the page cache serves them.
  * With a user, a request not signed in as them gets a Digest challenge first, as a staging password answers.
+ * With `$overIpv4Only`, any request not forced over IPv4 gets a 503, as on a host that refuses its own IPv6 address.
  *
  * @param  list<float>  $cached
  * @param  list<float>  $uncached
  */
-function serving(array $cached, array $uncached, ?string $user = null, int $hits = 10): void
+function serving(array $cached, array $uncached, ?string $user = null, int $hits = 10, bool $overIpv4Only = false): void
 {
     // The fake's own response carries no statistics once it is a promise, so the header is added on the way out.
     // Requests the fake has answered without `?kami-bench=`: the first is the cold render.
@@ -40,7 +41,11 @@ function serving(array $cached, array $uncached, ?string $user = null, int $hits
         };
     });
 
-    Http::fake(function (Request $request, array $options) use (&$cached, &$uncached, $user, &$served) {
+    Http::fake(function (Request $request, array $options) use (&$cached, &$uncached, $user, &$served, $overIpv4Only) {
+        if ($overIpv4Only && ($options['force_ip_resolve'] ?? null) !== 'v4') {
+            return Http::response('', 503);
+        }
+
         // Guzzle 8 answers the challenge in its auth middleware; Guzzle 7 leaves Digest to cURL, as options.
         $signedIn = str_starts_with($request->header('Authorization')[0] ?? '', "Digest username=\"{$user}\"")
             || ($options['curl'][CURLOPT_HTTPAUTH] ?? null) === CURLAUTH_DIGEST && str_starts_with($options['curl'][CURLOPT_USERPWD] ?? '', "{$user}:");
@@ -181,6 +186,32 @@ it('measures nothing when the page does not answer 200', function () {
 
     expect(BenchCommand::resultPath())->not->toBeFile();
 });
+
+it('measures over IPv4, and says so, when the host refuses its own IPv6 address', function () {
+    serving(cached: array_fill(0, 10, 12.0), uncached: array_fill(0, 10, 120.0), overIpv4Only: true);
+
+    $this->artisan('kami:bench')
+        ->expectsOutputToContain('http://localhost/ answers 503 from this host, but 200 over IPv4: measured over IPv4.')
+        ->assertSuccessful();
+
+    expect(BenchCommand::lastResult())->toMatchArray(['cached_ms' => 12.0, 'uncached_ms' => 120.0]);
+    // The refused warm-up, then the one over IPv4 and both runs of ten: IPv6 is not asked again.
+    Http::assertSentCount(22);
+});
+
+it('measures nothing, and names the first answer, when IPv4 answers no better', function (Closure $ipv4) {
+    Http::fake(fn (Request $request, array $options) => ($options['force_ip_resolve'] ?? null) === 'v4' ? $ipv4() : Http::response('', 503));
+
+    $this->artisan('kami:bench')
+        ->expectsOutputToContain('Nothing measured: http://localhost/ answers 503.')
+        ->assertSuccessful();
+
+    expect(BenchCommand::resultPath())->not->toBeFile();
+})->with([
+    'a server error too' => [fn () => fn () => Http::response('', 500)],
+    'not a 200' => [fn () => fn () => Http::response('', 401)],
+    'unreachable, on a site with no IPv4 address' => [fn () => fn () => throw new ConnectionException('Could not resolve host')],
+]);
 
 it('measures nothing when the site cannot be reached', function () {
     Http::fake(fn () => throw new ConnectionException('Connection refused'));

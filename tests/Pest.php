@@ -10,6 +10,7 @@ use Illuminate\Contracts\Image\Driver;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Image\Drivers\GdDriver;
 use Illuminate\Image\Drivers\ImagickDriver;
@@ -323,12 +324,12 @@ function withConversionsServed(): void
     test()->served = null;
     test()->facadeServed = null;
     Http::fake([
-        '*/media/kami-doctor.svg' => fn () => value(test()->served ?? Http::response('<svg/>', 200, [
+        '*/media/kami-doctor.svg' => fn (Request $request, array $options) => value(test()->served ?? Http::response('<svg/>', 200, [
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'public, max-age=31536000, immutable',
             'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; img-src data:",
-        ])),
-        '*/vendor/kami/video.js' => fn () => value(test()->facadeServed ?? Http::response('', 200, ['X-Content-Type-Options' => 'nosniff'])),
+        ]), $request, $options),
+        '*/vendor/kami/video.js' => fn (Request $request, array $options) => value(test()->facadeServed ?? Http::response('', 200, ['X-Content-Type-Options' => 'nosniff']), $request, $options),
     ]);
 }
 

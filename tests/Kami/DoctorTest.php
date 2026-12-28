@@ -148,6 +148,12 @@ function withBuiltSitemap(object $test): void
     Sitemap::build();
 }
 
+/** A server that answers `$first`, then `$ipv4` to a request made over IPv4 only. */
+function overIpv4(mixed $first, mixed $ipv4): Closure
+{
+    return fn (Request $request, array $options) => ($options['force_ip_resolve'] ?? null) === 'v4' ? value($ipv4) : $first;
+}
+
 function withoutExtensions(string ...$missing): Doctor
 {
     return new Doctor(extensionLoaded: fn (string $extension) => ! in_array($extension, $missing, true));
@@ -923,6 +929,45 @@ describe('Conversions', function () {
         expect($problems)->toEqual([[Severity::Info, 'The headers of public/media were not checked: http://localhost cannot be reached from here (Could not resolve host).']])
             ->and(Storage::disk('public')->allFiles('media'))->toBe(['media/.htaccess']);
     });
+
+    it('judges the answer over IPv4 when the host refuses its own IPv6 address, and informs of it once for both files', function () {
+        $this->served = overIpv4(Http::response('', 503), Http::response('<svg/>', 200, [
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'public, max-age=31536000, immutable',
+            'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+        ]));
+        $this->facadeServed = overIpv4(Http::response('', 503), Http::response('', 200, ['X-Content-Type-Options' => 'nosniff']));
+
+        $problems = mediaProblems();
+
+        expect($problems)->toEqual([[Severity::Info, 'http://localhost/media/kami-doctor.svg answers 503 from this host, but 200 over IPv4: the host may refuse its own IPv6 address, or the site may fail for every visitor over IPv6.']]);
+    });
+
+    it('reports what the answer over IPv4 shows, as on any other', function (int $status, array $expected) {
+        $this->served = overIpv4(Http::response('', 503), Http::response('<svg/>', $status, ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'public, max-age=31536000, immutable']));
+
+        $problems = mediaProblems();
+
+        expect($problems)->toHaveCount(2)
+            ->{0}->toEqual($expected)
+            ->{1}->{0}->toBe(Severity::Info)
+            ->{1}->{1}->toContain("answers 503 from this host, but {$status} over IPv4");
+    })->with([
+        'a header missing' => [200, [Severity::Warning, "Files under public/media go out without Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:."]],
+        'a password' => [401, [Severity::Info, 'The headers of public/media were not checked: http://localhost/media/kami-doctor.svg answers 401, behind a password or a firewall.']],
+        'not served' => [404, [Severity::Warning, 'http://localhost/media/kami-doctor.svg answers 404: the server does not serve public/media.']],
+    ]);
+
+    it('warns of the first answer when IPv4 answers no better', function (Closure $ipv4) {
+        $this->served = overIpv4(Http::response('', 503), $ipv4);
+
+        $problems = mediaProblems();
+
+        expect($problems)->toEqual([[Severity::Warning, 'http://localhost/media/kami-doctor.svg answers 503: the server does not serve public/media.']]);
+    })->with([
+        'a server error too' => [fn () => fn () => Http::response('', 500)],
+        'unreachable, on a site with no IPv4 address' => [fn () => fn () => throw new ConnectionException('Could not resolve host')],
+    ]);
 });
 
 it('warns when Kami cannot write to the page cache directory, whether the page cache is on or off', function (bool $enabled, string $warning) {
